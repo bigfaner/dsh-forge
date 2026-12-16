@@ -2296,3 +2296,149 @@ test('复盘卡取证截图：双主题落 .forge/tmp/m2-evidence/24/', async ({
   await page.screenshot({ path: `${RETRO_EVIDENCE_DIR}/retro-dark.png` })
   await control(page, 'theme', 'light').click()
 })
+
+// ── 需关注块（任务 19）：三域轻组合、灰点置底、下钻回调、单域降级 ──
+const ATTENTION_BODY = '[data-dswf-attention-body]'
+const ATT_EVIDENCE_DIR = '.forge/tmp/m2-evidence/19'
+
+function attRow(page: Page, key: string) {
+  return page.locator(`[data-dswf-att-row='${key}']`)
+}
+
+async function openAttention(
+  page: Page,
+  scenario = 'attention',
+): Promise<void> {
+  await page.goto('/')
+  await control(page, 'blocks', scenario).click()
+  await expect(page.locator(ATTENTION_BODY)).toBeVisible()
+}
+
+test('需关注块（AC-1）：三域子区块按 任务→缺陷→流转 排列、块头计数 9 条', async ({
+  page,
+}) => {
+  await openAttention(page)
+  const tops = await page.evaluate(() => {
+    const topOf = (sel: string) =>
+      document
+        .querySelector(`[data-dswf-att-domain='${sel}']`)
+        ?.getBoundingClientRect().top ?? -1
+    return {
+      tasks: topOf('tasks'),
+      bugs: topOf('bugs'),
+      flows: topOf('flows'),
+    }
+  })
+  expect(
+    tops.tasks < tops.bugs && tops.bugs < tops.flows,
+    `三域子区块应按 任务(${tops.tasks}) → 缺陷(${tops.bugs}) → 流转(${tops.flows}) 纵向排列`,
+  ).toBe(true)
+  await expect(
+    page.locator('[data-dswf-attention] [data-dswf-block-head-count]'),
+  ).toHaveText('9 条')
+  await expect(
+    page.locator(`${ATTENTION_BODY} [data-dswf-att-row]`),
+  ).toHaveCount(9)
+})
+
+test('需关注块（AC-2）：每域未了结在前、已了结灰点置底；状态点 7px 刻度', async ({
+  page,
+}) => {
+  await openAttention(page)
+  const order = await page.evaluate(() => {
+    const topOf = (key: string) =>
+      document
+        .querySelector(`[data-dswf-att-row='${key}']`)
+        ?.getBoundingClientRect().top ?? -1
+    return {
+      tasksActive: topOf('forge-workbench-panorama#3.2'),
+      tasksResolved: topOf('forge-workbench-panorama#3.1'),
+      bugsActive: topOf('bug-a1'),
+      bugsResolved: topOf('bug-c3'),
+      flowsActive: topOf('forge-workbench'),
+      flowsResolved: topOf('forge-workbench#M2'),
+    }
+  })
+  expect(
+    order.tasksActive < order.tasksResolved &&
+      order.bugsActive < order.bugsResolved &&
+      order.flowsActive < order.flowsResolved,
+    `三域均已了结灰点应排在未了结之后（实测 ${JSON.stringify(order)}）`,
+  ).toBe(true)
+  // 灰点行带 resolved tone、未了结行 err / warn tone
+  await expect(attRow(page, 'forge-workbench-panorama#3.1')).toHaveAttribute(
+    'data-dswf-att-row-tone',
+    'resolved',
+  )
+  await expect(attRow(page, 'forge-workbench-panorama#3.2')).toHaveAttribute(
+    'data-dswf-att-row-tone',
+    'err',
+  )
+  await expect(attRow(page, 'bug-a1')).toHaveAttribute(
+    'data-dswf-att-row-tone',
+    'err',
+  )
+  await expect(attRow(page, 'bug-b2')).toHaveAttribute(
+    'data-dswf-att-row-tone',
+    'warn',
+  )
+  // 状态点 7px（原型 .att-row dot 刻度，非缺陷行 8px）
+  const dot = await attRow(page, 'bug-a1')
+    .locator('.dswf-att-dot')
+    .evaluate((el) => el.getBoundingClientRect().width)
+  expect(Math.round(dot), `需关注行状态点 ${Math.round(dot)}px 应为 7px`).toBe(
+    7,
+  )
+})
+
+test('需关注块（AC-3）：点条目下钻回调——缺陷 / 任务 / 流转各自目标形态', async ({
+  page,
+}) => {
+  await openAttention(page)
+  const drill = page.locator('[data-dswf-fx-opened-drill]')
+  await expect(drill).toHaveText('未下钻')
+
+  await attRow(page, 'bug-a1').click()
+  await expect(drill).toHaveText('已下钻 bug:bug-a1')
+  await attRow(page, 'forge-workbench-panorama#3.2').click()
+  await expect(drill).toHaveText(
+    '已下钻 spec:forge-workbench-panorama@task:3.2',
+  )
+  await attRow(page, 'forge-workbench-panorama').click()
+  await expect(drill).toHaveText('已下钻 spec:forge-workbench-panorama@ac')
+  await attRow(page, 'forge-workbench').click()
+  await expect(drill).toHaveText('已下钻 roadmap:forge-workbench')
+  await attRow(page, 'forge-workbench#M2').click()
+  await expect(drill).toHaveText(
+    '已下钻 milestone:forge-workbench#forge-workbench#M2',
+  )
+})
+
+test('需关注块（AC-4）：单域缺席只降级该域子区块（「未关闭缺陷暂不可用」+ 重试），其余域照常', async ({
+  page,
+}) => {
+  await openAttention(page, 'attention-degraded')
+  await expect(page.locator('[data-dswf-att-degraded="bugs"]')).toContainText(
+    '未关闭缺陷暂不可用',
+  )
+  await expect(
+    page.locator(`${ATTENTION_BODY} [data-dswf-att-row]`),
+  ).toHaveCount(6)
+  await expect(page.locator("[data-dswf-att-row='bug-a1']")).toHaveCount(0)
+
+  await page.locator('[data-dswf-att-retry="bugs"]').click()
+  await expect(
+    page.locator('[data-dswf-fx-attention-retry-count="1"]'),
+  ).toHaveCount(1)
+})
+
+test('需关注块取证截图：双主题落 .forge/tmp/m2-evidence/19/', async ({
+  page,
+}) => {
+  await openAttention(page)
+  await page.screenshot({ path: `${ATT_EVIDENCE_DIR}/attention-light.png` })
+  await control(page, 'theme', 'dark').click()
+  await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
+  await page.screenshot({ path: `${ATT_EVIDENCE_DIR}/attention-dark.png` })
+  await control(page, 'theme', 'light').click()
+})

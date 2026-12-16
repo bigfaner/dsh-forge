@@ -31,6 +31,16 @@ import {
 } from '../../plugins/forge/ui/workbench/atomic/index.js'
 import { SpecDetail } from '../../plugins/forge/ui/workbench/blocks/spec/spec-detail.js'
 import { RetroCard } from '../../plugins/forge/ui/workbench/blocks/task-loop/retro-card.js'
+import {
+  AttentionBlock,
+  type AttentionDomainState,
+} from '../../plugins/forge/ui/workbench/blocks/attention/attention-block.js'
+import type {
+  AttentionBugItem,
+  AttentionDrill,
+  AttentionFlowItem,
+  AttentionTaskItem,
+} from '../../plugins/forge/ui/workbench/blocks/attention/attention-model.js'
 import type {
   CheckpointReadDto,
   ReviewTimelineEntry,
@@ -193,6 +203,8 @@ const BLOCKS_SCENARIOS = [
   'filters',
   'spec-detail',
   'retro',
+  'attention',
+  'attention-degraded',
 ] as const
 type BlocksScenario = (typeof BLOCKS_SCENARIOS)[number]
 
@@ -206,6 +218,8 @@ const BLOCKS_LABELS: Record<BlocksScenario, string> = {
   filters: '筛选原子',
   'spec-detail': 'Spec 详情',
   retro: '复盘卡',
+  attention: '需关注',
+  'attention-degraded': '需关注·缺陷域缺席',
 }
 
 const CRUMB_DIRECTORIES = [
@@ -803,6 +817,117 @@ function RetroScenario(): ReactElement {
   )
 }
 
+// 需关注块场景（任务 19）：三域夹具——阻塞/中断/已完成任务、open/unresolved/closed 缺陷、
+// 待验收 Roadmap / 待评审 Spec / 已完成里程碑；点条目下钻记录到状态条（所见即所得）。
+// degraded 变体：缺陷域缺席（单域降级，「未关闭缺陷暂不可用」+ 重试）。
+const ATTENTION_TASKS: readonly AttentionTaskItem[] = [
+  {
+    slug: 'forge-workbench-panorama',
+    localId: '3.2',
+    title: '阻塞任务（夹具）',
+    status: 'blocked',
+  },
+  {
+    slug: 'forge-workbench-panorama',
+    localId: '3.3',
+    title: '中断任务（夹具）',
+    status: 'interrupted',
+  },
+  {
+    slug: 'forge-workbench-panorama',
+    localId: '3.1',
+    title: '已完成任务（夹具）',
+    status: 'completed',
+  },
+]
+
+const ATTENTION_BUGS: readonly AttentionBugItem[] = [
+  {
+    bugId: 'bug-a1',
+    summary: '连线端点错位（夹具）',
+    status: 'open',
+    errorType: 'geometry-drift',
+  },
+  {
+    bugId: 'bug-b2',
+    summary: '偶发构建失败（夹具）',
+    status: 'unresolved',
+    errorType: 'flaky-build',
+  },
+  {
+    bugId: 'bug-c3',
+    summary: '锚点漂移（夹具）',
+    status: 'closed',
+    errorType: 'anchor-drift',
+  },
+]
+
+const ATTENTION_FLOWS: readonly AttentionFlowItem[] = [
+  {
+    key: 'forge-workbench',
+    kind: 'roadmap',
+    title: '工作台（夹具）',
+    status: 'awaiting_acceptance',
+  },
+  {
+    key: 'forge-workbench-panorama',
+    kind: 'spec',
+    title: '概览与 Spec 详情（夹具）',
+    status: 'awaiting_approval',
+  },
+  {
+    key: 'forge-workbench#M2',
+    kind: 'milestone',
+    title: 'M2 概览与详情（夹具）',
+    status: 'completed',
+    rmSlug: 'forge-workbench',
+  },
+]
+
+function AttentionScenario(props: {
+  readonly degradedBugs: boolean
+}): ReactElement {
+  const [drilled, setDrilled] = useState<string>('')
+  const [retryCount, setRetryCount] = useState(0)
+  const domains = {
+    tasks: {
+      phase: 'ready',
+      items: ATTENTION_TASKS,
+    } satisfies AttentionDomainState<AttentionTaskItem>,
+    bugs: (props.degradedBugs
+      ? { phase: 'unavailable', items: [] }
+      : {
+          phase: 'ready',
+          items: ATTENTION_BUGS,
+        }) satisfies AttentionDomainState<AttentionBugItem>,
+    flows: {
+      phase: 'ready',
+      items: ATTENTION_FLOWS,
+    } satisfies AttentionDomainState<AttentionFlowItem>,
+  }
+  return (
+    <>
+      <AttentionBlock
+        {...domains}
+        onRetryDomain={() => setRetryCount((count) => count + 1)}
+        onDrill={(drill: AttentionDrill) => setDrilled(drillDescription(drill))}
+      />
+      <div data-dswf-fx-opened-drill={drilled}>
+        {drilled === '' ? '未下钻' : `已下钻 ${drilled}`}
+      </div>
+      <div data-dswf-fx-attention-retry-count={String(retryCount)} />
+    </>
+  )
+}
+
+function drillDescription(drill: AttentionDrill): string {
+  if (drill.kind === 'bug') return `bug:${drill.bugId}`
+  if (drill.kind === 'roadmap') return `roadmap:${drill.rmSlug}`
+  if (drill.kind === 'milestone')
+    return `milestone:${drill.rmSlug}#${drill.key}`
+  return `spec:${drill.slug}@${drill.anchor}${drill.anchorKey === undefined ? '' : `:${drill.anchorKey}`}`
+}
+
 function ControlBar(props: {
   readonly width: WidthPreset
   readonly dark: boolean
@@ -1107,6 +1232,37 @@ export function WorkbenchHarness(): ReactElement {
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
             blocks={[{ content: <SpecDetailScenario /> }]}
+            slots={{
+              header: null,
+              main: null,
+              pageViews: null,
+              session: null,
+              overlay: null,
+            }}
+          />
+        ) : blocks === 'attention' || blocks === 'attention-degraded' ? (
+          <WorkbenchFrame
+            service={fixtureService}
+            entry={{
+              id:
+                blocks === 'attention'
+                  ? 'forge-workbench-harness-attention'
+                  : 'forge-workbench-harness-attention-degraded',
+            }}
+            active={active}
+            conversation={null}
+            phase={phase}
+            stateMessage={stateMessage}
+            onRetry={() => setRetryCount((count) => count + 1)}
+            blocks={[
+              {
+                content: (
+                  <AttentionScenario
+                    degradedBugs={blocks === 'attention-degraded'}
+                  />
+                ),
+              },
+            ]}
             slots={{
               header: null,
               main: null,
