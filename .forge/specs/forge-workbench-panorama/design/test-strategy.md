@@ -276,4 +276,67 @@ dsh web 自动真机（W）沿用并扩展 `tests/forge/bundle-workbench-absent/
 
 ## 7. 核心守卫断言（评审抽样母体）
 
-评审波对 e2e（独立壳）交付物做可红性留痕抽样时，按本清单核对代表性守卫在场：三行最小高度与断点堆叠（G2）、按链根整链不截断（G7-I 为主，B 验渲染）、判据对齐四规则连线（G9）、DAG 几何与回边（G9）、泳道列头遮挡（G9）、三层叠开与 Esc 逐层（G11）、MenuSurface Esc 隔离缝（G11/G6）、服务缺席单域降级（G11-I）、竞态不闪空（G1）。清单外断言不作为抽样对象。
+评审波对 e2e（独立壳）交付物做可红性留痕抽样时，按本清单核对代表性守卫在场：三行最小高度与断点堆叠（G2）、按链根整链不截断（G7-I 为主，B 验渲染）、判据对齐四规则连线（G9）、DAG 几何与回边（G9）、泳道列头遮挡（G9）、三层叠开与 Esc 逐层（G11）、MenuSurface Esc 隔离缝（G11/G6）、服务缺席单域降级（G11-I）、竞态不闪空（G1）、视觉原型比对反例注入留痕（G11 末条，§8.4）。清单外断言不作为抽样对象。
+
+## 8. 视觉原型比对（自动验收）
+
+> 承接 M2 Goal 11 末条 AC：「实现效果与 UI 原型（`forge-workbench-business-page/design/prototype/index.html`）的视觉效果一致：独立壳以原型同一数据集在对照页段清单内逐页段、同视口截图比对，逐像素差异在容差内，超阈值即红」。本节定义该 AC 的机械口径：页段清单、数据集、容差、可红性与基线治理。载体沿用 §4 独立壳 Playwright（`@playwright/test` 1.63.0 自带 `toHaveScreenshot` + pixelmatch，仓内可用、无需新增依赖）。
+
+### 8.1 对照页段清单
+
+比对以**元素级截图**（`locator.screenshot({ scale: 'css' })`）逐段进行，不整页 fullPage。锚为 §4.2 意向锚，实锚由契约任务定稿后替换。
+
+| # | 页段 | 原型容器选择器 | 独立壳锚（意向） | Fixture 状态 | 视口 |
+|---|---|---|---|---|---|
+| 1 | 概览四块整段·并排 | `#page-overview`（含 `#ovGrid` 与 `#ga-rm/#ga-specs/#ga-att/#ga-bugs`，面包屑 `#crumbRoot` 段随整段入图） | `[data-dswf-workbench-main]` 内区段 | `prototype-baseline`，Roadmap 首条展开态 | 1440×1000（并排预设） |
+| 2 | 概览四块整段·堆叠 | 同上（原型 `.stacked` 分支） | `data-dswf-arrange='stacked'` | 同上 | 788×1200（堆叠预设） |
+| 3 | Roadmap 全景块（展开态） | `#ga-rm` | `-block='roadmap'` | 同上 | 1440（段级子图） |
+| 4 | Spec 列表块 | `#ga-specs` | `-block='specs'` | 同上 | 1440 |
+| 5 | 需关注块 | `#ga-att` | `-block='attention'` | 同上（见下方派生注） | 1440 |
+| 6 | 缺陷块 + 统计三面板 | `#ga-bugs` + `#bugStats` | `-block='bugs'` + `-stat-panel-1/2/3` | 同上（多链数据已含跨页链、孤条、多 error_type） | 1440 |
+| 7 | 详情基本信息卡 + 关联文档 | `#card-bi`（`#biGrid`/`#biGrid3`/`#docList`） | `-detail-info` + `-doc-tree` | `prototype-detail`，2 悬空文档 | 1440 |
+| 8 | 目标与任务·AC 连线视图 | `#mapWrap`（`#colAc`/`#colTasks`/`#wires`） | `-view-tabs` + `-ac-link` | `prototype-detail`（原型 TASKS/GOALS 数据） | 1440 |
+| 9 | DAG 视图 / 泳道视图 | `#detailDagPane` / `#detailSwimPane` | `-dag-*` / `-swim-*` | 同上，切对应页签后截图 | 1440 |
+| 10 | 复盘卡 | `#secRetroBody` | `-retro-*` | `prototype-detail`（时间线条目数据） | 1440 |
+
+**需关注块派生注**：原型 forge 项目 `atts: null`、由 Roadmap/缺陷数据现场派生；独立壳实现同为派生逻辑——同一数据集喂入即同派生输出，故整段像素比对成立；比对红时先复核派生输入一致性再谈视觉。
+
+**不可比对页段（明列，替代断言）**：
+
+| 页段 | 原型容器 | 不可比对原因 | 替代断言 |
+|---|---|---|---|
+| 会话侧栏 / 会话区 | `#sbPanel` / `#chatPanel` | 原型用静态假会话（SESSIONS 表），实现走真实会话服务与官方件承载 | 既有 B 层结构/几何断言（会话位三态）+ Desktop 人工抽验（§4.5 第 2 项顺带覆盖） |
+| 文档页签 | `#docDock` | 原型静态 markdown 渲染，实现走真实文档页签通道（§4.5 人工 H1） | 开启行为 B 断言 + 人工走查 |
+| Toast / 瞬态动效 | `#fp-toast` 等 | 瞬态 + 动画不确定 | 结构存在性断言（文案归 F 渲染测试） |
+
+### 8.2 数据集：prototype-dataset 单源
+
+- **抽取**：把原型 `<script>` 内嵌样例数据原样抽出为 `tests/workbench-harness/fixtures/prototype-dataset.ts`——含 `PROJECTS`（forge/cli：roadmaps、specs、bugs、info 字段）、`TASKS`/`GOALS`（M1 Spec 详情）、`SESSIONS`、`STATUS_ENUM`；里程碑 `acEntries` 等派生字段随导出附带派生函数，不复制派生结果字面量。
+- **单源双向**：Fixture 场景 `prototype-baseline` / `prototype-detail`（经既有 fixture-service 场景注册机制接入，喂入通道不变）与比对基线共用同一 dataset——壳渲染它、基线也从它录得，数据漂移即比对红，杜绝「夹具一套数据、基线另一套」。
+- **与 M1/M2 既有夹具的关系**：prototype-dataset 是**比对专用场景**的数据源，独立注册；§4.1 既有 12 个场景继续用各自夹具，不合并不改语义（`prototype-baseline` 的数据恰好比「概览-基线」更丰富，两者用途不同：前者对原型、后者穷举边界态）。dataset 落 §5 第 ① 落位（tests/workbench-harness/），不进正式产物路径，结构 pin 防泄漏沿用反例 17。
+
+### 8.3 容差口径（什么算「视觉一致」）
+
+- **机械判定**：`toHaveScreenshot` 逐像素比较；参数统一为每段声明——
+  - 概览整段（段 1/2）：`maxDiffPixelRatio: 0.01`（大段容忍滚动条边缘等噪声）；
+  - 块级段（段 3–10）：`maxDiffPixelRatio: 0.005`；
+  - 每像素颜色距离 `threshold: 0.2`（YIQ 0–1，吸收字体抗锯齿与 0.5px 边框/SVG 连线的亚像素渲染差）。
+- **确定性前提（截图前逐项满足）**：`animations: 'disabled'`、`caret: 'hide'`、`deviceScaleFactor: 1`（`test.use` 固定）、`scale: 'css'`；截图前 `await document.fonts.ready` 且壳与原型声明同一字体栈；禁平滑滚动、截图前滚动容器归零位；fixture 数据全部固定时间戳（原型样例本就是常量日期，无相对时钟）。
+- **可判定边界**：像素差超上述阈值即红，无人工裁量。
+- **退到结构/几何断言的情形**（仅限两处，须在页段清单登记）：①文本密集滚动区（关联文档 `#docList`、复盘时间线展开态）像素红且经几何复核确认差异源为字体栈渲染而非布局——登记为「结构替代段」，以 §4.3 几何断言为验收口径并留一句豁免理由；②实现态含原型无样本的动态态（如筛选后空态、降级错误态）——不在比对清单，归既有 B/F 断言。除此之外不允许无声豁免。
+
+### 8.4 可红性与基线治理
+
+- **反例注入**：fixture-service 增设 `visual-delta` 注入开关（壳测试树 CSS 类：`padding +2px` / `border-radius -1px` / `font-size +1px` 三档），开启任一档对应页段比对即红——证明阈值可被真实视觉差触发而非恒绿；run-once 跑一次留痕，diff 图归档 `.forge/tmp/`（过程产物不入 git）。
+- **基线存档**：基线截图落 `tests/workbench-harness/__screenshots__/prototype/`（Playwright 默认伴生目录），**入 git**——它们是回归基线正本；diff/actual/received 落 `e2e/test-results-workbench-harness/`，不入 git（既有 outputDir 已隔离）。
+- **重录纪律**（沿用 §2.3 快照纪律）：`--update-snapshots` 只允许随原型改动或官方件视觉变更执行，且同一变更批内附 diff 审查说明；禁止单独重录凑绿。
+
+### 8.5 维护流程（原型改动时）
+
+1. 原型 `index.html` 仅数据/文案级改动 → 重放受影响页段的基线重录（`--update-snapshots` 定向到该段 spec），人工浏览 diff 后随原型改动同批提交。
+2. 原型页段结构改动（增删块、改布局）→ 先更新本节页段清单与锚映射（必要时契约任务补锚），再重录全部受影响段。
+3. 官方组件库升级引起的全局视觉漂移 → 全量重录一次，diff 说明随升级 PR。
+
+### 8.6 预算与母体并入
+
+比对用例为 §4 B 层的增量段（约 12–14 张段级截图，秒级），进提交门禁、run-once 随批启停；§7 评审抽样母体追加「视觉原型比对反例注入留痕（G11 末条）」一条，清单外不抽样。

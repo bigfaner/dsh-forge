@@ -27,11 +27,11 @@
 
 **文案表**：标题 `切换状态`；类型字样 `Roadmap` / `里程碑` / `Spec` / `任务`；引导词 `当前`、`切换到`；终态空态 `已是终态，没有可切换的状态`。
 
-**令牌表**：弹窗圆角 `--dsw-radius-md`、阴影 `elevation-prominent`、最大宽 520px；胶囊 = `StatusChip`（`Tag` tone 映射 `status-tone.ts`，高 20px、12px 字、圆角 999px）；「›」分隔符 12px `label-tertiary`。
+**令牌表**：弹窗圆角 `--dsw-radius-md`、阴影 `elevation-prominent`、最大宽 520px；胶囊 = `StatusChip`（`Tag` tone 映射 `status-tone.ts`，高 20px、12px 字、圆角 999px）；「›」分隔符 14px `label-tertiary`（原型 L338 `.st-arrow`）。
 
 ## 2. Goal 2 · 选择目标状态
 
-**组件组合**：M1 原子 `SelectDropdown`（单选实例，`dswf-select-btn` / `MenuSurface role="listbox"` / 行 34px / 选中底色 `interactive-bg-active`，M2 §6 令牌逐位一致，M3 不改键盘与关闭语义）+ 合法去向由服务端状态机元数据单源驱动（页面不硬编码边表）。
+**组件组合**：M1 原子 `SelectDropdown`（单选实例，`dswf-select-btn` / `MenuSurface role="listbox"` / 行 34px / 选中底色 `interactive-bg-active`，M3 不改键盘与关闭语义）+ 合法去向由服务端状态机元数据单源驱动（页面不硬编码边表）。
 
 **状态表**：
 
@@ -41,11 +41,11 @@
 | 键盘 | ↓ / ↑ 移动高亮；回车 / 空格选中；Esc 收起焦点回按钮；焦点移出即收起 | **弹窗内经 `Modal.onKeyDownCapture` 缝先吃 Esc**，收起下拉、不关弹窗 |
 | 选中目标 | 按钮显示目标状态名；宽度不变 | 目标状态右侧**同一行**显示说明文字（见下） |
 | 目标 =「已完成」 | 弹窗内醒目提示「终态不可逆：确认后将无法再切换状态。」 | 提示条显示/隐藏随目标切换；**不另加二次确认弹窗** |
-| 说明拼接 | 动作名与状态名只差一个「已」字 → 不显示动作名，只显示描述；否则显示「动作名：描述」 | 例：挂起→「挂起：暂停调度，保留进度（须填说明）」；已挂起→「解除挂起，回到待处理（须填说明）」；必填边在句尾追加「（须填说明）」 |
+| 说明拼接 | 动作名与状态名只差一个「已」字 → 不显示动作名，只显示描述；否则显示「动作名：描述」（dup 判定以原型 L2181-2183 为定稿口径） | 例：待处理→已挂起为 dup 边，**不显示动作名**，只显示「暂停调度，保留进度（须填说明）」；已挂起→待处理显示「重新排队：解除挂起，回到待处理（须填说明）」；必填边在句尾追加「（须填说明）」 |
 
 **文案表**：目标说明逐边取已定稿原型措辞，见 §4/§5/§6 各对象文案表（说明文字字段）；拼接规则为 `function` 档纯函数（动作名拼接规则单测覆盖）。
 
-**令牌表**：下拉按钮高 26px、全圆角、细边框 `border-l2`、右端官方箭头图标；列表行 34px、内距 4px、圆角 `--dsw-radius-md`、按钮下方 4px、阴影 `elevation-prominent`；说明文字 12px `label-secondary`，同一行右接下拉（不换行）；终态提示条 `state-warn-primary` 琥珀（warn 语义，不与状态色重合）。
+**令牌表**：下拉按钮高 26px、全圆角、细边框 `border-l2`、右端官方箭头图标；列表行 34px、行内距 6px 8px（原型 L327 `.dd-opt`）、列表卡内距 4px（原型 L320-322）、列表卡圆角取主题令牌 `--dsw-radius-md` 实值（已核 `@deepseek-ai/dsh-client-ui-theme` `src/styles/base.css` = **12px**）、按钮下方 4px、阴影 `elevation-prominent`；说明文字 12px `label-secondary`，同一行右接下拉（不换行）；终态提示条 `state-warn-primary` 琥珀（warn 语义，不与状态色重合）。
 
 ## 3. Goal 3 · 说明与提交
 
@@ -61,7 +61,7 @@
 | 流转被拒（含并发冲突） | 弹窗内就地显示错误原因 | **弹窗保持打开、保留已选目标与已填说明**，对象状态不变；触发当前对象快照刷新；输出 `forge-workbench.transition-failed` 诊断（经注入发射面，禁 `console`） |
 | 取消 / 关闭（关闭钮、遮罩、Esc） | 弹窗关闭 | 不改任何状态；焦点恢复到触发胶囊 |
 
-**文案表**：底部按钮 `取消`（ghost）｜`确认切换`（primary）；必填拦截 `此流转须填写说明`；说明输入 placeholder `切换说明`。
+**文案表**：底部按钮 `取消`（ghost）｜`确认切换`（primary）；必填拦截 `此流转须填写说明`；说明输入 placeholder `切换说明（标明须填说明时必填）`（原型 L2168）。
 
 **令牌表**：说明输入 = 官方 `Input` 默认（主输入底 `--dsw-specific-input-major`、focus outline 2px `state-business-primary`）；就地错误文字 `state-error-primary` 红、13px；按钮为官方 `Button` 默认规格，零覆盖。
 
@@ -167,7 +167,7 @@
 - `StatusChip` 可点形态：`StatusChipProps.onClick` 有值即按钮包裹 + `data-dswf-status-chip`——见 `plugins/forge/ui/workbench/atomic/status-chip.tsx`，M3 只消费不改。
 - `SelectDropdown`：触发钮 `dswf-select-btn`、列表 `MenuSurface role="listbox"`、行 34px、选中底色、Esc 关闭回焦——见 `atomic/select-dropdown.tsx`，M3 弹窗内不改其键盘与关闭语义；Esc 先吃靠 `Modal.onKeyDownCapture` 缝在弹窗层完成。
 - `status-tone.ts`：`ongoing→info / todo→neutral / blocked→danger / done→success / neutral→outline / dangling→warning`——M3 不新增 tone。
-- 弹窗标题与正文措辞：以原型 `prototype/index.html` `openStatusDialog`（`st-backdrop`）为已定稿形态——「切换状态」+类型字样、`当前 <胶囊> › 切换到 <下拉>`、终态提示「终态不可逆：确认后将无法再切换状态。」、placeholder「切换说明」、`取消`／`确认切换`。
+- 弹窗标题与正文措辞：以原型 `prototype/index.html` `openStatusDialog`（`st-backdrop`）为已定稿形态——「切换状态」+类型字样、`当前 <胶囊> › 切换到 <下拉>`、终态提示「终态不可逆：确认后将无法再切换状态。」、placeholder「切换说明（标明须填说明时必填）」（原型 L2168）、`取消`／`确认切换`。
 - 动作名与边表：以原型 `STX` 对象为已定稿措辞（§4–§6 文案表逐边一致）；「已完成」二次确认不另弹层（已裁决 2）。
 - `Modal.onKeyDownCapture` / `backdropBlur`：官方 `ModalProps` 已提供（`dsh-client-ui-primitives@0.2.2-rc.5`），直接用这两个 props，不另写监听。
 - Toast 模板：M2 ui-usage §11 文案表同源（`<类型>「<名称>」<旧状态> → <新状态>`），零改动。

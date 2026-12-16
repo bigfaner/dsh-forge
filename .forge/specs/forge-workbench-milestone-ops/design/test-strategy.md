@@ -227,4 +227,42 @@ M2 既有锚复用（`-modal-task`/`-modal-milestone`/`-task-row`/`-overview-row
 
 ## 7. 核心守卫断言（评审抽样母体）
 
-评审波对 e2e（独立壳）交付物做可红性留痕抽样时，按本清单核对代表性守卫在场：下拉选项集==边表键集与 humanOnly 零出现（G2/G5/F）、noteRequired 空说明拦截（G3）、confirm 写径复用与聚合守卫（G4-I）、tool 面非法边负例与 ReasonRequiredError（G6-I）、三层叠开与 Esc 逐层 + MenuSurface 缝（G6/G7-B）、被拒保留表单（G3-F/B）、终态不可逆提示（G2）、拖拽/键盘排序与持久化（G8-B）、排序失败回滚（G8-F/B）。清单外断言不作为抽样对象。
+评审波对 e2e（独立壳）交付物做可红性留痕抽样时，按本清单核对代表性守卫在场：下拉选项集==边表键集与 humanOnly 零出现（G2/G5/F）、noteRequired 空说明拦截（G3）、confirm 写径复用与聚合守卫（G4-I）、tool 面非法边负例与 ReasonRequiredError（G6-I）、三层叠开与 Esc 逐层 + MenuSurface 缝（G6/G7-B）、被拒保留表单（G3-F/B）、终态不可逆提示（G2）、拖拽/键盘排序与持久化（G8-B）、排序失败回滚（G8-F/B）、视觉原型比对反例注入留痕（G7 第 2 条，§8）。清单外断言不作为抽样对象。
+
+## 8. 视觉原型比对（自动验收）
+
+> 承接 M3 Goal 7 AC：「状态切换弹窗与里程碑排序的视觉效果与 UI 原型（`forge-workbench-business-page/design/prototype/index.html`）的状态弹窗与 Roadmap 全景段一致」。机械口径——分层、容差、确定性前提、基线治理与维护流程——**全部沿用 M2 §8**（`forge-workbench-panorama/design/test-strategy.md` §8），本节只定义 M3 增量段清单与数据集接入点。载体同 M2：`toHaveScreenshot` + pixelmatch（@playwright/test 1.63.0 自带，无新增依赖）。
+
+### 8.1 对照页段清单（M3 增量段）
+
+| # | 页段 | 原型容器选择器 | 独立壳锚（意向） | Fixture 状态 | 视口 |
+|---|---|---|---|---|---|
+| 1 | 状态切换弹窗（进行中任务 · 打开态） | 原型状态弹窗容器（点 `data-stkey` 胶囊打开的弹窗段；原型弹窗壳复用同壳样式） | `data-dswf-status-popover` 根段（含 current/下拉闭合态/说明框/提交行） | `prototype-baseline` 数据集（M2 §8.2）+ M3 §4.1「切换-基线」场景四类对象实例 | 1440，弹窗 1120px 段级截图 |
+| 2 | 状态切换弹窗 · 下拉展开态 | 同上（原型点开下拉后） | `-status-select` 展开态 | 同上，交互后截图（MenuSurface 展开无动画前提见 M2 §8.3） | 1440 |
+| 3 | Roadmap 全景段 · 排序后 | `#ga-rm`（原型拖拽/排序后的全景段） | `-block='roadmap'` | `prototype-baseline` 数据集 + 排序-拖拽场景（5 Roadmap 规模与原型 ROADMAPS_FORGE 同为 5 条） | 1440 |
+| 4 | Toast 呈现段（排序/流转成功） | `#fp-toast`（原型 Toast 段） | 官方 Toast 容器锚 | 排序-拖拽成功后瞬时截图（动画禁用前提使瞬态可稳定截取） | 1440 |
+
+**不可比对段（明列）**：
+
+| 段 | 原因 | 替代断言 |
+|---|---|---|
+| 终态弹窗、被拒保留态、终态不可逆提示、失败回滚提示 | M3 新增态，原型无静态样本 | 既有 B 几何/结构断言（§4.3）+ F 渲染测试；不进像素比对清单，留豁免理由一句 |
+| 排序中途拖拽帧 | 动画/过渡瞬态 | 排序后终态段（段 3）像素比对 + 拖拽序列锚序断言（§4.3） |
+| 会话侧栏、文档页签 | 同 M2 §8.1 不可比对清单 | 同 M2 口径沿用 |
+
+### 8.2 数据集接入
+
+- 单源沿用 M2 §8.2 的 `tests/workbench-harness/fixtures/prototype-dataset.ts`，**不另建第二份**：M3 比对场景在其上叠加 M3 状态（四类对象可切换实例、可控拒因/排序失败通道仍走既有 fixture 注入面）——基线段 1/3/4 均从该同源数据录得，数据漂移即红。
+- 与 M3 §4.1 既有 8 个场景的关系：比对专用场景独立注册（如 `prototype-status` / `prototype-reorder`），既有场景夹具与语义零改动，理由同 M2 §8.2（比对场景要对齐原型样本，穷举场景要对齐矩阵边界，两用途不合并）。
+
+### 8.3 容差与可红性（沿用 + 增量）
+
+- 容差参数沿用 M2 §8.3：块级段 `maxDiffPixelRatio: 0.005`、`threshold: 0.2`；弹窗段因含 MenuSurface/官方 Modal 官方件，先按 0.01 起录，首轮录基线时按实测噪声校准一次并回填本表（校准属基线录制步骤，不属运行期放宽）。
+- 确定性前提逐项沿用：动画禁用、caret 隐藏、`deviceScaleFactor: 1`、`scale: 'css'`、`document.fonts.ready`、滚动归零、固定时间戳数据。
+- **反例注入增量**：复用 M2 §8.4 的 `visual-delta` 开关，对段 1（弹窗）与段 3（排序后全景段）各验一档（间距 / 字号）比对即红，run-once 留痕落 `.forge/tmp/`。
+- 基线落 `tests/workbench-harness/__screenshots__/prototype/`（与 M2 同目录分文件），入 git；diff/actual 不入 git；重录纪律同 M2 §8.4——只随原型改动或官方件视觉变更 `-u`，伴 diff 审查说明。
+
+### 8.4 维护与预算
+
+- 原型弹窗段或 Roadmap 全景段结构改动 → 先更新本节清单与锚映射，再定向重录；流程同 M2 §8.5 三步。
+- M3 增量比对用例约 4–6 张段级截图，秒级，进提交门禁 run-once；§7 评审抽样母体已并入「视觉原型比对反例注入留痕（G7 第 2 条）」一条。
