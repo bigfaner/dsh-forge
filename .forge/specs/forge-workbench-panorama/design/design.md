@@ -59,7 +59,7 @@ M2 落 `lints/lint-imports.mjs`：`blocks/`、`detail/` 自身禁令与跨块互
 | 5 需关注块 | 三域轻组合，单域缺席只降级该域 | architecture §4、ui-usage §5 |
 | 6 卡头与筛选 | M1 卡头原子；状态枚举 = spec 七态 / 缺陷四态；**统计栏点选附加筛选同步勾选卡头、条数切「命中 / 总数 条」** | ui-usage §6（用户裁决 B2） |
 | 7 缺陷块 | 复发链折叠一行、链根分页整链返回 | ui-usage §7、architecture 读面 |
-| 8 Spec 基本信息 | 字段田字格、目录树（悬空计数、16px 缩进） | ui-usage §8 |
+| 8 Spec 基本信息 | 左字段区 54% 双网格（主网格 6 格两列 + 次网格 AC｜创建/更新）、248px 固定高、间隙透底分隔线；右关联文档树（缩进 14+16×层、N 篇、悬空同样打开页签） | ui-usage §8 |
 | 9 目标与任务三视图 | 连线 / DAG / 泳道；几何 190×72、14/40；节点卡 10px、列头 9px dsw-raw 豁免 | ui-usage §9（用户裁决 B3） |
 | 10 复盘卡 | 左时间线（↑/↓/Esc）、右四项硬指标 + 流程计数，卡体上限 560px | ui-usage §10 |
 | 11 浮层/叠层/降级 | 三层叠开；弹窗内非 dialog 层经 `Modal.onKeyDownCapture` 先吃 Esc；最上层关 backdrop blur；非激活断订阅 | ui-usage §11、architecture §6 |
