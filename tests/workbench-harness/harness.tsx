@@ -8,6 +8,7 @@ import { HeaderSegment } from '../../plugins/forge/ui/workbench/page/header.js'
 import { WorkbenchFrame } from '../../plugins/forge/ui/workbench/layout/index.js'
 import type { WorkbenchPhase } from '../../plugins/forge/ui/workbench/layout/overlay.js'
 import { fixtureService } from './fixture-service.js'
+import { fixtureHandles } from './page-faces.js'
 import {
   GoalTaskBody,
   GoalTaskCard,
@@ -273,6 +274,9 @@ const CRUMB_DIRECTORIES = [
 
 const EMPTY_MESSAGE = '主区暂无内容（夹具）'
 const ERROR_MESSAGE = '模拟加载失败（夹具）'
+
+// 页面装配场景真实块夹具读面（模块级单例——整页 follow 流与项目跟随面同源）
+const pageHandles = fixtureHandles()
 
 function ControlButton(props: {
   readonly ctl: string
@@ -1801,6 +1805,7 @@ export function WorkbenchHarness(): ReactElement {
           <ForgeWorkbenchPage
             service={fixtureService}
             entry={{ id: 'forge-workbench-harness' }}
+            handles={pageHandles}
             active={active}
             conversation={
               session === 'empty' ? null : <SessionNode mode={session} />

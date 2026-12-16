@@ -3777,3 +3777,38 @@ test('缺陷统计栏与详情浮层取证截图：双主题落 .forge/tmp/m2-ev
   await expect(page.locator(BUG_DETAIL)).toHaveCount(0)
   await control(page, 'theme', 'light').click()
 })
+
+test('M2 页面装配取证：四块真实数据呈装与降级诊断锚、双主题截图落 .forge/tmp/m2-evidence/25/', async ({
+  page,
+}) => {
+  const dir = '.forge/tmp/m2-evidence/25'
+  await page.goto('/')
+  await control(page, 'blocks', 'page').click()
+  await expect(
+    page.locator(`${BLOCKS} [data-dswf-block-kind='roadmap']`),
+  ).toHaveCount(1)
+  await expect(
+    page.locator(`${BLOCKS} [data-dswf-block-kind='spec']`),
+  ).toHaveCount(1)
+  await expect(
+    page.locator(`${BLOCKS} [data-dswf-block-kind='attention']`),
+  ).toHaveCount(1)
+  await expect(
+    page.locator(`${BLOCKS} [data-dswf-block-kind='bugs']`),
+  ).toHaveCount(1)
+  await expect(
+    page.locator(`${BLOCKS} [data-dswf-rm-item]`).first(),
+  ).toBeVisible()
+  await expect(
+    page.locator(`${BLOCKS} [data-dswf-spec-item]`).first(),
+  ).toBeVisible()
+  await expect(
+    page.locator(`${BLOCKS} [data-dswf-att-row]`).first(),
+  ).toBeVisible()
+  await assertNoHorizontalOverflow(page)
+  await page.screenshot({ path: `${dir}/page-side-by-side-light.png` })
+  await control(page, 'theme', 'dark').click()
+  await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
+  await page.screenshot({ path: `${dir}/page-side-by-side-dark.png` })
+  await control(page, 'theme', 'light').click()
+})

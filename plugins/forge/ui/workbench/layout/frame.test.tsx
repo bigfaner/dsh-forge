@@ -94,32 +94,25 @@ describe('WorkbenchFrame（页面框架——五插槽组装）', () => {
   })
 
   it('主区块位并排排出四个区块位（缺省四空块）', () => {
-    const html = markupOf({ containerWidth: 1440 })
+    const html = markupOf({})
     expect(html.match(/data-dswf-block=/g)).toHaveLength(4)
     expect(html).toContain('data-dswf-workbench-blocks=""')
   })
 
-  it('容器宽度覆盖 ≥ 900 落并排排布标记', () => {
-    const html = markupOf({ containerWidth: 1440 })
-    expect(html).toContain('data-dswf-arrange="side-by-side"')
-  })
-
-  it('容器宽度覆盖 < 900 落纵向堆叠标记', () => {
-    const html = markupOf({ containerWidth: 788 })
+  it('排布标记以容器实际宽度为准（SSR 无容器观察 = 初始堆叠态；断点切换归独立壳 Playwright 夹具容器尺寸取证）', () => {
+    const html = markupOf({})
     expect(html).toContain('data-dswf-arrange="stacked"')
   })
 
-  it('堆叠态：次要区块带折叠标记；并排态无折叠标记', () => {
+  it('堆叠态：次要区块带折叠标记（并排态折叠断言归独立壳 Playwright）', () => {
     const blocks: readonly WorkbenchBlockSpec[] = [
       { content: null },
       { content: null },
       { content: null, secondary: true },
       { content: null },
     ]
-    const stacked = markupOf({ blocks, containerWidth: 788 })
+    const stacked = markupOf({ blocks })
     expect(stacked).toContain('data-collapsed=""')
-    const sideBySide = markupOf({ blocks, containerWidth: 1440 })
-    expect(sideBySide).not.toContain('data-collapsed')
   })
 
   it('区块标题经原子卡头呈现（零业务语义内置）', () => {

@@ -1,5 +1,5 @@
-// 调用方须在 ctx.inject(['desktopWorkbenches']) 子 fiber 内调用（注入边已声明，具名服务直读；静态 inject 缺席即整个插件挂起）。
 import type { ComponentType } from 'react'
+import type { ReactElement } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
 import { DIAG_EVENT, type DiagEventPayload } from '@dsh-forge/lib-api/diag'
@@ -10,11 +10,19 @@ import {
   type ForgeWorkbenchRegistration,
   type ForgeWorkbenchServiceFace,
 } from './slots.js'
+import type { WorkbenchHandles } from '../ports/workbench-faces.js'
+import { officialProjectFollow } from '../ports/project-follow.js'
+import { createElement } from 'react'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
     desktopWorkbenches?: ForgeWorkbenchServiceFace | undefined
   }
+}
+
+/** 页面装配注入面（diagnostics + 读面句柄束——骨架层装配期注入，业务组件零装配语义） */
+export type ForgeWorkbenchInjectedProps = ForgeWorkbenchProps & {
+  readonly handles?: WorkbenchHandles
 }
 
 function diagEmitOf(
@@ -35,7 +43,7 @@ let disposerOfPreviousApply: (() => void) | undefined
 
 export function registerForgeWorkbench(
   ctx: Context,
-  component: ComponentType<ForgeWorkbenchProps>,
+  component: ComponentType<ForgeWorkbenchInjectedProps>,
 ): void {
   const emit = diagEmitOf(ctx)
   const service = ctx.desktopWorkbenches
@@ -47,6 +55,12 @@ export function registerForgeWorkbench(
     })
     return
   }
+  const handles: WorkbenchHandles = {
+    diag: emit,
+    projectFollow: officialProjectFollow(ctx),
+  }
+  const InjectedEntry = (props: ForgeWorkbenchProps): ReactElement =>
+    createElement(component, { ...props, handles })
   const registration = {
     title: FORGE_WORKBENCH_TITLE,
     customFrame: true,
@@ -55,7 +69,7 @@ export function registerForgeWorkbench(
   try {
     disposerOfPreviousApply?.()
     disposerOfPreviousApply = undefined
-    const disposer = service.register(registration, component)
+    const disposer = service.register(registration, InjectedEntry)
     disposerOfPreviousApply = disposer
     ctx.effect(() => {
       disposerOfPreviousApply = undefined

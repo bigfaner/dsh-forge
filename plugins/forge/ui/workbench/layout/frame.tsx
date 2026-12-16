@@ -28,22 +28,16 @@ export interface WorkbenchFrameProps extends ForgeWorkbenchProps {
   readonly stateMessage?: string
   readonly onRetry?: () => void
   readonly blocks?: readonly WorkbenchBlockSpec[]
-  /** 容器宽度显式覆盖（测试与壳底座宽度预设）；缺省经 ResizeObserver 观察实际容器。 */
-  readonly containerWidth?: number
 }
 
 const WORKBENCH_DEFAULT_BLOCKS: readonly WorkbenchBlockSpec[] = [{}, {}, {}, {}]
 
+/** 排布判定以业务容器实际宽度为准（ResizeObserver 现查——测试经夹具容器尺寸驱动，无测试驱动 props）。 */
 function useArrangeMode(
   rootRef: RefObject<HTMLDivElement | null>,
-  override: number | undefined,
 ): WorkbenchArrangeMode {
-  const [width, setWidth] = useState(override ?? 0)
+  const [width, setWidth] = useState(0)
   useEffect(() => {
-    if (override !== undefined) {
-      setWidth(override)
-      return
-    }
     const el = rootRef.current
     if (el === null) return
     setWidth(el.clientWidth)
@@ -56,14 +50,14 @@ function useArrangeMode(
     return () => {
       observer.disconnect()
     }
-  }, [override, rootRef])
+  }, [rootRef])
   return arrangeModeOf(width)
 }
 
 export function WorkbenchFrame(props: WorkbenchFrameProps): ReactElement {
   ensureWorkbenchStyles()
   const rootRef = useRef<HTMLDivElement>(null)
-  const arrangeMode = useArrangeMode(rootRef, props.containerWidth)
+  const arrangeMode = useArrangeMode(rootRef)
   const blocks = props.blocks ?? WORKBENCH_DEFAULT_BLOCKS
   return (
     <div
@@ -94,7 +88,6 @@ export function WorkbenchFrame(props: WorkbenchFrameProps): ReactElement {
                     key={index}
                     className="dswf-wb-block"
                     data-dswf-block={index}
-                    data-dswf-block-kind={block.kind}
                     data-collapsed={
                       arrangeMode === 'stacked' && block.secondary === true
                         ? ''

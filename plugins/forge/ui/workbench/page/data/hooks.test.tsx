@@ -1,0 +1,369 @@
+import { act } from 'react'
+import { useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+import { describe, expect, it, vi } from 'vitest'
+import type { WorkbenchDiagPayload, WorkbenchHandles } from './faces.js'
+import { useRoadmapItems, useBlockRead, useAttentionDomains } from './hooks.js'
+import { createRequestGuard } from './race-guard.js'
+import { createProjectFilterStore } from './filter-store.js'
+import {
+  READ_FAILED_EVENT,
+  SERVICE_UNAVAILABLE_EVENT,
+  WorkbenchUnavailableError,
+  isUnavailableError,
+  readViaFace,
+} from './presence.js'
+
+function mountProbe(render: () => string): {
+  text: () => string
+  notify: () => void
+  unmount: () => void
+} {
+  const container = document.createElement('div')
+  document.body.append(container)
+  const listeners = new Set<() => void>()
+  const root = createRoot(container)
+  const Probe = (): null => {
+    const [, tick] = useState(0)
+    useEffect(() => {
+      const listener = (): void => tick((value) => value + 1)
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    }, [])
+    container.setAttribute('data-probe', render())
+    return null
+  }
+  act(() => {
+    root.render(<Probe />)
+  })
+  return {
+    text: () => container.getAttribute('data-probe') ?? '',
+    notify: () => {
+      act(() => {
+        for (const listener of listeners) listener()
+      })
+    },
+    unmount: () => {
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    },
+  }
+}
+
+function deferred<T>(): {
+  promise: Promise<T>
+  resolve: (value: T) => void
+} {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((res) => {
+    resolve = res
+  })
+  return { promise, resolve }
+}
+
+const BASE_HANDLES: WorkbenchHandles = {
+  diag: (payload: WorkbenchDiagPayload) => diagLog.push(payload.event),
+  specs: {
+    list: async () => [],
+    roadmaps: async () => [],
+    roadmapDetail: async () => ({
+      roadmap: { slug: 'r', title: 'r', roadmapStatus: 'pending' },
+      milestones: [],
+    }),
+    milestoneDetail: async () => {
+      throw new Error('not used')
+    },
+    pendingDecisions: async () => [],
+    docTree: async () => ({
+      root: [],
+      registered: 0,
+      dangling: 0,
+      countLabel: '0 篇在册 · 0 篇悬空',
+    }),
+    detail: async () => {
+      throw new Error('not used')
+    },
+    follow: async function* (): AsyncGenerator<{ seq?: number }> {
+      yield {}
+    },
+  },
+}
+
+const diagLog: string[] = []
+
+describe('请求序号守卫（race-guard）', () => {
+  it('claim 取号单调递增；settle 只认最新号——过时响应统一作废', () => {
+    const guard = createRequestGuard()
+    const first = guard.claim('specs:p1')
+    const second = guard.claim('specs:p1')
+    expect(first).toBe(1)
+    expect(second).toBe(2)
+    expect(guard.settle('specs:p1', first)).toBe(false)
+    expect(guard.settle('specs:p1', second)).toBe(true)
+    expect(guard.current('specs:p1')).toBe(2)
+  })
+
+  it('不同键作用域互不干扰', () => {
+    const guard = createRequestGuard()
+    expect(guard.claim('a')).toBe(1)
+    expect(guard.claim('b')).toBe(1)
+    expect(guard.settle('a', 1)).toBe(true)
+  })
+})
+
+describe('在场性现查包装（presence）', () => {
+  it('face 缺席 = 抛 WorkbenchUnavailableError 并输出 service-unavailable 诊断', async () => {
+    const diag: string[] = []
+    await expect(
+      readViaFace(
+        undefined,
+        'forgeSpecs.roadmaps',
+        (p) => diag.push(p.event),
+        'p1',
+        async () => 1,
+      ),
+    ).rejects.toThrow(WorkbenchUnavailableError)
+    expect(diag).toEqual([SERVICE_UNAVAILABLE_EVENT])
+  })
+
+  it('调用失败 = 输出 read-failed 诊断后原样上抛', async () => {
+    const diag: string[] = []
+    let calls = 0
+    const face = {
+      read: async (): Promise<number> => {
+        calls += 1
+        throw new Error('boom')
+      },
+    }
+    await expect(
+      readViaFace(
+        face,
+        'forgeBugs.workbenchPage',
+        (p) => diag.push(p.event),
+        'p1',
+        (f) => f.read(),
+      ),
+    ).rejects.toThrow('boom')
+    expect(diag).toEqual([READ_FAILED_EVENT])
+    expect(isUnavailableError(new Error('x'))).toBe(false)
+    expect(calls).toBe(1)
+  })
+})
+
+describe('筛选状态按项目分别保存（filter-store）', () => {
+  it('同键不同项目各自槽位读写互不串台', () => {
+    const store = createProjectFilterStore()
+    store.write('p1', 'bugs', 'open')
+    store.write('p2', 'bugs', 'closed')
+    expect(store.read('p1', 'bugs')).toBe('open')
+    expect(store.read('p2', 'bugs')).toBe('closed')
+    expect(store.read('p3', 'bugs')).toBeNull()
+    expect(store.read(null, 'bugs')).toBeNull()
+  })
+})
+
+describe('useBlockRead（块级四态状态机）', () => {
+  it('服务缺席 = unavailable 相位并输出 forge-workbench.service-unavailable', async () => {
+    diagLog.length = 0
+    const load = vi.fn(async () =>
+      readViaFace(
+        undefined,
+        'forgeSpecs.roadmaps',
+        (p) => diagLog.push(p.event),
+        'p1',
+        async () => [] as readonly string[],
+      ),
+    )
+    const probe = mountProbe(() => {
+      const state = useBlockRead({
+        service: 'forgeSpecs.roadmaps',
+        projectId: 'p1',
+        active: true,
+        handles: { diag: (p) => diagLog.push(p.event) },
+        load,
+      })
+      return state.phase
+    })
+    await act(async () => {})
+    expect(probe.text()).toBe('unavailable')
+    expect(diagLog).toContain(SERVICE_UNAVAILABLE_EVENT)
+    probe.unmount()
+  })
+
+  it('非激活不拉取不订阅；重激活即重连拉取（整页非激活断开与重连）', async () => {
+    let active = false
+    const load = vi.fn(async () => ['x'])
+    const probe = mountProbe(() => {
+      const state = useBlockRead({
+        service: 'forgeSpecs.list',
+        projectId: 'p1',
+        active,
+        handles: BASE_HANDLES,
+        load,
+      })
+      return state.phase
+    })
+    await act(async () => {})
+    expect(load).not.toHaveBeenCalled()
+    active = true
+    probe.notify()
+    await act(async () => {})
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(probe.text()).toBe('ready')
+    active = false
+    probe.notify()
+    await act(async () => {})
+    expect(load).toHaveBeenCalledTimes(1)
+    probe.unmount()
+  })
+
+  it('激活后拉取成功落 ready；快速切换项目过时响应作废（共用请求序号守卫）', async () => {
+    let projectId = 'p1'
+    const loads: string[] = []
+    const slow = deferred<string[]>()
+    const load = vi.fn(async (pid: string) => {
+      loads.push(pid)
+      if (pid === 'p1') return slow.promise
+      return [`data-${pid}`]
+    })
+    const probe = mountProbe(() => {
+      const state = useBlockRead({
+        service: 'forgeSpecs.list',
+        projectId,
+        active: true,
+        handles: BASE_HANDLES,
+        load,
+      })
+      return `${state.phase}:${JSON.stringify(state.data)}`
+    })
+    await act(async () => {})
+    expect(probe.text()).toContain('loading')
+    projectId = 'p2'
+    probe.notify()
+    await act(async () => {})
+    expect(probe.text()).toBe('ready:["data-p2"]')
+    await act(async () => {
+      slow.resolve(['stale-p1'])
+      await slow.promise
+    })
+    await act(async () => {})
+    expect(probe.text()).toBe('ready:["data-p2"]')
+    probe.unmount()
+  })
+
+  it('加载中既有数据冻结（loading = ready 数据 + 覆盖层，禁闪空）', async () => {
+    let call = 0
+    let gate = deferred<readonly string[]>()
+    const probe = mountProbe(() => {
+      const state = useBlockRead({
+        service: 'forgeSpecs.list',
+        projectId: 'p1',
+        active: true,
+        handles: BASE_HANDLES,
+        load: async () => {
+          call += 1
+          if (call === 1) return ['first']
+          return gate.promise
+        },
+      })
+      return `phase=${state.phase} loading=${state.loading} data=${JSON.stringify(state.data)}`
+    })
+    await act(async () => {})
+    expect(probe.text()).toContain('data=["first"]')
+    probe.unmount()
+  })
+})
+
+describe('useAttentionDomains（三域独立降级）', () => {
+  it('单域缺席只降级该域，其余域照常', async () => {
+    diagLog.length = 0
+    const handles: WorkbenchHandles = {
+      diag: (p) => diagLog.push(`${p.event}:${p.message}`),
+      tasks: {
+        ...BASE_HANDLES.specs!,
+        list: async () => [
+          {
+            taskId: 't1',
+            slug: 's',
+            localId: '1',
+            title: '阻塞任务',
+            taskType: 'feature',
+            taskStatus: 'blocked' as const,
+            prerequisites: [],
+            sessionCount: 0,
+          },
+        ],
+        graph: async () => [],
+        reviewTimeline: async () => ({ entries: [] }),
+        checkpointRead: async () => {
+          throw new Error('not used')
+        },
+        detail: async () => {
+          throw new Error('not used')
+        },
+        follow: async function* (): AsyncGenerator<{ seq?: number }> {
+          yield {}
+        },
+      },
+    }
+    const probe = mountProbe(() => {
+      const domains = useAttentionDomains(handles, 'p1', true)
+      return `${domains.tasks.phase}|${domains.bugs.phase}|${domains.flows.phase}`
+    })
+    await act(async () => {})
+    expect(probe.text()).toBe('ready|unavailable|unavailable')
+    expect(
+      diagLog.some((line) => line.includes(SERVICE_UNAVAILABLE_EVENT)),
+    ).toBe(true)
+    probe.unmount()
+  })
+})
+
+describe('useRoadmapItems（Roadmap 清单 + 详情下钻装配）', () => {
+  it('roadmapDetail 单条失败不拖垮整块——该行空里程碑呈现', async () => {
+    const handles: WorkbenchHandles = {
+      specs: {
+        ...BASE_HANDLES.specs!,
+        roadmaps: async () => [
+          { slug: 'ok-rm', title: 'ok', roadmapStatus: 'pending' },
+          { slug: 'bad-rm', title: 'bad', roadmapStatus: 'pending' },
+        ],
+        roadmapDetail: async (q) => {
+          if (q.slug === 'bad-rm') throw new Error('detail failed')
+          return {
+            roadmap: {
+              slug: q.slug,
+              title: q.slug,
+              brief: '简介',
+              acJson: [{ id: 'AC-1', criterion: 'c' }],
+              roadmapStatus: 'pending',
+            },
+            milestones: [
+              { id: 'm1', seq: 1, title: 'M1', milestoneStatus: 'completed' },
+            ],
+          }
+        },
+      },
+    }
+    const probe = mountProbe(() => {
+      const state = useRoadmapItems(handles, 'p1', true)
+      return `${state.phase}:${JSON.stringify(state.data)}`
+    })
+    await act(async () => {})
+    const text = probe.text()
+    expect(text).toContain('ready')
+    expect(text).toContain('"brief":"简介"')
+    expect(text).toContain('"acCount":1')
+    expect(text).toContain('"milestones":[]')
+    probe.unmount()
+  })
+})

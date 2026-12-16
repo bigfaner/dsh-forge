@@ -1,0 +1,577 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { BugCard } from '@dsh-forge/lib-api/dto/bugs'
+import type { TaskCard } from '@dsh-forge/lib-api/dto/forge'
+import type {
+  AttentionBugItem,
+  AttentionFlowItem,
+  AttentionTaskItem,
+} from '../../blocks/attention/attention-model.js'
+import type {
+  RoadmapLinkedSpec,
+  RoadmapListItem,
+} from '../../blocks/spec/roadmap-model.js'
+import type { SpecListItem } from '../../blocks/spec/spec-list.js'
+import type { WorkbenchDocTreeDto, WorkbenchSpecDetailDto } from './faces.js'
+import type { ProjectFollowFace, WorkbenchHandles } from './faces.js'
+import { createRequestGuard } from './race-guard.js'
+import type { RequestGuard } from './race-guard.js'
+import { readViaFace } from './presence.js'
+
+export type BlockPhase = 'loading' | 'ready' | 'unavailable'
+
+export interface BlockRead<T> {
+  readonly phase: BlockPhase
+  readonly data: T | null
+
+  readonly loading: boolean
+  retry(): void
+}
+
+interface BlockReadOptions<T> {
+  readonly service: string
+  readonly projectId: string | null
+  readonly active: boolean
+  readonly handles: WorkbenchHandles | undefined
+
+  readonly load: (projectId: string) => Promise<T>
+
+  readonly followKey?: 'specs' | 'tasks'
+}
+
+export function useBlockRead<T>(options: BlockReadOptions<T>): BlockRead<T> {
+  const { service, projectId, active, handles, load, followKey } = options
+  const guard = useRef<RequestGuard | undefined>(undefined)
+  if (guard.current === undefined) guard.current = createRequestGuard()
+  const loadRef = useRef(load)
+  loadRef.current = load
+  const [data, setData] = useState<T | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
+  const [retrySeq, setRetrySeq] = useState(0)
+
+  const key = `${service}:${projectId ?? ''}`
+  const followFace =
+    followKey === 'specs'
+      ? handles?.specs
+      : followKey === 'tasks'
+        ? handles?.tasks
+        : undefined
+
+  useEffect(() => {
+    if (!active || projectId === null) {
+      setLoading(false)
+      return
+    }
+    const seq = guard.current!.claim(key)
+    let disposed = false
+    let iterator: AsyncIterator<{ seq?: number }> | undefined
+    const isCurrent = (): boolean =>
+      guard.current!.settle(key, seq) && !disposed
+    const fetchSnapshot = async (): Promise<void> => {
+      setLoading(true)
+      try {
+        const next = await loadRef.current(projectId)
+        if (!isCurrent()) return
+        setData(next)
+        setUnavailable(false)
+      } catch {
+        if (!isCurrent()) return
+        setUnavailable(true)
+      } finally {
+        if (isCurrent()) setLoading(false)
+      }
+    }
+    void fetchSnapshot()
+    if (followFace !== undefined) {
+      void (async (): Promise<void> => {
+        try {
+          const stream = followFace
+            .follow({ projectId })
+            [Symbol.asyncIterator]()
+          iterator = stream
+          for (;;) {
+            const frame = await stream.next()
+            if (frame.done === true) break
+            if (!isCurrent()) break
+            void fetchSnapshot()
+          }
+        } catch {}
+      })()
+    }
+    return () => {
+      disposed = true
+      void iterator?.return?.(undefined)
+    }
+  }, [active, projectId, key, retrySeq, followFace])
+
+  const phase: BlockPhase = unavailable
+    ? 'unavailable'
+    : data === null
+      ? 'loading'
+      : 'ready'
+  return {
+    phase,
+    data,
+    loading: loading && data !== null,
+    retry: () => setRetrySeq((seq) => seq + 1),
+  }
+}
+
+export function useProjectFollow(
+  follow: ProjectFollowFace | undefined,
+  active: boolean,
+): string | null {
+  const [projectId, setProjectId] = useState<string | null>(null)
+  useEffect(() => {
+    if (!active || follow === undefined) return
+    let disposed = false
+    const converge = (): void => {
+      const snapshot = follow.current()
+      if (!disposed) setProjectId(snapshot?.projectId ?? null)
+    }
+    converge()
+    const unsubscribe = follow.subscribe(converge)
+    return () => {
+      disposed = true
+      unsubscribe()
+    }
+  }, [follow, active])
+  return projectId
+}
+
+export function useProjectName(
+  handles: WorkbenchHandles | undefined,
+  projectId: string | null,
+  active: boolean,
+): string | null {
+  const [name, setName] = useState<string | null>(null)
+  useEffect(() => {
+    if (!active || projectId === null) {
+      setName(null)
+      return
+    }
+    let disposed = false
+    void readViaFace(
+      handles?.projects,
+      'forgeProjects',
+      handles?.diag,
+      projectId,
+      (projects) => projects.list(),
+    )
+      .then((rows) => {
+        if (disposed) return
+        setName(rows.find((row) => row.id === projectId)?.name ?? null)
+      })
+      .catch(() => {
+        if (!disposed) setName(null)
+      })
+    return () => {
+      disposed = true
+    }
+  }, [handles, projectId, active])
+  return name
+}
+
+export function useRoadmapItems(
+  handles: WorkbenchHandles | undefined,
+  projectId: string | null,
+  active: boolean,
+): BlockRead<readonly RoadmapListItem[]> {
+  return useBlockRead<readonly RoadmapListItem[]>({
+    service: 'forgeSpecs.roadmaps',
+    projectId,
+    active,
+    handles,
+    followKey: 'specs',
+    load: async (pid) => {
+      const specs = handles?.specs
+      const rows = await readViaFace(
+        specs,
+        'forgeSpecs.roadmaps',
+        handles?.diag,
+        pid,
+        (face) => face.roadmaps({ projectId: pid }),
+      )
+      const details = await Promise.all(
+        rows.map(async (row) => {
+          try {
+            return await readViaFace(
+              specs,
+              'forgeSpecs.roadmapDetail',
+              handles?.diag,
+              pid,
+              (face) => face.roadmapDetail({ projectId: pid, slug: row.slug }),
+            )
+          } catch {
+            return undefined
+          }
+        }),
+      )
+      return rows.map((row, index) => {
+        const detail = details[index]
+        return {
+          slug: row.slug,
+          status: row.roadmapStatus as RoadmapListItem['status'],
+          brief: detail?.roadmap.brief ?? null,
+          acCount: detail?.roadmap.acJson?.length ?? 0,
+          milestones: (detail?.milestones ?? []).map((milestone) => ({
+            milestoneId: milestone.id,
+            seq: milestone.seq,
+            title: milestone.title,
+            status: milestone.milestoneStatus as RoadmapListItem['status'],
+          })),
+        }
+      })
+    },
+  })
+}
+
+export function linkedSpecsHandleOf(
+  handles: WorkbenchHandles | undefined,
+  projectId: string | null,
+  slugByMilestone: ReadonlyMap<string, string>,
+):
+  | ((milestoneId: string) => Promise<readonly RoadmapLinkedSpec[]>)
+  | undefined {
+  if (handles?.specs === undefined || projectId === null) return undefined
+  return (milestoneId: string) => {
+    const specs = handles.specs
+    if (specs === undefined) return Promise.resolve([])
+    return readViaFace(
+      specs,
+      'forgeSpecs.milestoneDetail',
+      handles.diag,
+      projectId,
+      (face) =>
+        face.milestoneDetail({
+          projectId,
+          roadmapSlug: slugByMilestone.get(milestoneId) ?? '',
+          milestoneId,
+        }),
+    ).then((detail) =>
+      detail.specs.map((spec) => ({
+        slug: spec.slug,
+        title: spec.title,
+        status: spec.specStatus as RoadmapLinkedSpec['status'],
+      })),
+    )
+  }
+}
+
+export function useSpecItems(
+  handles: WorkbenchHandles | undefined,
+  projectId: string | null,
+  active: boolean,
+): BlockRead<readonly SpecListItem[]> {
+  return useBlockRead<readonly SpecListItem[]>({
+    service: 'forgeSpecs.list',
+    projectId,
+    active,
+    handles,
+    followKey: 'specs',
+    load: (pid) =>
+      readViaFace(
+        handles?.specs,
+        'forgeSpecs.list',
+        handles?.diag,
+        pid,
+        async (face) =>
+          (await face.list({ projectId: pid })).map(
+            (card): SpecListItem => ({
+              slug: card.slug,
+              title: card.title,
+              status: card.specStatus as SpecListItem['status'],
+              acCount: card.acCount,
+              roadmapTitle: card.milestone?.roadmapTitle ?? null,
+              milestoneLabel: card.milestone?.title ?? null,
+            }),
+          ),
+      ),
+  })
+}
+
+export interface AttentionDomains {
+  readonly tasks: BlockRead<readonly AttentionTaskItem[]>
+  readonly bugs: BlockRead<readonly AttentionBugItem[]>
+  readonly flows: BlockRead<readonly AttentionFlowItem[]>
+}
+
+export function useAttentionDomains(
+  handles: WorkbenchHandles | undefined,
+  projectId: string | null,
+  active: boolean,
+): AttentionDomains {
+  const tasks = useBlockRead<readonly AttentionTaskItem[]>({
+    service: 'forgeTasks.list',
+    projectId,
+    active,
+    handles,
+    followKey: 'tasks',
+    load: (pid) =>
+      readViaFace(
+        handles?.tasks,
+        'forgeTasks.list',
+        handles?.diag,
+        pid,
+        async (face) =>
+          (await face.list({ projectId: pid }))
+            .filter(
+              (task: TaskCard): boolean =>
+                task.taskStatus === 'blocked' ||
+                task.taskStatus === 'interrupted',
+            )
+            .map(
+              (task): AttentionTaskItem => ({
+                slug: task.slug,
+                localId: task.localId,
+                title: task.title,
+                status: task.taskStatus,
+              }),
+            ),
+      ),
+  })
+  const bugs = useBlockRead<readonly AttentionBugItem[]>({
+    service: 'forgeBugs.list',
+    projectId,
+    active,
+    handles,
+    load: (pid) =>
+      readViaFace(
+        handles?.bugs,
+        'forgeBugs.list',
+        handles?.diag,
+        pid,
+        async (face) =>
+          (
+            await face.list({ projectId: pid, status: ['open', 'unresolved'] })
+          ).map(
+            (bug: BugCard): AttentionBugItem => ({
+              bugId: bug.bugId,
+              summary: bug.summary,
+              status: bug.bugStatus,
+              errorType: bug.errorType ?? undefined,
+            }),
+          ),
+      ),
+  })
+  const flows = useBlockRead<readonly AttentionFlowItem[]>({
+    service: 'forgeSpecs.pendingDecisions',
+    projectId,
+    active,
+    handles,
+    followKey: 'specs',
+    load: (pid) =>
+      readViaFace(
+        handles?.specs,
+        'forgeSpecs.pendingDecisions',
+        handles?.diag,
+        pid,
+        async (face) =>
+          (await face.pendingDecisions({ projectId: pid })).map(
+            (item): AttentionFlowItem =>
+              item.kind === 'spec'
+                ? {
+                    key: item.specSlug ?? '',
+                    kind: 'spec',
+                    title: item.specTitle ?? item.specSlug ?? '',
+                    status: 'awaiting_approval',
+                  }
+                : item.kind === 'milestone'
+                  ? {
+                      key: item.milestoneId ?? '',
+                      kind: 'milestone',
+                      title: item.milestoneTitle ?? item.milestoneId ?? '',
+                      status: 'awaiting_acceptance',
+                      rmSlug: item.roadmapSlug ?? '',
+                    }
+                  : {
+                      key: item.roadmapSlug ?? '',
+                      kind: 'roadmap',
+                      title: item.roadmapTitle ?? item.roadmapSlug ?? '',
+                      status: 'awaiting_acceptance',
+                    },
+          ),
+      ),
+  })
+  return useMemo(() => ({ tasks, bugs, flows }), [tasks, bugs, flows])
+}
+
+export interface SpecDetailBundle {
+  readonly spec: WorkbenchSpecDetailDto
+  readonly docs: WorkbenchDocTreeDto | null
+  readonly tasks: readonly TaskCard[]
+  readonly edges: readonly import('@dsh-forge/lib-api/dto/forge').TaskGraphEdge[]
+  readonly criteriaByTask: ReadonlyMap<string, readonly string[]>
+  readonly sessionsByTask: ReadonlyMap<string, readonly string[]>
+  readonly timeline: import('@dsh-forge/lib-api/dto/forge').ReviewTimelineEntry[]
+  readonly checkpointRead:
+    | import('@dsh-forge/lib-api/dto/forge').CheckpointReadDto
+    | null
+}
+
+async function loadSpecDocs(
+  handles: WorkbenchHandles | undefined,
+  pid: string,
+  target: string,
+): Promise<WorkbenchDocTreeDto | null> {
+  return readViaFace(
+    handles?.specs,
+    'forgeSpecs.docTree',
+    handles?.diag,
+    pid,
+    async (face) => {
+      try {
+        return await face.docTree({ projectId: pid, specSlug: target })
+      } catch {
+        return null
+      }
+    },
+  )
+}
+
+async function loadSpecTasks(
+  handles: WorkbenchHandles | undefined,
+  pid: string,
+  target: string,
+): Promise<{
+  tasks: readonly TaskCard[]
+  edges: readonly import('@dsh-forge/lib-api/dto/forge').TaskGraphEdge[]
+  criteriaByTask: Map<string, readonly string[]>
+  sessionsByTask: Map<string, readonly string[]>
+}> {
+  const tasks = await readViaFace(
+    handles?.tasks,
+    'forgeTasks.list',
+    handles?.diag,
+    pid,
+    async (face) => {
+      try {
+        return await face.list({ projectId: pid, slug: target })
+      } catch {
+        return []
+      }
+    },
+  )
+  const edges = await readViaFace(
+    handles?.tasks,
+    'forgeTasks.graph',
+    handles?.diag,
+    pid,
+    async (face) => {
+      try {
+        return await face.graph({ projectId: pid, slug: target })
+      } catch {
+        return []
+      }
+    },
+  )
+  const criteriaByTask = new Map<string, readonly string[]>()
+  const sessionsByTask = new Map<string, readonly string[]>()
+  const taskFace = handles?.tasks
+  await Promise.all(
+    tasks.map(async (task) => {
+      if (taskFace === undefined) return
+      try {
+        const detail = await readViaFace(
+          taskFace,
+          'forgeTasks.detail',
+          handles?.diag,
+          pid,
+          (face) =>
+            face.detail({
+              projectId: pid,
+              slug: target,
+              taskId: task.taskId,
+            }),
+        )
+        const criteria: string[] = []
+        for (const record of [...detail.records].reverse()) {
+          for (const ac of record.acceptanceCriteria ?? []) {
+            if (!criteria.includes(ac.criterion)) criteria.push(ac.criterion)
+          }
+          if (criteria.length > 0) break
+        }
+        criteriaByTask.set(task.taskId, criteria)
+        sessionsByTask.set(
+          task.taskId,
+          detail.sessions.map((session) => session.sessionId),
+        )
+      } catch {}
+    }),
+  )
+  return { tasks, edges, criteriaByTask, sessionsByTask }
+}
+
+async function loadSpecRetro(
+  handles: WorkbenchHandles | undefined,
+  pid: string,
+  target: string,
+): Promise<{
+  timeline: import('@dsh-forge/lib-api/dto/forge').ReviewTimelineEntry[]
+  checkpointRead:
+    | import('@dsh-forge/lib-api/dto/forge').CheckpointReadDto
+    | null
+}> {
+  const timeline = await readViaFace(
+    handles?.tasks,
+    'forgeTasks.reviewTimeline',
+    handles?.diag,
+    pid,
+    async (face) => {
+      try {
+        return (await face.reviewTimeline({ projectId: pid, slug: target }))
+          .entries
+      } catch {
+        return []
+      }
+    },
+  )
+  const checkpointRead = await readViaFace(
+    handles?.tasks,
+    'forgeTasks.checkpointRead',
+    handles?.diag,
+    pid,
+    async (face) => {
+      try {
+        return await face.checkpointRead({ projectId: pid, slug: target })
+      } catch {
+        return null
+      }
+    },
+  )
+  return { timeline, checkpointRead }
+}
+
+export function useSpecDetailRead(
+  handles: WorkbenchHandles | undefined,
+  projectId: string | null,
+  slug: string | undefined,
+  active: boolean,
+): BlockRead<SpecDetailBundle | null> {
+  return useBlockRead<SpecDetailBundle>({
+    service: 'forgeSpecs.detail',
+    projectId,
+    active: active && slug !== undefined,
+    handles,
+    followKey: 'specs',
+    load: async (pid) => {
+      const target = slug ?? ''
+      const spec = await readViaFace(
+        handles?.specs,
+        'forgeSpecs.detail',
+        handles?.diag,
+        pid,
+        (face) => face.detail({ projectId: pid, slug: target }),
+      )
+      const docs = await loadSpecDocs(handles, pid, target)
+      const taskData = await loadSpecTasks(handles, pid, target)
+      const retro = await loadSpecRetro(handles, pid, target)
+      return {
+        spec,
+        docs,
+        ...taskData,
+        ...retro,
+      }
+    },
+  })
+}

@@ -242,7 +242,6 @@
     "plugins/forge/ui/workbench/layout/styles.test.ts": 2,
     "plugins/forge/ui/workbench/layout/styles.ts": 3,
     "plugins/forge/ui/workbench/layout/topbar.tsx": 1,
-    "plugins/forge/ui/workbench/page/index.tsx": 1,
     "plugins/forge/ui/workbench/skeleton/entry.tsx": 1,
     "plugins/forge/ui/workbench/skeleton/register.ts": 1,
     "plugins/forge/ui/workbench/skeleton/slots.ts": 1,

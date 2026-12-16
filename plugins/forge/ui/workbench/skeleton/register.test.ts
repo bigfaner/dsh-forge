@@ -75,8 +75,9 @@ describe('registerForgeWorkbench（服务在场）', () => {
     expect(registration.customFrame).toBe(true)
     expect(registration.headerLayout).toBe('compact')
     expect(register.mock.calls[0]!.length).toBe(2)
-    expect(register.mock.calls[0]![1]).toBe(component)
-    expect(typeof register.mock.calls[0]![1]).toBe('function')
+    const registered = register.mock.calls[0]![1]!
+    expect(typeof registered).toBe('function')
+    expect(registered).not.toBe(component)
     expect(registration).not.toHaveProperty('component')
   })
 
