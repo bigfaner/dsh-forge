@@ -783,3 +783,102 @@ test('项目信息卡：四目录行、不可达异常无复制图标、复制 T
     100,
   )
 })
+
+// detail/ 壳（任务 9）：三层叠开、Esc 逐层、焦点恢复、滚动恢复、叠层 blur 收敛与 Esc 捕获缝
+const STACK_SCROLL = '[data-dswf-stack-scroll]'
+const DIALOGS = "[role='dialog'][aria-modal='true']"
+
+// 官方 mask blur 实机形态：主题本体 --dsw-mask-blur: none（gradient-shadow-text.css L19，
+// blocking mask 只压暗不模糊）；backdropBlur=false 的差异落在 inline backdrop-filter 收口。
+async function maskFiltersOf(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll('.dswf-ovl')].map((dialog) => {
+      const root = dialog.parentElement
+      const mask = root?.firstElementChild
+      return mask instanceof HTMLElement
+        ? (mask.style.backdropFilter ?? '')
+        : ''
+    }),
+  )
+}
+
+test('叠层浮层：三层叠开、Esc 只关最顶层、焦点落浮层并回触发元素、滚动恢复、仅底层保 blur', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'stack').click()
+
+  // 滚动主区夹具滚容器（离开顶部），打开任务弹窗后关闭——滚动位置应恢复
+  const scroller = page.locator(STACK_SCROLL)
+  await scroller.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  const scrollTopBefore = await scroller.evaluate((el) => el.scrollTop)
+  expect(
+    scrollTopBefore,
+    `夹具滚容器应已离开顶部（scrollTop=${scrollTopBefore}）`,
+  ).toBeGreaterThan(0)
+
+  // 触发元素在滚容器深处：preventScroll 聚焦后派发点击，避免自动滚入视改写快照
+  const trigger = page.locator('[data-dswf-stack-open]')
+  await trigger.evaluate((el) => {
+    el.focus({ preventScroll: true })
+  })
+  await trigger.dispatchEvent('click')
+  await expect(page.locator(DIALOGS)).toHaveCount(1)
+  // 打开时焦点落在浮层本身（data-modal-autofocus 焦点壳）
+  await expect(page.locator('[data-dswf-detail-body]').last()).toBeFocused()
+  // 底层（唯一层）不设 inline 收口，走官方默认 mask 形态
+  let masks = await maskFiltersOf(page)
+  expect(masks[0], '单层底层 mask 应无 inline blur 收口').toBe('')
+
+  await page.locator('[data-dswf-stack-open-detail]').click()
+  await expect(page.locator(DIALOGS)).toHaveCount(2)
+  await expect(page.locator('[data-dswf-detail-body]').last()).toBeFocused()
+  await page.locator('[data-dswf-stack-open-status]').click()
+  await expect(page.locator(DIALOGS)).toHaveCount(3)
+  await expect(page.locator('[data-dswf-detail-body]').last()).toBeFocused()
+
+  // 叠层 blur 收敛：底层保官方默认形态，其上各层显式收口（backdropBlur=false）
+  masks = await maskFiltersOf(page)
+  expect(masks[0], '三层叠开底层 mask 应无 inline blur 收口').toBe('')
+  expect(masks[1], '中层 mask 应显式收口 backdrop-filter:none').toBe('none')
+  expect(masks[2], '顶层 mask 应显式收口 backdrop-filter:none').toBe('none')
+
+  // Esc 只关最顶层，其余层保持；焦点逐层回触发元素
+  await page.keyboard.press('Escape')
+  await expect(page.locator(DIALOGS)).toHaveCount(2)
+  await expect(page.locator('[data-dswf-stack-open-status]')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.locator(DIALOGS)).toHaveCount(1)
+  await expect(page.locator('[data-dswf-stack-open-detail]')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.locator(DIALOGS)).toHaveCount(0)
+  await expect(page.locator('[data-dswf-stack-open]')).toBeFocused()
+
+  // 关闭后滚动位置回到原值（焦点恢复不以滚动位移为代价）
+  const scrollTopAfter = await scroller.evaluate((el) => el.scrollTop)
+  expect(
+    Math.abs(scrollTopAfter - scrollTopBefore),
+    `滚动位置应恢复：关前 ${scrollTopBefore} 关后 ${scrollTopAfter}`,
+  ).toBeLessThanOrEqual(1)
+})
+
+test('弹窗内非 dialog 层经 Modal.onKeyDownCapture 缝先吃 Esc：层收起而弹窗保持', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'stack').click()
+  await page.locator('[data-dswf-stack-open]').click()
+  await expect(page.locator(DIALOGS)).toHaveCount(1)
+
+  await page.locator('[data-dswf-stack-popover-btn]').click()
+  await expect(page.locator('[data-dswf-stack-popover]')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-dswf-stack-popover]')).toHaveCount(0)
+  await expect(page.locator(DIALOGS)).toHaveCount(1)
+
+  // 缝不消费时 Esc 落到官方 Esc 监听，弹窗关闭
+  await page.keyboard.press('Escape')
+  await expect(page.locator(DIALOGS)).toHaveCount(0)
+})

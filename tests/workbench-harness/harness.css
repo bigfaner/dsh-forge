@@ -84,3 +84,32 @@ body {
   flex: none;
   height: calc(var(--dsw-font-m-18-line-height) * 24);
 }
+
+/* 叠层浮层场景夹具：可滚内容区（滚动恢复取证）与弹窗内非 dialog 层（Esc 缝取证）。 */
+.dswf-fx-stack-scroll {
+  flex: none;
+  height: calc(var(--dsw-font-m-18-line-height) * 10);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsw-radius-sm);
+  padding: var(--dsw-radius-md);
+}
+
+.dswf-fx-stack-scroll .dswf-fx-stack-row {
+  flex: none;
+  height: calc(var(--dsw-font-m-18-line-height) * 3);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+}
+
+.dswf-fx-popover {
+  position: relative;
+  margin-top: var(--dsw-radius-sm);
+  padding: var(--dsw-radius-sm);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: var(--dsw-elevation-soft);
+  font-size: var(--dsw-font-xs-13-font-size);
+}

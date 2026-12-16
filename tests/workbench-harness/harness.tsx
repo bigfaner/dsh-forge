@@ -10,6 +10,10 @@ import type { WorkbenchPhase } from '../../plugins/forge/ui/workbench/layout/ove
 import { fixtureService } from './fixture-service.js'
 import { GoalTaskCard } from '../../plugins/forge/ui/workbench/blocks/task-loop/goal-task-card.js'
 import type { SessionSummaryPort } from '../../plugins/forge/ui/workbench/ports/session-summary.js'
+import {
+  DetailModal,
+  useEscSeam,
+} from '../../plugins/forge/ui/workbench/detail/index.js'
 
 const WIDTH_PRESETS = [2100, 1440, 788] as const
 type WidthPreset = (typeof WIDTH_PRESETS)[number]
@@ -20,8 +24,22 @@ type PhaseOption = WorkbenchPhase
 const SESSION_MODES = ['visible', 'hidden', 'empty'] as const
 type SessionMode = (typeof SESSION_MODES)[number]
 
-const BLOCKS_SCENARIOS = ['page', 'secondary', 'crumb', 'ac-wire'] as const
+const BLOCKS_SCENARIOS = [
+  'page',
+  'secondary',
+  'crumb',
+  'ac-wire',
+  'stack',
+] as const
 type BlocksScenario = (typeof BLOCKS_SCENARIOS)[number]
+
+const BLOCKS_LABELS: Record<BlocksScenario, string> = {
+  page: '页面装配',
+  secondary: '折叠场景',
+  crumb: '面包屑',
+  'ac-wire': 'AC 连线',
+  stack: '叠层浮层',
+}
 
 const CRUMB_DIRECTORIES = [
   {
@@ -165,6 +183,106 @@ const AC_WIRE_SESSION_SUMMARY: SessionSummaryPort = {
   },
 }
 
+// 叠层浮层场景（detail/ 壳取证）：任务弹窗 → 任务详情 → 状态切换（M3 弹窗的夹具替身）
+// 三层夹具 + 弹窗内非 dialog 层（下拉夹具，经 useEscSeam 捕获缝先吃 Esc）。
+function StackSeamPopover(props: {
+  readonly open: boolean
+  readonly onClose: () => void
+}): ReactElement | null {
+  useEscSeam((event) => {
+    if (event.key !== 'Escape') return false
+    props.onClose()
+    return true
+  }, props.open)
+  if (!props.open) return null
+  return (
+    <div className="dswf-fx-popover" data-dswf-stack-popover="">
+      弹窗内下拉（非 dialog 层，夹具）
+    </div>
+  )
+}
+
+function StackScenario(): ReactElement {
+  const [taskModalOpen, setTaskModalOpen] = useState(false)
+  const [taskDetailOpen, setTaskDetailOpen] = useState(false)
+  const [statusOpen, setStatusOpen] = useState(false)
+  const [popoverOpen, setPopoverOpen] = useState(false)
+  return (
+    <>
+      <div className="dswf-fx-stack-scroll" data-dswf-stack-scroll="">
+        <div className="dswf-fx-stack-row" />
+        <button
+          type="button"
+          className="dswf-fx-btn"
+          data-dswf-stack-open=""
+          onClick={() => setTaskModalOpen(true)}
+        >
+          打开任务弹窗
+        </button>
+        <div className="dswf-fx-stack-row" />
+        <div className="dswf-fx-stack-row" />
+        <div className="dswf-fx-stack-row" />
+        {Array.from({ length: 24 }, (_, index) => (
+          <div key={index} className="dswf-fx-stack-row" />
+        ))}
+      </div>
+      <DetailModal
+        open={taskModalOpen}
+        onClose={() => setTaskModalOpen(false)}
+        title="任务 · 夹具 Spec"
+        closeLabel="关闭"
+        width="wide"
+      >
+        <button
+          type="button"
+          className="dswf-fx-btn"
+          data-dswf-stack-open-detail=""
+          onClick={() => setTaskDetailOpen(true)}
+        >
+          打开任务详情
+        </button>
+        <button
+          type="button"
+          className="dswf-fx-btn"
+          data-dswf-stack-popover-btn=""
+          onClick={() => setPopoverOpen(true)}
+        >
+          打开下拉（夹具）
+        </button>
+        <StackSeamPopover
+          open={popoverOpen}
+          onClose={() => setPopoverOpen(false)}
+        />
+      </DetailModal>
+      <DetailModal
+        open={taskDetailOpen}
+        onClose={() => setTaskDetailOpen(false)}
+        title="任务详情 · 3.1"
+        closeLabel="关闭"
+        width="regular"
+      >
+        <button
+          type="button"
+          className="dswf-fx-btn"
+          data-dswf-stack-open-status=""
+          onClick={() => setStatusOpen(true)}
+        >
+          切换状态（夹具）
+        </button>
+      </DetailModal>
+      <DetailModal
+        open={statusOpen}
+        onClose={() => setStatusOpen(false)}
+        title="切换状态（夹具）"
+        closeLabel="关闭"
+        width="compact"
+      >
+        <p data-dswf-stack-status-body="">M3 状态切换弹窗夹具替身（第三层）</p>
+      </DetailModal>
+    </>
+  )
+}
+
 function ControlBar(props: {
   readonly width: WidthPreset
   readonly dark: boolean
@@ -258,13 +376,7 @@ function ControlBar(props: {
           key={scenario}
           ctl="blocks"
           value={scenario}
-          label={
-            scenario === 'page'
-              ? '页面装配'
-              : scenario === 'secondary'
-                ? '折叠场景'
-                : '面包屑'
-          }
+          label={BLOCKS_LABELS[scenario]}
           selected={props.blocks === scenario}
           onSelect={() => props.onBlocks(scenario)}
         />
@@ -410,6 +522,24 @@ export function WorkbenchHarness(): ReactElement {
                 ),
               },
             ]}
+            slots={{
+              header: null,
+              main: null,
+              pageViews: null,
+              session: null,
+              overlay: null,
+            }}
+          />
+        ) : blocks === 'stack' ? (
+          <WorkbenchFrame
+            service={fixtureService}
+            entry={{ id: 'forge-workbench-harness-stack' }}
+            active={active}
+            conversation={null}
+            phase={phase}
+            stateMessage={stateMessage}
+            onRetry={() => setRetryCount((count) => count + 1)}
+            blocks={[{ content: <StackScenario /> }]}
             slots={{
               header: null,
               main: null,

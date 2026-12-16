@@ -1,0 +1,16 @@
+export {
+  DetailModal,
+  type DetailLayerWidth,
+  type DetailModalProps,
+} from './detail-modal.js'
+export {
+  EscSeamProvider,
+  useEscSeam,
+  type EscSeamEvent,
+  type EscSeamHandler,
+} from './esc-seam.js'
+export {
+  acquireDetailLayer,
+  subscribeDetailLayers,
+  type DetailLayerHandle,
+} from './layer-stack.js'
