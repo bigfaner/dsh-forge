@@ -2,6 +2,7 @@
 // 展开区按序横排里程碑卡（标题行单行省略），卡内按 D10 直接关联列出所挂 Spec 行（点行进 Spec 详情回调）。
 // 点首行开 Roadmap 详情浮层（任务 12 提供，经 onOpenRoadmap 回调预留）。
 import { useEffect, useState } from 'react'
+import { BLOCK_KIND } from '../../atomic/block-kind.js'
 import type { MouseEvent, ReactNode } from 'react'
 import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import { BlockCardHeader } from '../../atomic/block-header.js'
@@ -274,7 +275,7 @@ export function RoadmapBlock(props: RoadmapBlockProps): ReactNode {
     <section
       className="dswf-wb-block"
       data-dswf-roadmap=""
-      data-dswf-block-kind="roadmap"
+      data-dswf-block-kind={BLOCK_KIND.roadmap}
     >
       <BlockCardHeader
         title="Roadmap 全景"

@@ -1,4 +1,5 @@
 import type { MouseEvent, ReactNode } from 'react'
+import { BLOCK_KIND } from '../../atomic/block-kind.js'
 import { BlockCardHeader } from '../../atomic/block-header.js'
 import { ScrollableList } from '../../atomic/scrollable-list.js'
 import {
@@ -133,7 +134,7 @@ export function SpecListBlock(props: SpecListProps): ReactNode {
     <section
       className="dswf-wb-block"
       data-dswf-spec=""
-      data-dswf-block-kind="spec"
+      data-dswf-block-kind={BLOCK_KIND.spec}
     >
       <BlockCardHeader title="Spec 列表" count={specs.length} anchor="spec" />
       <div className="dswf-wb-block-body" data-dswf-spec-body="">

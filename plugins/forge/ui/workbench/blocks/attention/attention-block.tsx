@@ -1,6 +1,7 @@
 // 需关注块（ui-usage §5）：三域轻组合子区块（行 = 7px 状态点 + 两行文本，已了结灰点置底）；三域各自独立降级（单域缺席只降级该域子区块），点条目经 onDrill 下钻。
 import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ReactNode } from 'react'
+import { BLOCK_KIND } from '../../atomic/block-kind.js'
 import { BlockCardHeader } from '../../atomic/block-header.js'
 import { ScrollableList } from '../../atomic/scrollable-list.js'
 import type { StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -160,7 +161,7 @@ export function AttentionBlock(props: AttentionBlockProps): ReactNode {
     <section
       className="dswf-wb-block"
       data-dswf-attention=""
-      data-dswf-block-kind="attention"
+      data-dswf-block-kind={BLOCK_KIND.attention}
     >
       <BlockCardHeader title="需关注" count={total} anchor="attention" />
       <div className="dswf-wb-block-body" data-dswf-attention-body="">

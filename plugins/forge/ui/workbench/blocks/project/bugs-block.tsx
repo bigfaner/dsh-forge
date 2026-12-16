@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { BLOCK_KIND } from '../../atomic/block-kind.js'
 import type { ReactNode } from 'react'
 import type {
   BugStatus,
@@ -498,7 +499,7 @@ export function BugsBlock(props: BugsBlockProps): ReactNode {
     <section
       className="dswf-wb-block"
       data-dswf-bug=""
-      data-dswf-block-kind="bugs"
+      data-dswf-block-kind={BLOCK_KIND.bugs}
     >
       <BlockCardHeader
         title="缺陷"

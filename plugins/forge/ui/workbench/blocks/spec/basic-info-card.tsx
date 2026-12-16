@@ -1,5 +1,6 @@
 import { Tag } from '@deepseek-ai/dsh-client-ui-primitives' // Spec 详情 · 基本信息卡（ui-usage §8）：左字段区 54% + 右关联文档占位、卡体固定 248px；不显示文档路径与代码落位
 import type { ReactNode } from 'react'
+import { BLOCK_KIND } from '../../atomic/block-kind.js'
 import { BlockCardHeader } from '../../atomic/block-header.js'
 import { SPEC_STATUSES } from '../../atomic/status-enum.js'
 import { StatusChip } from '../../atomic/status-chip.js'
@@ -111,7 +112,7 @@ export function BasicInfoCard(props: BasicInfoCardProps): ReactNode {
     <section
       className="dswf-wb-block dswf-bi-card"
       data-dswf-bi=""
-      data-dswf-block-kind="spec-basic"
+      data-dswf-block-kind={BLOCK_KIND.specBasic}
     >
       <BlockCardHeader title="基本信息" />
       <div className="dswf-wb-block-body">

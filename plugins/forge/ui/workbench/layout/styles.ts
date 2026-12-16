@@ -2,6 +2,12 @@
 // 纪律：色/字/距零裸值——一律 var(--dsw-*) 令牌或由令牌组成的 calc()；无法令牌化的官方固有刻度逐行 dsw-raw 注记（行注出处）。
 // 间距刻度：官方主题无间距标尺令牌——圆角令牌与排版行高承担标尺（expert-squad panel/styles 先例）；双主题经 --dsw-alias 随官方切换。
 
+import { BLOCK_KIND, BLOCK_MIN_HEIGHT } from '../atomic/block-kind.js'
+import type {
+  BlockMinHeightToken,
+  WorkbenchDomBlockKind,
+} from '../atomic/block-kind.js'
+
 const STROKE = '0.5px solid' // dsw-raw 官方 0.5px 描边语言（DESIGN.md「描边 0.5px + 微阴影表达层次」明文）
 const PILL = '999px' // dsw-raw 官方 Tag 胶囊刻度同值（DESIGN.md Radius 标尺「胶囊 999px」）
 const FOCUS_RING = '2px' // dsw-raw 官方 :focus-visible outline 刻度（DESIGN.md Inputs「outline 2px」）
@@ -28,6 +34,31 @@ const T = {
   panel336: 'calc(var(--dsw-font-m-18-line-height) * 12)',
 } as const
 
+const DOM_BLOCK_KINDS = Object.values(
+  BLOCK_KIND,
+) as readonly WorkbenchDomBlockKind[]
+
+function kindsWithMinHeight(
+  token: BlockMinHeightToken,
+): readonly WorkbenchDomBlockKind[] {
+  return DOM_BLOCK_KINDS.filter((kind) => BLOCK_MIN_HEIGHT[kind] === token)
+}
+
+export function minHeightSelectorsOf(): readonly string[] {
+  return (['row388', 'row444'] as const).flatMap((token) =>
+    kindsWithMinHeight(token).map(
+      (kind) => `.dswf-wb-block[data-dswf-block-kind='${kind}']`,
+    ),
+  )
+}
+
+function minHeightRule(token: BlockMinHeightToken): string {
+  const selectors = kindsWithMinHeight(token).map(
+    (kind) => `.dswf-wb-block[data-dswf-block-kind='${kind}']`,
+  )
+  return `${selectors.join(',\n')} { min-height: ${T[token]}; }`
+}
+
 export const WORKBENCH_LAYOUT_CSS = `
 .dswf-wb { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: var(--dsw-font-s-14); }
 .dswf-wb-toolbar { flex: none; display: flex; align-items: center; gap: ${T.sm}; min-width: 0; height: ${T.head36}; padding: 0 ${T.lg}; border-bottom: ${STROKE} var(--dsw-alias-border-l2); }
@@ -48,10 +79,8 @@ export const WORKBENCH_LAYOUT_CSS = `
 [data-dswf-arrange='side-by-side'] .dswf-wb-blocks > :nth-child(4) { grid-column: 1 / -1; }
 .dswf-wb-block { display: flex; flex-direction: column; min-width: 0; min-height: ${T.blockMin}; border: ${STROKE} var(--dsw-alias-border-l4); border-radius: ${T.md}; background: var(--dsw-alias-bg-base); box-shadow: ${T.cardShadow}; overflow: hidden; }
 /* 概览四块行最小高：三行 388/388/444（design.md §2；缺陷行含统计栏取 444） */
-.dswf-wb-block[data-dswf-block-kind='roadmap'],
-.dswf-wb-block[data-dswf-block-kind='specs'],
-.dswf-wb-block[data-dswf-block-kind='attention'] { min-height: ${T.row388}; }
-.dswf-wb-block[data-dswf-block-kind='bugs'] { min-height: ${T.row444}; }
+${minHeightRule('row388')}
+${minHeightRule('row444')}
 .dswf-wb-block-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .dswf-wb-block[data-collapsed] .dswf-wb-block-body { max-height: ${T.panel336}; }
 

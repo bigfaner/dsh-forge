@@ -3,6 +3,7 @@
 // 数据 = 任务 4 读面（forgeTasks/reviewTimeline 与 checkpointRead DTO 经 props 注入）；
 // 「动态追加」标签与计数首版裁剪（无台账依据），阻塞处置仅呈现台账已有的原因与根因归类。
 import { useRef, useState } from 'react'
+import { BLOCK_KIND } from '../../atomic/block-kind.js'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import type {
   CheckpointReadDto,
@@ -575,7 +576,7 @@ export function RetroCard(props: RetroCardProps): ReactNode {
     <section
       className="dswf-wb-block"
       data-dswf-retro=""
-      data-dswf-block-kind="spec-review"
+      data-dswf-block-kind={BLOCK_KIND.specReview}
     >
       <BlockCardHeader title="复盘" />
       <div className="dswf-wb-block-body">

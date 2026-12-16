@@ -1,6 +1,11 @@
-// 令牌样式注入单测（幂等单例 + 原子类覆盖面守卫）。
+// 令牌样式注入单测（幂等单例 + 原子类覆盖面守卫 + kind↔最小高选择器单源守卫）。
 import { afterEach, describe, expect, it } from 'vitest'
-import { ensureWorkbenchStyles, WORKBENCH_LAYOUT_CSS } from './styles.js'
+import {
+  ensureWorkbenchStyles,
+  WORKBENCH_LAYOUT_CSS,
+  minHeightSelectorsOf,
+} from './styles.js'
+import { BLOCK_KIND, BLOCK_MIN_HEIGHT } from '../atomic/block-kind.js'
 
 afterEach(() => {
   document
@@ -54,5 +59,25 @@ describe('WORKBENCH_LAYOUT_CSS 覆盖面守卫', () => {
 
   it.each(REQUIRED_SELECTORS)('样式表含 %s（原子小件与布局壳齐备）', (sel) => {
     expect(WORKBENCH_LAYOUT_CSS).toContain(sel)
+  })
+})
+
+describe('区块 kind 与最小高选择器单源守卫', () => {
+  it('每个带最小高的 DOM kind 在样式表都有同名选择器（kind 字面与选择器不漂移）', () => {
+    for (const selector of minHeightSelectorsOf()) {
+      expect(WORKBENCH_LAYOUT_CSS).toContain(selector)
+    }
+  })
+
+  it('概览四块映射：spec/roadmap/attention 取 388、bugs 取 444', () => {
+    expect(BLOCK_MIN_HEIGHT[BLOCK_KIND.spec]).toBe('row388')
+    expect(BLOCK_MIN_HEIGHT[BLOCK_KIND.roadmap]).toBe('row388')
+    expect(BLOCK_MIN_HEIGHT[BLOCK_KIND.attention]).toBe('row388')
+    expect(BLOCK_MIN_HEIGHT[BLOCK_KIND.bugs]).toBe('row444')
+  })
+
+  it('样式表含 388px 与 444px 两条最小高规则', () => {
+    expect(WORKBENCH_LAYOUT_CSS).toContain('min-height: 388px')
+    expect(WORKBENCH_LAYOUT_CSS).toContain('min-height: 444px')
   })
 })
