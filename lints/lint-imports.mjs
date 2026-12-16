@@ -5,8 +5,9 @@
 //   2. lib-api 裸根禁令：plugins/* 下 `@dsh-forge/lib-api` 裸根（无子路径）即违规，
 //      只许 `@dsh-forge/lib-api/<域>`；其它 lib-* 裸根不限。
 //   3. workbench 目录级引用边界：plugins/forge/ui/workbench/ 各目录的 import 禁令
-//      （atomic/、layout/、page/、skeleton/ 四层，未列为禁项即允许；「业务目录」「detail/」
-//      作为被禁目标名先行入规则，目录出现即生效，其自身禁令随 M2 落地）。
+//      （atomic/、layout/、page/、skeleton/ 四层 + 业务目录与 detail/ 自身禁令，未列为禁项即允许）。
+//      业务目录（blocks/ views/ session/）禁引 page/、layout/、skeleton/、数据通道模块与其他插件；
+//      detail/ 禁引业务目录（只收属性与回调，由 page/ 装配）。
 //   4. workbench 全域禁引窗口宽度与窗口尺寸监听（window.innerWidth / matchMedia /
 //      resize 监听——排布经骨架插槽由宿主决定，不读窗口宽度）。
 // 不能换成 oxlint no-restricted-imports 规则（探针 .forge/probes/oxlint-restricted-imports/
@@ -39,6 +40,10 @@ const MSG_WB_PAGE_REF =
 const MSG_WB_PAGE_PLUGIN = '[import-lint] workbench page/ 禁引其他插件'
 const MSG_WB_SKELETON =
   '[import-lint] workbench skeleton/ 禁引 layout/、atomic/、业务目录、detail/ 与数据通道模块（仅 entry.tsx 可引 page/）'
+const MSG_WB_BUSINESS =
+  '[import-lint] workbench 业务目录（blocks/ views/ session/）禁引 page/、layout/、skeleton/、数据通道模块与其他插件'
+const MSG_WB_DETAIL =
+  '[import-lint] workbench detail/ 禁引业务目录（只收属性与回调，由 page/ 装配）'
 const MSG_WB_WINDOW =
   '[import-lint] workbench 全域禁引窗口宽度与窗口尺寸监听（排布经骨架插槽由宿主决定）'
 
@@ -130,7 +135,7 @@ function wbImportSpec(line) {
   return m === null ? null : m[1]
 }
 
-/** 业务目录名：M2 落地的 blocks / views / session 与 detail 一样先行入被禁目标，目录一出现即受约束 */
+/** 业务目录名：blocks / views / session（business 为同义占位名）——既是被禁目标，也有自身引用禁令 */
 const WB_BUSINESS_DIRS = ['business', 'blocks', 'views', 'session']
 
 /** import 说明符目标分类：数据通道 rpc*、page/、layout/、skeleton/、业务目录、detail/、其他插件 */
@@ -214,6 +219,11 @@ function checkWorkbenchBoundary(abs, root, found) {
         (t.page && file !== 'entry.tsx')
       )
         found.push(`${rel2} ${MSG_WB_SKELETON}`)
+    } else if (WB_BUSINESS_DIRS.includes(dir)) {
+      if (t.rpc || t.page || t.layout || t.skeleton || t.otherPlugin)
+        found.push(`${rel2} ${MSG_WB_BUSINESS}`)
+    } else if (dir === 'detail') {
+      if (t.business) found.push(`${rel2} ${MSG_WB_DETAIL}`)
     }
   }
 }

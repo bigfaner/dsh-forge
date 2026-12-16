@@ -580,6 +580,54 @@ export function assertNever(v: never) {}
     imp: ['layout/ 禁引'],
   },
   {
+    // W14 业务目录自身禁令：blocks 禁引 page
+    path: 'plugins/forge/ui/workbench/blocks/_lintneg_wb_blocks_page.ts',
+    code: `import { Page } from '../page/WorkbenchPage'\nexport const v = Page\n`,
+    imp: ['业务目录（blocks/ views/ session/）禁引'],
+  },
+  {
+    // W15 业务目录自身禁令：views 禁引 skeleton
+    path: 'plugins/forge/ui/workbench/views/_lintneg_wb_views_skeleton.ts',
+    code: `import { slots } from '../skeleton/slots'\nexport const v = slots\n`,
+    imp: ['业务目录（blocks/ views/ session/）禁引'],
+  },
+  {
+    // W16 业务目录自身禁令：session 禁引数据通道 rpc*
+    path: 'plugins/forge/ui/workbench/session/_lintneg_wb_session_rpc.ts',
+    code: `import { rpc } from '../rpc-core'\nexport const v = rpc\n`,
+    imp: ['业务目录（blocks/ views/ session/）禁引'],
+  },
+  {
+    // W17 业务目录自身禁令：blocks 禁引其他插件
+    path: 'plugins/forge/ui/workbench/blocks/_lintneg_wb_blocks_plugin.ts',
+    code: `import { svc } from '@dsh-forge/task-loop'\nexport const v = svc\n`,
+    imp: ['业务目录（blocks/ views/ session/）禁引'],
+  },
+  {
+    // W18 detail/ 自身禁令：禁引业务目录（只收属性与回调）
+    path: 'plugins/forge/ui/workbench/detail/_lintneg_wb_detail_blocks.tsx',
+    code: `import { Block } from '../blocks/Block'\nexport const v = Block\n`,
+    imp: ['detail/ 禁引业务目录'],
+  },
+  {
+    // P4 正样例：业务目录引 atomic 放行（原子件是业务组件的合法拼装件）
+    path: 'plugins/forge/ui/workbench/blocks/_lintpos_wb_blocks_atomic.ts',
+    code: `import { CardHeader } from '../atomic/CardHeader'\nexport const v = CardHeader\n`,
+    impNot: ['[import-lint]'],
+  },
+  {
+    // P5 正样例：业务目录引 detail 放行（禁令只单向：detail 禁引业务目录）
+    path: 'plugins/forge/ui/workbench/blocks/_lintpos_wb_blocks_detail.ts',
+    code: `import { RoadmapDetail } from '../detail/RoadmapDetail'\nexport const v = RoadmapDetail\n`,
+    impNot: ['[import-lint]'],
+  },
+  {
+    // P6 正样例：detail 引 atomic 与官方件放行
+    path: 'plugins/forge/ui/workbench/detail/_lintpos_wb_detail_atomic.tsx',
+    code: `import { CardHeader } from '../atomic/CardHeader'\nexport const v = CardHeader\n`,
+    impNot: ['[import-lint]'],
+  },
+  {
     // P1 正样例：layout 的 import type 引 slots 放行
     path: 'plugins/forge/ui/workbench/layout/_lintpos_wb_layout_slots_type.ts',
     code: `import type { WorkbenchSlots } from '../skeleton/slots'\nexport type Use = (s: WorkbenchSlots) => void\n`,
