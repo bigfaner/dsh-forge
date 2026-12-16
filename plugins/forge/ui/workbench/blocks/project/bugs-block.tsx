@@ -24,6 +24,7 @@ import {
   recurrenceBadgeText,
   recurrenceBadgeTone,
 } from './bugs-model.js'
+import { BugStats } from './bug-stats.js'
 
 const STROKE = '0.5px solid'
 
@@ -46,7 +47,6 @@ const BUGS_BLOCK_CSS = `
 .dswf-wb .dswf-bg-more { width: 100%; border: none; background: transparent; padding: 8px 0; font: var(--dsw-font-xs-13); color: var(--dsw-alias-label-secondary); cursor: pointer; }
 .dswf-wb .dswf-bg-more:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
 .dswf-wb .dswf-bg-empty { padding: 18px 14px; }
-.dswf-wb .dswf-bg-stat-ph { flex: none; padding: 8px; border: ${STROKE} var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); font: var(--dsw-font-xs-13); color: var(--dsw-alias-label-secondary); }
 `
 
 export function ensureBugsBlockStyles(): void {
@@ -194,28 +194,6 @@ export function BugChainItem(props: {
   )
 }
 
-const STATS_PANEL_TITLES = [
-  '未根治的复发链',
-  '待处理',
-  '未关闭问题集中的类型',
-] as const
-
-function StatsPanelPlaceholder(): ReactNode {
-  return (
-    <div className="dswf-wb-bugsplit-stats" data-dswf-bug-stats="">
-      {STATS_PANEL_TITLES.map((title) => (
-        <div
-          key={title}
-          className="dswf-bg-stat-ph"
-          data-dswf-bug-stat-ph={title}
-        >
-          {title}（占位）
-        </div>
-      ))}
-    </div>
-  )
-}
-
 function BugsList(props: {
   readonly rows: BugWorkbenchPage['rows']
   readonly total: number
@@ -281,6 +259,7 @@ function useBugWorkbenchPage(
   statusValues: readonly string[],
   keyword: string,
   source: string,
+  errorType: string,
   limit: number,
 ): BugWorkbenchPage | null {
   const [page, setPage] = useState<BugWorkbenchPage | null>(null)
@@ -295,6 +274,7 @@ function useBugWorkbenchPage(
         ? { status: selectedStatusesOf(statusValues) }
         : {}),
       ...(source === '' ? {} : { source }),
+      ...(errorType === '' ? {} : { errorType }),
       limit,
     }
     let cancelled = false
@@ -305,30 +285,203 @@ function useBugWorkbenchPage(
     return () => {
       cancelled = true
     }
-  }, [projectId, readPage, keyword, statusValues, source, limit])
+  }, [projectId, readPage, keyword, statusValues, source, errorType, limit])
   return page
 }
 
-export function BugsBlock(props: BugsBlockProps): ReactNode {
-  ensureBugsBlockStyles()
+function BugFilterTools(props: {
+  readonly sourceOptions: readonly {
+    value: string
+    label: string
+    count?: number
+  }[]
+  readonly statusValues: readonly string[]
+  readonly onStatusValuesChange: (values: readonly string[]) => void
+  readonly source: string
+  readonly onSourceChange: (source: string) => void
+  readonly keyword: string
+  readonly onKeywordChange: (keyword: string) => void
+  readonly filterActive: boolean
+  readonly onReset: () => void
+}): ReactNode {
+  return (
+    <>
+      <MultiSelectDropdown
+        options={statusOptionsOf()}
+        selected={props.statusValues}
+        onSelectionChange={props.onStatusValuesChange}
+        allValue={BUG_ALL_VALUE}
+        leading="状态："
+        anchor="bugs-status"
+      />
+      <SelectDropdown
+        options={props.sourceOptions}
+        selected={props.source}
+        onSelect={props.onSourceChange}
+        leading="来源："
+        placeholder="全部"
+        wide
+        anchor="bugs-source"
+      />
+      <SearchInput
+        value={props.keyword}
+        onValueChange={props.onKeywordChange}
+        active={props.filterActive}
+        onReset={props.onReset}
+        placeholder="关键词：摘要 / 错误类型"
+        anchor="bugs"
+      />
+    </>
+  )
+}
+
+function BugSplitBody(props: {
+  readonly rows: BugWorkbenchPage['rows']
+  readonly total: number
+  readonly expanded: ReadonlySet<string>
+  readonly stats: BugWorkbenchPage['stats'] | null
+  readonly selectedStatuses: readonly BugStatus[]
+  readonly selectedErrorType: string | null
+  readonly onToggleChain: (rootBugId: string) => void
+  readonly onMore: () => void
+  readonly onToggleStatus: (status: BugStatus) => void
+  readonly onToggleErrorType: (errorType: string) => void
+  readonly onOpenChain: (rootBugId: string) => void
+  readonly onOpenBug?: BugsBlockProps['onOpenBug']
+  readonly onClearFilters?: () => void
+}): ReactNode {
+  return (
+    <div className="dswf-wb-bugsplit" data-dswf-bug-split="">
+      <div className="dswf-bg-list" data-dswf-bug-list="">
+        <BugsList
+          rows={props.rows}
+          total={props.total}
+          expanded={props.expanded}
+          onToggle={props.onToggleChain}
+          onMore={props.onMore}
+          onOpenBug={props.onOpenBug}
+          onClearFilters={props.onClearFilters}
+        />
+      </div>
+      <div className="dswf-wb-bugsplit-stats" data-dswf-bug-stats="">
+        <BugStats
+          stats={props.stats}
+          selectedStatuses={props.selectedStatuses}
+          selectedErrorType={props.selectedErrorType}
+          onToggleStatus={props.onToggleStatus}
+          onToggleErrorType={props.onToggleErrorType}
+          onOpenChain={props.onOpenChain}
+        />
+      </div>
+    </div>
+  )
+}
+
+interface BugBlockState {
+  readonly page: BugWorkbenchPage | null
+  readonly statusValues: readonly string[]
+  readonly setStatusValues: (values: readonly string[]) => void
+  readonly keyword: string
+  readonly setKeyword: (keyword: string) => void
+  readonly source: string
+  readonly setSource: (source: string) => void
+  readonly errorType: string
+  readonly limit: number
+  readonly expanded: ReadonlySet<string>
+  readonly toggleChain: (rootBugId: string) => void
+  readonly clearFilters: () => void
+  readonly toggleStatusFilter: (status: BugStatus) => void
+  readonly toggleErrorTypeFilter: (errorType: string) => void
+  readonly openChainFromStats: (rootBugId: string) => void
+}
+
+function useBugBlockState(
+  props: BugsBlockProps,
+  limit: number,
+  setLimit: (next: number) => void,
+): BugBlockState {
   const [statusValues, setStatusValues] = useState<readonly string[]>([])
   const [keyword, setKeyword] = useState('')
   const [source, setSource] = useState('')
-  const [limit, setLimit] = useState(DEFAULT_PAGE_LIMIT)
+  const [errorType, setErrorType] = useState('')
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
+  const pendingScrollRef = useRef<string | null>(null)
   const page = useBugWorkbenchPage(
     props.projectId,
     props.readPage,
     statusValues,
     keyword,
     source,
+    errorType,
     limit,
   )
 
-  const filterActive = bugFilterActive({
-    statuses: statusValues as BugStatusValue[],
+  useEffect(() => {
+    const rootBugId = pendingScrollRef.current
+    if (rootBugId === null || page === null) return
+    pendingScrollRef.current = null
+    document
+      .querySelector(`[data-dswf-bug-row='${rootBugId}']`)
+      ?.scrollIntoView({ block: 'nearest' })
+  }, [page])
+
+  const clearFilters = (): void => {
+    setStatusValues([])
+    setKeyword('')
+    setSource('')
+    setErrorType('')
+    setLimit(DEFAULT_PAGE_LIMIT)
+    props.onClearFilters?.()
+  }
+
+  return {
+    page,
+    statusValues,
+    setStatusValues,
     keyword,
+    setKeyword,
     source,
+    setSource,
+    errorType,
+    limit,
+    expanded,
+    toggleChain: (rootBugId): void => {
+      setExpanded((prev) => {
+        const next = new Set(prev)
+        if (next.has(rootBugId)) next.delete(rootBugId)
+        else next.add(rootBugId)
+        return next
+      })
+    },
+    clearFilters,
+    toggleStatusFilter: (status): void => {
+      setStatusValues((prev) =>
+        prev.includes(status)
+          ? prev.filter((value) => value !== status)
+          : [...prev, status],
+      )
+    },
+    toggleErrorTypeFilter: (next): void => {
+      setErrorType((prev) => (prev === next ? '' : next))
+    },
+    openChainFromStats: (rootBugId): void => {
+      clearFilters()
+      pendingScrollRef.current = rootBugId
+      setExpanded((prev) => new Set(prev).add(rootBugId))
+    },
+  }
+}
+
+export function BugsBlock(props: BugsBlockProps): ReactNode {
+  ensureBugsBlockStyles()
+  const [limit, setLimit] = useState(DEFAULT_PAGE_LIMIT)
+  const state = useBugBlockState(props, limit, setLimit)
+  const { page } = state
+  const filterActive = bugFilterActive({
+    statuses: state.statusValues as BugStatusValue[],
+    keyword: state.keyword,
+    source: state.source,
+    errorType: state.errorType,
   })
   const rows = page?.rows ?? []
   const total = page?.total ?? 0
@@ -341,24 +494,6 @@ export function BugsBlock(props: BugsBlockProps): ReactNode {
       count: option.count,
     })),
   ]
-
-  const toggleChain = (rootBugId: string): void => {
-    setExpanded((prev) => {
-      const next = new Set(prev)
-      if (next.has(rootBugId)) next.delete(rootBugId)
-      else next.add(rootBugId)
-      return next
-    })
-  }
-
-  const clearFilters = (): void => {
-    setStatusValues([])
-    setKeyword('')
-    setSource('')
-    setLimit(DEFAULT_PAGE_LIMIT)
-    props.onClearFilters?.()
-  }
-
   return (
     <section
       className="dswf-wb-block"
@@ -373,50 +508,35 @@ export function BugsBlock(props: BugsBlockProps): ReactNode {
         }
         anchor="bugs"
         trailing={
-          <>
-            <MultiSelectDropdown
-              options={statusOptionsOf()}
-              selected={statusValues}
-              onSelectionChange={setStatusValues}
-              allValue={BUG_ALL_VALUE}
-              leading="状态："
-              anchor="bugs-status"
-            />
-            <SelectDropdown
-              options={sourceOptions}
-              selected={source}
-              onSelect={setSource}
-              leading="来源："
-              placeholder="全部"
-              wide
-              anchor="bugs-source"
-            />
-            <SearchInput
-              value={keyword}
-              onValueChange={setKeyword}
-              active={filterActive}
-              onReset={clearFilters}
-              placeholder="关键词：摘要 / 错误类型"
-              anchor="bugs"
-            />
-          </>
+          <BugFilterTools
+            sourceOptions={sourceOptions}
+            statusValues={state.statusValues}
+            onStatusValuesChange={state.setStatusValues}
+            source={state.source}
+            onSourceChange={state.setSource}
+            keyword={state.keyword}
+            onKeywordChange={state.setKeyword}
+            filterActive={filterActive}
+            onReset={state.clearFilters}
+          />
         }
       />
       <div className="dswf-wb-block-body" data-dswf-bug-body="">
-        <div className="dswf-wb-bugsplit" data-dswf-bug-split="">
-          <div className="dswf-bg-list" data-dswf-bug-list="">
-            <BugsList
-              rows={rows}
-              total={total}
-              expanded={expanded}
-              onToggle={toggleChain}
-              onMore={() => setLimit(limit + PAGE_LIMIT_STEP)}
-              onOpenBug={props.onOpenBug}
-              onClearFilters={clearFilters}
-            />
-          </div>
-          <StatsPanelPlaceholder />
-        </div>
+        <BugSplitBody
+          rows={rows}
+          total={total}
+          expanded={state.expanded}
+          stats={page?.stats ?? null}
+          selectedStatuses={selectedStatusesOf(state.statusValues)}
+          selectedErrorType={state.errorType === '' ? null : state.errorType}
+          onToggleChain={state.toggleChain}
+          onMore={() => setLimit(limit + PAGE_LIMIT_STEP)}
+          onToggleStatus={state.toggleStatusFilter}
+          onToggleErrorType={state.toggleErrorTypeFilter}
+          onOpenChain={state.openChainFromStats}
+          onOpenBug={props.onOpenBug}
+          onClearFilters={state.clearFilters}
+        />
       </div>
     </section>
   )

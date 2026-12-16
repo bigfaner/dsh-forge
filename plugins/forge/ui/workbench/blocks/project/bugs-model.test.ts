@@ -37,20 +37,48 @@ describe('缺陷块徽标与定位词', () => {
 
 describe('缺陷块筛选与分页判据', () => {
   it('任一筛选生效即切「命中 / 总数 条」口径', () => {
-    expect(bugFilterActive({ statuses: [], keyword: '', source: '' })).toBe(
-      false,
-    )
     expect(
-      bugFilterActive({ statuses: ['open'], keyword: '', source: '' }),
+      bugFilterActive({ statuses: [], keyword: '', source: '', errorType: '' }),
+    ).toBe(false)
+    expect(
+      bugFilterActive({
+        statuses: ['open'],
+        keyword: '',
+        source: '',
+        errorType: '',
+      }),
     ).toBe(true)
     expect(
-      bugFilterActive({ statuses: [], keyword: ' 空格 ', source: '' }),
+      bugFilterActive({
+        statuses: [],
+        keyword: ' 空格 ',
+        source: '',
+        errorType: '',
+      }),
     ).toBe(true)
-    expect(bugFilterActive({ statuses: [], keyword: '   ', source: '' })).toBe(
-      false,
-    )
     expect(
-      bugFilterActive({ statuses: [], keyword: '', source: 'task-1' }),
+      bugFilterActive({
+        statuses: [],
+        keyword: '   ',
+        source: '',
+        errorType: '',
+      }),
+    ).toBe(false)
+    expect(
+      bugFilterActive({
+        statuses: [],
+        keyword: '',
+        source: 'task-1',
+        errorType: '',
+      }),
+    ).toBe(true)
+    expect(
+      bugFilterActive({
+        statuses: [],
+        keyword: '',
+        source: '',
+        errorType: 'geometry-drift',
+      }),
     ).toBe(true)
   })
 

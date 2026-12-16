@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { BlockCardHeader } from '../../atomic/block-header.js'
 import { SPEC_STATUSES } from '../../atomic/status-enum.js'
 import { StatusChip } from '../../atomic/status-chip.js'
+import { formatStamp } from '../../atomic/format-stamp.js'
 import type { SpecStatusValue } from '../../atomic/status-enum.js'
 import type { WorkbenchStatusTone } from '../../atomic/status-tone.js'
 
@@ -68,17 +69,7 @@ export function specStatusToneOf(status: SpecStatusValue): WorkbenchStatusTone {
   )
 }
 
-function pad2(value: number): string {
-  return String(value).padStart(2, '0')
-}
-
-/** 年-月-日 时:分:秒（ui-usage §8 文案表）；非时间串原样回显 */ export function formatStamp(
-  iso: string,
-): string {
-  const at = new Date(iso)
-  if (Number.isNaN(at.getTime())) return iso
-  return `${at.getFullYear()}-${pad2(at.getMonth() + 1)}-${pad2(at.getDate())} ${pad2(at.getHours())}:${pad2(at.getMinutes())}:${pad2(at.getSeconds())}`
-}
+export { formatStamp } from '../../atomic/format-stamp.js'
 
 function FieldCell(props: {
   readonly name: string

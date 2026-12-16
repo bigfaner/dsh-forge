@@ -10,14 +10,17 @@ function render(props: Parameters<typeof BugsBlock>[0]): string {
 const READ_PAGE = (): Promise<never> => new Promise(() => {})
 
 describe('缺陷块渲染面', () => {
-  it('块头「缺陷」+ 统计栏三面板占位（任务 21 填充）', () => {
+  it('块头「缺陷」+ 统计栏三面板（读面未就绪显示空态）', () => {
     const html = render({ projectId: 'p1', readPage: READ_PAGE })
     expect(html).toContain('data-dswf-bug=""')
     expect(html).toContain('data-dswf-block-kind="bugs"')
     expect(html).toContain('data-dswf-bug-stats=""')
-    expect(html).toContain('未根治的复发链（占位）')
-    expect(html).toContain('待处理（占位）')
-    expect(html).toContain('未关闭问题集中的类型（占位）')
+    expect(html).toContain('data-dswf-bug-stat-panel="未根治的复发链"')
+    expect(html).toContain('data-dswf-bug-stat-panel="待处理"')
+    expect(html).toContain('data-dswf-bug-stat-panel="未关闭问题集中的类型"')
+    expect(html).toContain('无未根治的复发链')
+    expect(html).toContain('当前筛选下无未关闭缺陷')
+    expect(html).toContain('无数据')
   })
 
   it('读面未就绪时列表空态：统一文案 + 清除过滤', () => {

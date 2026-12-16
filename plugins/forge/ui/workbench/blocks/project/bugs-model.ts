@@ -26,10 +26,16 @@ export interface BugFilterState {
   readonly statuses: readonly BugStatusValue[]
   readonly keyword: string
   readonly source: string
+  readonly errorType: string
 }
 
 export function bugFilterActive(f: BugFilterState): boolean {
-  return f.statuses.length > 0 || f.keyword.trim() !== '' || f.source !== ''
+  return (
+    f.statuses.length > 0 ||
+    f.keyword.trim() !== '' ||
+    f.source !== '' ||
+    f.errorType !== ''
+  )
 }
 
 export function errorTypeChipText(

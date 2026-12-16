@@ -1,7 +1,7 @@
 // 测试壳控制条与挂载：宽度预设 / 浅深主题 / 激活态 / 会话位三态 / 四态覆盖层 / 次要块折叠场景——
 // 全部状态经 data-dswf-* 锚暴露（所见即所得：显示的选中态 = 实际传入装配的属性）。
 // 仅测试目录；直接挂载真实 plugins/forge 页面装配与布局框架，不经过任何打包产物。
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
 import { ForgeWorkbenchPage } from '../../plugins/forge/ui/workbench/page/index.js'
 import { HeaderSegment } from '../../plugins/forge/ui/workbench/page/header.js'
@@ -68,6 +68,7 @@ import type {
   BugWorkbenchQuery,
 } from '@dsh-forge/lib-api/dto/bugs'
 import { BugsBlock } from '../../plugins/forge/ui/workbench/blocks/project/bugs-block.js'
+import { BugDetailModal } from '../../plugins/forge/ui/workbench/detail/bug-detail-modal.js'
 
 const FILTER_ALL_VALUE = '__all__'
 
@@ -1282,6 +1283,7 @@ const BUGS_FIXTURE: readonly BugCard[] = [
     sourceTaskId: '3.1',
     recurrenceOf: 'bg-rec1',
     commitHash: 'abc1234567def0',
+    fixApproach: '改回连线锚点计算并补回归断言（夹具）',
   }),
   bugCardOf({
     bugId: 'bg-solo',
@@ -1289,6 +1291,7 @@ const BUGS_FIXTURE: readonly BugCard[] = [
     bugStatus: 'unresolved',
     errorType: 'flaky-build',
     sourceTaskId: '3.2',
+    unresolvedReason: '三次独立复现尝试均未触发（夹具）',
   }),
   bugCardOf({
     bugId: 'bg-open',
@@ -1304,6 +1307,9 @@ const BUGS_FIXTURE: readonly BugCard[] = [
         bugId: `bg-c${index + 1}`,
         summary: `已关闭填充缺陷 ${index + 1}（默认 10 条与展开更多取证）`,
         bugStatus: 'closed',
+        ...(index === 9
+          ? { closeKind: 'wont-fix' as const, closeReason: '判定不修（夹具）' }
+          : {}),
         createdAt: `2026-12-15T10:${String(index).padStart(2, '0')}:00+08:00`,
       }),
   ),
@@ -1342,7 +1348,10 @@ function fixtureBugPage(q: BugWorkbenchQuery): Promise<BugWorkbenchPage> {
       )) &&
     (q.source === undefined ||
       q.source === '' ||
-      (bug.sourceTaskId ?? '') === q.source)
+      (bug.sourceTaskId ?? '') === q.source) &&
+    (q.errorType === undefined ||
+      q.errorType === '' ||
+      (bug.errorType ?? '') === q.errorType)
   const all = [...groups.values()]
   const selected = all.filter((group) => group.some(match))
   const rank = (status: BugCard['bugStatus']): number =>
@@ -1424,6 +1433,26 @@ function fixtureBugPage(q: BugWorkbenchQuery): Promise<BugWorkbenchPage> {
 function BugsScenario(): ReactElement {
   const [opened, setOpened] = useState('')
   const [cleared, setCleared] = useState(0)
+  const openedBugId = opened.startsWith('bug:') ? opened.slice(4) : ''
+  const openedBug = openedBugId === '' ? undefined : BUGS_BY_ID.get(openedBugId)
+  const openedChain = useMemo(() => {
+    if (openedBug === undefined) return undefined
+    let root = openedBug
+    while (root.recurrenceOf !== undefined) {
+      const prev = BUGS_BY_ID.get(root.recurrenceOf)
+      if (prev === undefined) break
+      root = prev
+    }
+    const chain: BugCard[] = [root]
+    for (;;) {
+      const next = BUGS_FIXTURE.find(
+        (bug) => bug.recurrenceOf === chain.at(-1)?.bugId,
+      )
+      if (next === undefined || chain.includes(next)) break
+      chain.push(next)
+    }
+    return chain
+  }, [openedBug])
   return (
     <>
       <BugsBlock
@@ -1432,6 +1461,14 @@ function BugsScenario(): ReactElement {
         onOpenBug={(bugId) => setOpened(`bug:${bugId}`)}
         onClearFilters={() => setCleared((count) => count + 1)}
       />
+      {openedBug === undefined ? null : (
+        <BugDetailModal
+          open
+          onClose={() => setOpened('')}
+          bug={openedBug}
+          chain={openedChain}
+        />
+      )}
       <div data-dswf-fx-opened-bug={opened}>
         {opened === '' ? '未打开' : `已打开 ${opened}`}
       </div>

@@ -18,6 +18,7 @@ export {
 } from './status-enum.js'
 export { StatusChip, type StatusChipProps } from './status-chip.js'
 export { StatusDot } from './status-dot.js'
+export { formatStamp } from './format-stamp.js'
 export {
   MultiSelectDropdown,
   SelectDropdown,
