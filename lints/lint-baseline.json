@@ -27,11 +27,11 @@
       }
     },
     "lints/lint-imports.mjs": {
-      "sha256": "a7454e8c2a6ac7363c114676e00c96d6f65cfbc25f3dfb1dae20cb12057271e5",
+      "sha256": "fca749230f484a14915f3df6f073d893f0e38a68f8943d2cc4822050fd6bf0f5",
       "approved": {
-        "question": "M1 收口评审 B1/N1 修复中发现的真漏洞：目标件名带 .js 扩展名时 slots 判定永不命中。为何再改 lint-imports.mjs？",
-        "answer": "用户 2026-12-16 01:33（Asia/Shanghai）显式批准（经主会话转达）：「我允许修改必要的lint，我现在要睡觉了，事后报备即可」。范围 = 任务 forge-workbench-business-page/3 判据所需。主会话落地：wbClassifyTarget 对说明符尾段剥离 .ts/.tsx/.js 等扩展名后再判定（真实源码写 ../skeleton/slots.js）。与 B1（业务目录名 blocks/views/session 先行入禁令）、N1（layout 仅放行 import type 引 slots）同批。",
-        "date": "2026-12-15"
+        "question": "任务 forge-workbench-panorama/30：workbench 业务目录（blocks/views/session）与 detail/ 自身的引用禁令，为何修改受保护的 lint-imports.mjs？",
+        "answer": "用户 2026-12-16（Asia/Shanghai）对「追认并重算基线」答复「采纳」（经主会话 ask 转达，事后追认）。worker 提交 cbfe5807 在批准之前落地，属流程缺口，主会话如实上报后取得追认。范围 = spec forge-workbench-panorama 改动范围表 lint-imports.mjs 一行：业务目录禁引 page/、layout/、skeleton/、数据通道模块与其他插件；detail/ 禁引业务目录（只收属性与回调，由 page/ 装配）。规则本体 16 行，selftest 配 8 条正负样例。",
+        "date": "2026-12-16"
       }
     },
     "lints/lint-package-json.mjs": {
@@ -51,10 +51,10 @@
       }
     },
     "lints/lint-selftest.mjs": {
-      "sha256": "e196d92a3206485b016a6c206cb551027f5c1f63124923f5d96fbdb2229bcb41",
+      "sha256": "c4fa7d9223c6a88fed7e69ebd3a7227123c02f2d7c9195c4e48cc657f44a59ae",
       "approved": {
-        "question": "bug 29a7ab8e：lint-optional-service-access 的 inject 名单正样例改为 ctx.inject 调用形。为何修改 lint-selftest.mjs？",
-        "answer": "用户 2026-12-16 01:33 显式批准修改必要的 lint（事后报备）。主会话落地：_lintpos_optsvc_injected 夹具由静态 inject 名单改为 ctx.inject(['transport'], scoped => scoped.transport)，钉住运行期注入边放行。自测 116 条全命中。",
+        "question": "任务 forge-workbench-panorama/30：为 lint-imports 新禁令补正负样例自证，为何修改受保护的 lint-selftest.mjs？",
+        "answer": "同上一条追认（用户 2026-12-16 答复「采纳」）。范围 = 8 条夹具：业务目录引 page/layout/skeleton/数据通道/其他插件为负样例，detail/ 引业务目录为负样例，合法引用为正样例。自测全命中。",
         "date": "2026-12-16"
       }
     },
