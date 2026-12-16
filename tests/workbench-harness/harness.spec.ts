@@ -1591,3 +1591,273 @@ test('概览三行四块取证截图：双主题 × 并排/堆叠落 .forge/tmp/
   })
   await control(page, 'theme', 'light').click()
 })
+
+// ── Spec 详情三卡装配壳 + 基本信息卡（任务 22）：三卡顺序与零独立小节标题、
+// 248px 固定高、54% 两栏、6+2 格排列与格边框分隔线、标题同款式不加粗、
+// 不显示文档路径与代码落位；双主题取证截图落 .forge/tmp/m2-evidence/22/ ──
+const SPEC_DETAIL = '[data-dswf-spec-detail]'
+const BI = '[data-dswf-bi]'
+const BI_EVIDENCE_DIR = '.forge/tmp/m2-evidence/22'
+
+test('Spec 详情三卡自上而下：基本信息、目标与任务、复盘；卡间零独立小节标题', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'spec-detail').click()
+
+  const cards = page.locator(`${SPEC_DETAIL} > section.dswf-wb-block`)
+  await expect(cards).toHaveCount(3)
+  await expect(cards.nth(0).locator('.dswf-block-head-title')).toHaveText(
+    '基本信息',
+  )
+  await expect(cards.nth(1).locator('.dswf-block-head-title')).toHaveText(
+    '目标与任务',
+  )
+  await expect(cards.nth(2).locator('.dswf-block-head-title')).toHaveText(
+    '复盘',
+  )
+  // 后两卡为占位（Goal 9 / Goal 10 业务组件由后续任务接入）
+  await expect(
+    page.locator("[data-dswf-spec-placeholder='goals-tasks']"),
+  ).toBeVisible()
+  await expect(
+    page.locator("[data-dswf-spec-placeholder='review']"),
+  ).toBeVisible()
+  // 装配壳内除三张卡的卡头外无其它标题元素（各段之间没有独立的小节标题）
+  const headTexts = await page
+    .locator(`${SPEC_DETAIL} h1, ${SPEC_DETAIL} h2`)
+    .count()
+  expect(headTexts, '装配壳内应零 h1/h2 独立小节标题').toBe(0)
+  await assertNoHorizontalOverflow(page)
+})
+
+test('基本信息卡：248px 固定高、左字段区 54%、两栏竖分隔、堆叠态高度自适应', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'spec-detail').click()
+
+  const geo = await page.evaluate(() => {
+    const card = document.querySelector('[data-dswf-bi]')
+    const split = document.querySelector('.dswf-bi-split')
+    const fields = document.querySelector('.dswf-bi-fields')
+    const sub = document.querySelector('.dswf-bi-sub')
+    if (
+      !(card instanceof HTMLElement) ||
+      !(split instanceof HTMLElement) ||
+      !(fields instanceof HTMLElement) ||
+      !(sub instanceof HTMLElement)
+    ) {
+      return null
+    }
+    return {
+      cardH: card.getBoundingClientRect().height,
+      cardStyleH: getComputedStyle(card).height,
+      fieldsW: fields.getBoundingClientRect().width,
+      splitW: split.getBoundingClientRect().width,
+      subBorderLeft: getComputedStyle(sub).borderLeftWidth,
+    }
+  })
+  if (geo === null) throw new Error('基本信息卡几何取样失败')
+  expect(
+    Math.round(geo.cardH),
+    `卡体高 ${Math.round(geo.cardH)}px 应为 248px（原型 #card-bi 固定高）`,
+  ).toBe(248)
+  expect(
+    geo.fieldsW / geo.splitW,
+    `左字段区占比 ${(geo.fieldsW / geo.splitW).toFixed(3)} 应为 54%`,
+  ).toBeCloseTo(0.54, 2)
+  const subBorder = Number.parseFloat(geo.subBorderLeft)
+  expect(
+    subBorder,
+    `右关联文档栏左分隔线宽 ${geo.subBorderLeft} 应为可见竖分隔线（0.5px 刻度，DPR 取整可计 1px）`,
+  ).toBeGreaterThan(0)
+  expect(
+    subBorder,
+    `左分隔线 ${geo.subBorderLeft} 不应超过 1px 刻度`,
+  ).toBeLessThanOrEqual(1.1)
+
+  // 堆叠态：< 900 转上下排列、高度自适应（脱离 248 固定高）
+  await control(page, 'width', '788').click()
+  await expect(page.locator(FRAME)).toHaveAttribute(
+    'data-dswf-arrange',
+    'stacked',
+  )
+  const stacked = await page.evaluate(() => {
+    const split = document.querySelector('.dswf-bi-split')
+    const card = document.querySelector('[data-dswf-bi]')
+    if (!(split instanceof HTMLElement) || !(card instanceof HTMLElement)) {
+      return null
+    }
+    return {
+      cols: getComputedStyle(split).gridTemplateColumns.split(' ').length,
+      cardH: card.getBoundingClientRect().height,
+    }
+  })
+  if (stacked === null) throw new Error('堆叠态取样失败')
+  expect(stacked.cols, '堆叠态两栏应转上下排列（单列）').toBe(1)
+  expect(
+    Math.round(stacked.cardH),
+    `堆叠态卡体高 ${Math.round(stacked.cardH)}px 应脱离 248 固定高（高度自适应）`,
+  ).not.toBe(248)
+  await control(page, 'width', '1440').click()
+})
+
+test('基本信息字段网格：6+2 格排列、格边框分隔线、标题同款式不加粗、缺席显「—」', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'spec-detail').click()
+
+  // 排列：主网格 标题｜标识（slug）、Roadmap｜里程碑、状态｜档位；次网格 AC｜创建 / 更新
+  const mainNames = page.locator('[data-dswf-bi-grid="main"] .dswf-bi-name')
+  await expect(mainNames).toHaveText([
+    '标题',
+    '标识（slug）',
+    'Roadmap',
+    '里程碑',
+    '状态',
+    '档位',
+  ])
+  await expect(
+    page.locator('[data-dswf-bi-grid="aux"] .dswf-bi-name'),
+  ).toHaveText(['AC', '创建 / 更新'])
+
+  const cellStyle = await page.evaluate(() => {
+    const cells = [
+      ...document.querySelectorAll('[data-dswf-bi-grid="main"] .dswf-bi-cell'),
+    ]
+    const aux = [
+      ...document.querySelectorAll('[data-dswf-bi-grid="aux"] .dswf-bi-cell'),
+    ]
+    const styleOf = (el: Element) => {
+      const s = getComputedStyle(el)
+      const r = el.getBoundingClientRect()
+      return {
+        borderBottom: Number.parseFloat(s.borderBottomWidth),
+        borderRight: Number.parseFloat(s.borderRightWidth),
+        nameSize: el.querySelector('.dswf-bi-name')
+          ? getComputedStyle(el.querySelector('.dswf-bi-name') as Element)
+              .fontSize
+          : '',
+        nameWeight: el.querySelector('.dswf-bi-name')
+          ? getComputedStyle(el.querySelector('.dswf-bi-name') as Element)
+              .fontWeight
+          : '',
+        w: r.width,
+      }
+    }
+    return { main: cells.map(styleOf), aux: aux.map(styleOf) }
+  })
+  if (cellStyle === null || cellStyle.main.length !== 6) {
+    throw new Error('字段网格取样失败')
+  }
+  // 分隔线 = 格边框（0.5px 刻度，DPR 取整可计 1px）在网格间隙透出：首格双边、每行第 2 格无右边线
+  const isDivided = (width: number | undefined): boolean =>
+    width !== undefined && width > 0 && width <= 1.1
+  const isUndivided = (width: number | undefined): boolean =>
+    width !== undefined && width < 0.1
+  expect(
+    isDivided(cellStyle.main[0]?.borderBottom),
+    `主网格首格底边 ${cellStyle.main[0]?.borderBottom} 应为分隔线`,
+  ).toBe(true)
+  expect(
+    isDivided(cellStyle.main[0]?.borderRight),
+    `主网格首格右边 ${cellStyle.main[0]?.borderRight} 应为分隔线`,
+  ).toBe(true)
+  expect(
+    isUndivided(cellStyle.main[1]?.borderRight),
+    `每行第 2 格右边 ${cellStyle.main[1]?.borderRight} 应无分隔线`,
+  ).toBe(true)
+  expect(
+    isDivided(cellStyle.main[4]?.borderBottom),
+    `主网格末行仍应保留底边分隔线（${cellStyle.main[4]?.borderBottom}）`,
+  ).toBe(true)
+  // 次网格无底边分隔线
+  for (const [index, cell] of cellStyle.aux.entries()) {
+    expect(
+      isUndivided(cell.borderBottom),
+      `次网格第 ${index + 1} 格底边 ${cell.borderBottom} 应无分隔线`,
+    ).toBe(true)
+  }
+  // 标题与其他字段同样式：字段名同为 11px、不加粗、不独占一行（宽度 ≈ 半栏）
+  const fieldsW = cellStyle.main[0]!.w * 2
+  for (const cell of cellStyle.main) {
+    expect(cell.nameSize, `字段名应 11px（实测 ${cell.nameSize}）`).toBe('11px')
+    expect(cell.nameWeight, '字段名不应加粗').toBe('400')
+    expect(
+      cell.w,
+      `每格宽 ${cell.w}px 应约半栏（栏宽 ${fieldsW}px，一字段一格不跨行）`,
+    ).toBeLessThan(fieldsW * 0.75)
+  }
+})
+
+test('基本信息字段值：slug 等宽 12px、状态与档位胶囊、AC 条数、时间戳、缺席「—」、不显示文档路径与代码落位', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'spec-detail').click()
+
+  const slug = page.locator(
+    "[data-dswf-bi-cell='标识（slug）'] .dswf-bi-val-mono",
+  )
+  await expect(slug).toHaveText('forge-workbench-panorama')
+  const slugStyle = await slug.evaluate((el) => {
+    const s = getComputedStyle(el)
+    return { fontSize: s.fontSize, mono: s.fontFamily.toLowerCase() }
+  })
+  expect(
+    slugStyle.fontSize,
+    `slug 字号应为 12px（实测 ${slugStyle.fontSize}）`,
+  ).toBe('12px')
+  expect(slugStyle.mono, 'slug 应为等宽字体族').toContain('mono')
+
+  await expect(
+    page.locator("[data-dswf-bi-cell='Roadmap'] .dswf-bi-val"),
+  ).toHaveText('—')
+  await expect(
+    page.locator("[data-dswf-bi-cell='里程碑'] .dswf-bi-val"),
+  ).toHaveText('—')
+  await expect(page.locator("[data-dswf-bi-cell='状态']")).toContainText(
+    '实现中',
+  )
+  await expect(page.locator("[data-dswf-bi-chips='tiers'] > *")).toHaveText([
+    'ui',
+    'internal-api',
+    'function',
+  ])
+  await expect(
+    page.locator("[data-dswf-bi-cell='AC'] .dswf-bi-val"),
+  ).toHaveText('61 条')
+  await expect(
+    page.locator("[data-dswf-bi-cell='创建 / 更新'] .dswf-bi-val"),
+  ).toHaveText('创建 2026-12-16 09:30:05 · 更新 2026-12-16 21:28:35')
+
+  // 不显示文档路径与代码落位（spec「不呈现的内容」）：关联文档栏只落占位栏头
+  const biText = await page.locator(BI).innerText()
+  expect(biText, '基本信息卡不应出现代码落位字样').not.toContain('代码落位')
+  expect(biText, '基本信息卡不应出现文档路径').not.toMatch(/\.(md|ts|tsx)\b/)
+  await expect(page.locator('[data-dswf-bi-docs]')).toContainText('关联文档')
+})
+
+test('基本信息卡取证截图：双主题 × 并排/堆叠落 .forge/tmp/m2-evidence/22/', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'spec-detail').click()
+  await expect(page.locator(SPEC_DETAIL)).toBeVisible()
+
+  await page.screenshot({ path: `${BI_EVIDENCE_DIR}/spec-detail-light.png` })
+  await control(page, 'width', '788').click()
+  await page.screenshot({
+    path: `${BI_EVIDENCE_DIR}/spec-detail-stacked-light.png`,
+  })
+  await control(page, 'theme', 'dark').click()
+  await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
+  await page.screenshot({
+    path: `${BI_EVIDENCE_DIR}/spec-detail-stacked-dark.png`,
+  })
+  await control(page, 'width', '1440').click()
+  await page.screenshot({ path: `${BI_EVIDENCE_DIR}/spec-detail-dark.png` })
+  await control(page, 'theme', 'light').click()
+})

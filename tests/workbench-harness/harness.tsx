@@ -28,6 +28,7 @@ import {
   statusesOf,
   type ForgeStatusKind,
 } from '../../plugins/forge/ui/workbench/atomic/index.js'
+import { SpecDetail } from '../../plugins/forge/ui/workbench/blocks/spec/spec-detail.js'
 
 const FILTER_ALL_VALUE = '__all__'
 
@@ -167,6 +168,7 @@ const BLOCKS_SCENARIOS = [
   'stack',
   'task-modal',
   'filters',
+  'spec-detail',
 ] as const
 type BlocksScenario = (typeof BLOCKS_SCENARIOS)[number]
 
@@ -178,6 +180,7 @@ const BLOCKS_LABELS: Record<BlocksScenario, string> = {
   stack: '叠层浮层',
   'task-modal': '任务弹窗',
   filters: '筛选原子',
+  'spec-detail': 'Spec 详情',
 }
 
 const CRUMB_DIRECTORIES = [
@@ -664,6 +667,24 @@ function TaskModalScenario(): ReactElement {
   )
 }
 
+// Spec 详情场景（任务 22）：三卡装配壳 + 基本信息卡 248px 两栏字段网格取证数据——
+// 覆盖 6+2 格排列、Roadmap/里程碑缺席「—」、档位 mut 胶囊、slug 等宽、时间戳格式化。
+function SpecDetailScenario(): ReactElement {
+  return (
+    <SpecDetail
+      basic={{
+        title: '工作台 M2：概览与 Spec 详情',
+        slug: 'forge-workbench-panorama',
+        status: 'in_progress',
+        tiers: ['ui', 'internal-api', 'function'],
+        acCount: 61,
+        createdAt: '2026-12-16T09:30:05+08:00',
+        updatedAt: '2026-12-16T21:28:35+08:00',
+      }}
+    />
+  )
+}
+
 function ControlBar(props: {
   readonly width: WidthPreset
   readonly dark: boolean
@@ -950,6 +971,24 @@ export function WorkbenchHarness(): ReactElement {
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
             blocks={[{ content: <FiltersScenario /> }]}
+            slots={{
+              header: null,
+              main: null,
+              pageViews: null,
+              session: null,
+              overlay: null,
+            }}
+          />
+        ) : blocks === 'spec-detail' ? (
+          <WorkbenchFrame
+            service={fixtureService}
+            entry={{ id: 'forge-workbench-harness-spec-detail' }}
+            active={active}
+            conversation={null}
+            phase={phase}
+            stateMessage={stateMessage}
+            onRetry={() => setRetryCount((count) => count + 1)}
+            blocks={[{ content: <SpecDetailScenario /> }]}
             slots={{
               header: null,
               main: null,
