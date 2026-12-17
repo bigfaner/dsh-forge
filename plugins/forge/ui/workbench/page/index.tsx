@@ -77,10 +77,12 @@ function goalsViewsOf(
     readonly defaultCollapsed?: boolean
   }[],
 ): readonly AcWireGoalView[] {
+  const goalNameOf = (title: string, label: string): string =>
+    title.startsWith(`${label} `) ? title.slice(label.length + 1) : title
   return goals.map((goal, goalIndex) => ({
     goalKey: `g${goalIndex}`,
     label: `G${goalIndex + 1}`,
-    name: goal.title,
+    name: goalNameOf(goal.title, `G${goalIndex + 1}`),
     acs: goal.acs.map((ac, acIndex) => ({
       acKey: `g${goalIndex}-a${acIndex}`,
       criterion: ac.criterion,

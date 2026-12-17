@@ -522,11 +522,16 @@ async function wireStartSnapshot(page: Page) {
         y: r.top - c.top + r.height / 2,
       }
     }
+    const rightEdgeOf = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return { x: r.right - c.left, y: centerOf(el).y }
+    }
     return {
       startX: Number.parseFloat(m[1] ?? '0'),
       startY: Number.parseFloat(m[2] ?? '0'),
-      ac: centerOf(acAnchor),
-      head: centerOf(headAnchor),
+      // 连线起点贴锚右缘（原型 L2817/L2813 x1=ar.right），y 取锚心
+      ac: rightEdgeOf(acAnchor),
+      head: rightEdgeOf(headAnchor),
       pathCount: container.querySelectorAll('.dswf-acw-wires path').length,
     }
   })
@@ -626,7 +631,8 @@ test('目标卡收起锚点：连线起点从卡头锚点出发；展开回到 A
     return {
       startX: Number.parseFloat(m[1] ?? '0'),
       startY: Number.parseFloat(m[2] ?? '0'),
-      headX: r.left - c.left + r.width / 2,
+      // 卡头锚右缘为连线起点（原型 L2813 x1=ar.right）
+      headX: r.right - c.left,
       headY: r.top - c.top + r.height / 2,
     }
   })
@@ -4374,14 +4380,23 @@ test('任务弹窗连线端点对齐：每条连线起点贴 AC 行锚、终点�
         y: r.top - c.top + r.height / 2,
       }
     }
+    // 连线端点贴锚缘而非圆心（原型 L2817-2818）：起点 = AC 锚右缘、终点 = 任务锚左缘
+    const rightEdgeOf = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return { x: r.right - c.left, y: centerOf(el).y }
+    }
+    const leftEdgeOf = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return { x: r.left - c.left, y: centerOf(el).y }
+    }
     const acs = [
       ...container.querySelectorAll('[data-dswf-acw-ac] .dswf-acw-anchor'),
-    ].map(centerOf)
+    ].map(rightEdgeOf)
     const tasks = [
       ...container.querySelectorAll(
         '[data-dswf-acw-task] .dswf-acw-task-main .dswf-acw-anchor',
       ),
-    ].map(centerOf)
+    ].map(leftEdgeOf)
     const wires = [...container.querySelectorAll('.dswf-acw-wires path')].map(
       (path) => {
         const segs = (path.getAttribute('d') ?? '')

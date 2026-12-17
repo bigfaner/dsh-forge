@@ -19,24 +19,34 @@ export function measureWires(
       y: r.top - rect.top + r.height / 2,
     }
   }
-  const anchorAt = (selector: string): { x: number; y: number } | undefined => {
-    const el = container.querySelector(selector)
-    return el === null ? undefined : centerOf(el)
+  const acAnchorOf = (acKey: string): { x: number; y: number } | undefined => {
+    const el = container.querySelector(
+      `[data-dswf-acw-ac="${CSS.escape(acKey)}"] .dswf-acw-anchor`,
+    )
+    if (el === null) return undefined
+    const r = el.getBoundingClientRect()
+    return { x: r.right - rect.left, y: centerOf(el).y }
   }
-  const acAnchorOf = (acKey: string): { x: number; y: number } | undefined =>
-    anchorAt(`[data-dswf-acw-ac="${CSS.escape(acKey)}"] .dswf-acw-anchor`)
   const goalAnchorOf = (
     goalKey: string,
-  ): { x: number; y: number } | undefined =>
-    anchorAt(
+  ): { x: number; y: number } | undefined => {
+    const el = container.querySelector(
       `[data-dswf-acw-goal="${CSS.escape(goalKey)}"] .dswf-acw-goal-head .dswf-acw-anchor`,
     )
+    if (el === null) return undefined
+    const r = el.getBoundingClientRect()
+    return { x: r.right - rect.left, y: centerOf(el).y }
+  }
   const taskAnchorOf = (
     taskKey: string,
-  ): { x: number; y: number } | undefined =>
-    anchorAt(
+  ): { x: number; y: number } | undefined => {
+    const el = container.querySelector(
       `[data-dswf-acw-task="${CSS.escape(taskKey)}"] .dswf-acw-task-main .dswf-acw-anchor`,
     )
+    if (el === null) return undefined
+    const r = el.getBoundingClientRect()
+    return { x: r.left - rect.left, y: centerOf(el).y }
+  }
   const links: WireLink[] = []
   for (const edge of edges) {
     const goalKey = acToGoal.get(edge.acKey)

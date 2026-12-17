@@ -48,7 +48,11 @@ function sessionLineOf(
       </span>
     )
   }
-  return <span key={sessionId}>{`◈ ${summary.title}`}</span>
+  return (
+    <span className="dswf-acw-sess" key={sessionId}>
+      <span className="dswf-acw-sess-link">{`◈ ${summary.title}`}</span>
+    </span>
+  )
 }
 
 export function AcWireGoalCard(props: {
