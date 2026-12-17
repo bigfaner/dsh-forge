@@ -104,7 +104,6 @@ export const WORKBENCH_LAYOUT_CSS = `
 ${minHeightRule('row388')}
 ${minHeightRule('row444')}
 .dswf-wb-block-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.dswf-wb-block[data-collapsed] .dswf-wb-block-body { max-height: ${T.panel336}; }
 
 /* 缺陷块左右两栏：左列表（内滚）右统计栏（内滚），中间竖分隔线；堆叠态统计栏在上、列表在下 */
 .dswf-wb-bugsplit { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); overflow: hidden; }

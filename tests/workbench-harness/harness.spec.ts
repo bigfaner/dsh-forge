@@ -1,5 +1,5 @@
 // 独立壳真浏览器断言（fixture 模式，秒级快门，不挂 FORGE_COMBO_E2E=1）：
-// 布局几何与断点、主题、激活态、会话位三态、四态覆盖层、次要块折叠、单字竖排与控件裁切——
+// 布局几何与断点、主题、激活态、会话位三态、四态覆盖层、堆叠不折叠、单字竖排与控件裁切——
 // 断言锚一律 data-dswf-* 稳定属性，禁文案正则与坐标点击；几何断言 getBoundingClientRect 实测并把数值写进断言消息。
 // 每条断言带状态后效断言。几何结果断言不落 vitest（无布局引擎）。
 import { expect, test } from '@playwright/test'
@@ -169,7 +169,13 @@ test('≥900 并排几何：首尾块通栏、行二两列同顶、块组无横�
   await assertNoHorizontalOverflow(page)
 })
 
-test('<900 堆叠与折叠：788 次要块带折叠标记且块体收窄，并排态块体定高内滚', async ({
+// 用户裁决 2026-12-17（A）：堆叠态按 M2 原型不折叠——M1 占位期用例（次要块带 data-collapsed 且块体
+// 收窄到 336px）按新判据改写，判据文本以外的行为断言逐条说明：
+// ①「块 2/3 带 data-collapsed」→「四块均无 data-collapsed」——折叠标记退役；
+// ②「块体高 < 内容高（收窄折叠生效）」→「块体高 ≥ 内容高（高内容完整呈现）」且 scrollHeight == clientHeight
+//   （不收窄即无裁剪，内滚语义由列表区承担）；
+// ③新增「块体高 ≥ 最小高度」与「列表区内滚（缺陷块列表 340px 上限内滚）」——M2 spec 堆叠判据。
+test('<900 堆叠不折叠：788 四块无折叠标记、块体不收窄且不低于最小高、列表区内滚；并排态行为不变', async ({
   page,
 }) => {
   await page.goto('/')
@@ -208,47 +214,78 @@ test('<900 堆叠与折叠：788 次要块带折叠标记且块体收窄，并�
     `并排态次要块体 scrollHeight=${expanded.bodyScrollHeight} 应大于块体高 ${expanded.bodyHeight}px（高内容被块体裁剪，列表区内部滚动语义）`,
   ).toBeGreaterThan(expanded.bodyHeight)
 
-  // 堆叠态：次要块带折叠标记，块体收窄且内容被裁剪（折叠生效）
+  // 堆叠态（用户裁决 A：不折叠）：四块均无折叠标记；块体不收窄——高内容完整呈现（无裁剪）且不低于最小高
   await control(page, 'width', '788').click()
   await expect(page.locator(FRAME)).toHaveAttribute(
     'data-dswf-arrange',
     'stacked',
   )
-  await expect(page.locator('[data-dswf-block="2"]')).toHaveAttribute(
-    'data-collapsed',
-    '',
-  )
-  await expect(page.locator('[data-dswf-block="3"]')).toHaveAttribute(
-    'data-collapsed',
-    '',
-  )
-  await expect(page.locator('[data-dswf-block="0"]')).not.toHaveAttribute(
-    'data-collapsed',
-  )
-  await expect(page.locator('[data-dswf-block="1"]')).not.toHaveAttribute(
-    'data-collapsed',
-  )
-  const collapsed = await page.evaluate(() => {
-    const body = document.querySelector(
-      '[data-dswf-block="2"] .dswf-wb-block-body',
-    )
+  await expect(page.locator('[data-dswf-block][data-collapsed]')).toHaveCount(0)
+  const stacked = await page.evaluate(() => {
+    const block = document.querySelector('[data-dswf-block="2"]')
+    const body = block?.querySelector('.dswf-wb-block-body') ?? null
     const tall = document.querySelector('[data-dswf-fx-tall="secondary-watch"]')
-    if (body === null || tall === null) return null
+    if (block === null || body === null || tall === null) return null
     return {
+      blockHeight: block.clientHeight,
+      minHeight: Number.parseFloat(getComputedStyle(block).minHeight),
       bodyHeight: body.clientHeight,
       bodyScrollHeight: body.scrollHeight,
       tallHeight: tall.getBoundingClientRect().height,
     }
   })
-  if (collapsed === null) throw new Error('堆叠态块体取样失败')
+  if (stacked === null) throw new Error('堆叠态块体取样失败')
   expect(
-    collapsed.bodyHeight,
-    `堆叠态次要块体高 ${collapsed.bodyHeight}px 应收窄于内容高 ${collapsed.tallHeight}px（折叠生效）`,
-  ).toBeLessThan(collapsed.tallHeight)
+    stacked.blockHeight,
+    `堆叠态块体高 ${stacked.blockHeight}px 应不低于最小高度 ${stacked.minHeight}px（堆叠各块保持自身最小高）`,
+  ).toBeGreaterThanOrEqual(stacked.minHeight)
   expect(
-    collapsed.bodyScrollHeight,
-    `堆叠态次要块体 scrollHeight=${collapsed.bodyScrollHeight} 应大于 clientHeight=${collapsed.bodyHeight}（内容被裁剪）`,
-  ).toBeGreaterThan(collapsed.bodyHeight)
+    stacked.bodyHeight,
+    `堆叠态块体高 ${stacked.bodyHeight}px 应完整呈现内容高 ${stacked.tallHeight}px（不折叠收窄——用户裁决 A）`,
+  ).toBeGreaterThanOrEqual(stacked.tallHeight)
+  expect(
+    stacked.bodyScrollHeight,
+    `堆叠态块体 scrollHeight=${stacked.bodyScrollHeight} 应等于 clientHeight=${stacked.bodyHeight}（内容无裁剪，内滚归列表区）`,
+  ).toBe(stacked.bodyHeight)
+
+  // 堆叠态列表区内滚：缺陷块列表在 340px 上限内滚（M2 spec：堆叠只规定顺序与统计栏在上、列表在下）
+  await control(page, 'blocks', 'bugs').click()
+  await expect(page.locator('[data-dswf-fixture-bar]')).toHaveAttribute(
+    'data-dswf-fixture-blocks',
+    'bugs',
+  )
+  await expect(page.locator(FRAME)).toHaveAttribute(
+    'data-dswf-arrange',
+    'stacked',
+  )
+  const list = await page.evaluate(() => {
+    const el = document.querySelector('.dswf-bg-list')
+    if (!(el instanceof HTMLElement)) return null
+    return {
+      maxHeightPx: getComputedStyle(el).maxHeight,
+      clientH: el.clientHeight,
+      scrollH: el.scrollHeight,
+    }
+  })
+  if (list === null) throw new Error('堆叠态缺陷列表取样失败')
+  expect(
+    list.maxHeightPx,
+    `堆叠态缺陷列表 max-height ${list.maxHeightPx} 应为 340px 上限（原型 stacked .bug-list-pane）`,
+  ).toBe('340px')
+  expect(
+    list.scrollH,
+    `堆叠态缺陷列表内容高 ${list.scrollH} 应超出可视高 ${list.clientH}（内滚前提）`,
+  ).toBeGreaterThan(list.clientH)
+  await page.locator('.dswf-bg-list').evaluate((el) => {
+    el.scrollTop = 60
+  })
+  const scrolled = await page
+    .locator('.dswf-bg-list')
+    .evaluate((el) => el.scrollTop)
+  expect(
+    scrolled,
+    `堆叠态缺陷列表应可内部滚动（scrollTop=${scrolled}）`,
+  ).toBeGreaterThan(0)
   await assertNoHorizontalOverflow(page)
 })
 

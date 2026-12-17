@@ -1,5 +1,5 @@
 // 页面框架：五插槽组装成整页（顶栏壳、主区、页内视图位、会话位、覆盖层宿主）；只消费插槽，不取数、不含业务语义。
-// 排布以业务容器实际宽度为准：纯函数判定经容器观察（ResizeObserver）落 data-dswf-arrange，折叠以 data-collapsed 表达。
+// 排布以业务容器实际宽度为准：纯函数判定经容器观察（ResizeObserver）落 data-dswf-arrange（堆叠态不折叠——用户裁决 2026-12-17 A）。
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement, ReactNode, RefObject } from 'react'
 import { arrangeModeOf } from './arrange.js'
@@ -13,7 +13,7 @@ import type { ForgeWorkbenchProps, WorkbenchSlots } from '../skeleton/slots.js'
 
 export type WorkbenchBlockKind = 'roadmap' | 'specs' | 'attention' | 'bugs'
 
-/** 主区块位区块槽：并排排通栏｜两列｜通栏，堆叠纵向且次要块折叠。 */
+/** 主区块位区块槽：并排排通栏｜两列｜通栏，堆叠纵向单列（各块按内容高呈现，不折叠）。 */
 export interface WorkbenchBlockSpec {
   readonly title?: string
   readonly count?: number
@@ -88,11 +88,6 @@ export function WorkbenchFrame(props: WorkbenchFrameProps): ReactElement {
                     key={index}
                     className="dswf-wb-block"
                     data-dswf-block={index}
-                    data-collapsed={
-                      arrangeMode === 'stacked' && block.secondary === true
-                        ? ''
-                        : undefined
-                    }
                   >
                     {block.title === undefined ? null : (
                       <BlockCardHeader

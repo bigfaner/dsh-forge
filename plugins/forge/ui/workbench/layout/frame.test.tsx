@@ -104,7 +104,7 @@ describe('WorkbenchFrame（页面框架——五插槽组装）', () => {
     expect(html).toContain('data-dswf-arrange="stacked"')
   })
 
-  it('堆叠态：次要区块带折叠标记（并排态折叠断言归独立壳 Playwright）', () => {
+  it('堆叠态：不折叠——次要区块也不带折叠标记（用户裁决 2026-12-17 A，堆叠按 M2 原型不折叠）', () => {
     const blocks: readonly WorkbenchBlockSpec[] = [
       { content: null },
       { content: null },
@@ -112,7 +112,7 @@ describe('WorkbenchFrame（页面框架——五插槽组装）', () => {
       { content: null },
     ]
     const stacked = markupOf({ blocks })
-    expect(stacked).toContain('data-collapsed=""')
+    expect(stacked).not.toContain('data-collapsed')
   })
 
   it('区块标题经原子卡头呈现（零业务语义内置）', () => {

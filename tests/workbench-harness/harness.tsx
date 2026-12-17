@@ -241,7 +241,7 @@ type BlocksScenario = (typeof BLOCKS_SCENARIOS)[number]
 
 const BLOCKS_LABELS: Record<BlocksScenario, string> = {
   page: '页面装配',
-  secondary: '折叠场景',
+  secondary: '堆叠不折叠',
   crumb: '面包屑',
   'ac-wire': 'AC 连线',
   stack: '叠层浮层',
@@ -323,7 +323,7 @@ export function SessionNode(props: {
   )
 }
 
-/** 折叠场景块体：内容高于折叠收窄上限（次要块折叠生效 = 块体高度被收窄且内容被裁剪）。 */
+/** 堆叠不折叠场景块体：内容高于并排行轨道（388px）——堆叠态应完整呈现（用户裁决 A：不折叠）。 */
 function TallBlockContent(props: { readonly anchor: string }): ReactElement {
   return <div className="dswf-fx-tall" data-dswf-fx-tall={props.anchor} />
 }
