@@ -1,8 +1,11 @@
 import type { MouseEvent, ReactNode } from 'react'
+import { useState } from 'react'
 import { BLOCK_KIND } from '../../atomic/block-kind.js'
 import { BlockLoadingOverlay } from '../../atomic/block-loading.js'
 import { BlockCardHeader } from '../../atomic/block-header.js'
 import { ScrollableList } from '../../atomic/scrollable-list.js'
+import { MultiSelectDropdown } from '../../atomic/select-dropdown.js'
+import { SearchInput } from '../../atomic/search-input.js'
 import {
   statusLabelOf,
   statusesOf,
@@ -11,6 +14,13 @@ import {
 import { StatusChip } from '../../atomic/status-chip.js'
 import type { WorkbenchStatusTone } from '../../atomic/status-tone.js'
 import { emptyListTitleOf } from './empty-list.js'
+import {
+  LIST_ALL_VALUE,
+  activeStatusesOf,
+  listFilterActive,
+  listKeywordHit,
+  listStatusOptionsOf,
+} from './list-filter.js'
 
 const STROKE = '0.5px solid'
 
@@ -132,6 +142,20 @@ function SpecRow(props: {
 export function SpecListBlock(props: SpecListProps): ReactNode {
   ensureSpecListStyles()
   const specs = sortedSpecsOf(props.specs)
+  const [statusValues, setStatusValues] = useState<readonly string[]>([])
+  const [keyword, setKeyword] = useState('')
+  const activeStatuses = activeStatusesOf(statusValues)
+  const filteredSpecs = specs.filter(
+    (spec) =>
+      (activeStatuses.length === 0 || activeStatuses.includes(spec.status)) &&
+      listKeywordHit(keyword, [spec.slug, spec.title]),
+  )
+  const filterActive = listFilterActive(statusValues, keyword)
+  const clearFilters = (): void => {
+    setStatusValues([])
+    setKeyword('')
+    props.onClearFilters?.()
+  }
   return (
     <section
       className="dswf-wb-block"
@@ -139,10 +163,39 @@ export function SpecListBlock(props: SpecListProps): ReactNode {
       data-dswf-block-kind={BLOCK_KIND.spec}
     >
       {props.loading === true ? <BlockLoadingOverlay /> : null}
-      <BlockCardHeader title="Spec 列表" count={specs.length} anchor="spec" />
+      <BlockCardHeader
+        title="Spec 列表"
+        count={specs.length}
+        filtered={
+          filterActive
+            ? { hit: filteredSpecs.length, total: specs.length }
+            : undefined
+        }
+        anchor="spec"
+        trailing={
+          <>
+            <MultiSelectDropdown
+              options={listStatusOptionsOf('spec')}
+              selected={statusValues}
+              onSelectionChange={setStatusValues}
+              allValue={LIST_ALL_VALUE}
+              leading="状态："
+              anchor="spec-status"
+            />
+            <SearchInput
+              value={keyword}
+              onValueChange={setKeyword}
+              active={filterActive}
+              onReset={clearFilters}
+              placeholder="关键词：slug / 标题"
+              anchor="spec"
+            />
+          </>
+        }
+      />
       <div className="dswf-wb-block-body" data-dswf-spec-body="">
         <ScrollableList
-          items={specs.map((spec) => (
+          items={filteredSpecs.map((spec) => (
             <SpecRow
               key={spec.slug}
               spec={spec}
@@ -151,7 +204,7 @@ export function SpecListBlock(props: SpecListProps): ReactNode {
             />
           ))}
           emptyTitle={emptyListTitleOf('Spec')}
-          onClearFilters={props.onClearFilters}
+          onClearFilters={clearFilters}
           anchor="spec"
         />
       </div>

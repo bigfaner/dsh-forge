@@ -11,6 +11,15 @@ import { ScrollableList, moreLabelOf } from '../../atomic/scrollable-list.js'
 import { statusLabelOf, statusesOf } from '../../atomic/status-enum.js'
 import { StatusChip } from '../../atomic/status-chip.js'
 import type { WorkbenchStatusTone } from '../../atomic/status-tone.js'
+import { MultiSelectDropdown } from '../../atomic/select-dropdown.js'
+import { SearchInput } from '../../atomic/search-input.js'
+import {
+  LIST_ALL_VALUE,
+  activeStatusesOf,
+  listFilterActive,
+  listKeywordHit,
+  listStatusOptionsOf,
+} from './list-filter.js'
 import {
   sortedMilestonesOf,
   sortedRoadmapsOf,
@@ -227,14 +236,63 @@ function RoadmapRow(props: {
   )
 }
 
+function RoadmapFilterTools(props: {
+  readonly statusValues: readonly string[]
+  readonly onStatusValuesChange: (values: readonly string[]) => void
+  readonly keyword: string
+  readonly onKeywordChange: (keyword: string) => void
+  readonly filterActive: boolean
+  readonly onReset: () => void
+}): ReactNode {
+  return (
+    <>
+      <MultiSelectDropdown
+        options={listStatusOptionsOf('roadmap')}
+        selected={props.statusValues}
+        onSelectionChange={props.onStatusValuesChange}
+        allValue={LIST_ALL_VALUE}
+        leading="状态："
+        anchor="roadmap-status"
+      />
+      <SearchInput
+        value={props.keyword}
+        onValueChange={props.onKeywordChange}
+        active={props.filterActive}
+        onReset={props.onReset}
+        placeholder="关键词：slug / 标题 / 简介 / 里程碑 / Spec"
+        anchor="roadmap"
+      />
+    </>
+  )
+}
+
 /** Roadmap 全景块：活跃优先终态垫底排序，展开按需取里程碑所挂 Spec（D10 读面） */
 export function RoadmapBlock(props: RoadmapBlockProps): ReactNode {
   ensureRoadmapBlockStyles()
   const roadmaps = sortedRoadmapsOf(props.roadmaps)
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
+  const [statusValues, setStatusValues] = useState<readonly string[]>([])
+  const [keyword, setKeyword] = useState('')
   const [specsByMilestone, setSpecsByMilestone] = useState<
     ReadonlyMap<string, readonly RoadmapLinkedSpec[]>
   >(new Map())
+
+  const activeStatuses = activeStatusesOf(statusValues)
+  const filteredRoadmaps = roadmaps.filter(
+    (roadmap) =>
+      (activeStatuses.length === 0 ||
+        activeStatuses.includes(roadmap.status)) &&
+      listKeywordHit(keyword, [
+        roadmap.slug,
+        roadmap.brief,
+        ...roadmap.milestones.map((milestone) => milestone.title),
+      ]),
+  )
+  const filterActive = listFilterActive(statusValues, keyword)
+  const clearFilters = (): void => {
+    setStatusValues([])
+    setKeyword('')
+  }
 
   const expandedMilestoneIds = roadmaps
     .filter((roadmap) => expanded.has(roadmap.slug))
@@ -283,11 +341,26 @@ export function RoadmapBlock(props: RoadmapBlockProps): ReactNode {
       <BlockCardHeader
         title="Roadmap 全景"
         count={roadmaps.length}
+        filtered={
+          filterActive
+            ? { hit: filteredRoadmaps.length, total: roadmaps.length }
+            : undefined
+        }
         anchor="roadmap"
+        trailing={
+          <RoadmapFilterTools
+            statusValues={statusValues}
+            onStatusValuesChange={setStatusValues}
+            keyword={keyword}
+            onKeywordChange={setKeyword}
+            filterActive={filterActive}
+            onReset={clearFilters}
+          />
+        }
       />
       <div className="dswf-wb-block-body" data-dswf-roadmap-body="">
         <ScrollableList
-          items={roadmaps.map((roadmap) => (
+          items={filteredRoadmaps.map((roadmap) => (
             <RoadmapRow
               key={roadmap.slug}
               roadmap={roadmap}
@@ -300,6 +373,7 @@ export function RoadmapBlock(props: RoadmapBlockProps): ReactNode {
             />
           ))}
           emptyTitle="无匹配 Roadmap——调整筛选或关键词"
+          onClearFilters={clearFilters}
           anchor="roadmap"
         />
       </div>

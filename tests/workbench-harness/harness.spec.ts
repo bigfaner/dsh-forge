@@ -2881,6 +2881,89 @@ test('Roadmap 全景块取证截图：双主题落 .forge/tmp/m2-evidence/11/', 
   await control(page, 'theme', 'light').click()
 })
 
+// ── Roadmap 卡头筛选条（AC 六-1）：状态多选 + 关键词生效、条数切「命中 / 总数 条」、
+// 空态「清除过滤」复位、卡头右侧不换行最小高 36px ──
+const RM_MULTI = "[data-dswf-multiselect='roadmap-status']"
+const RM_SEARCH = "[data-dswf-search='roadmap']"
+
+test('Roadmap 卡头筛选条（AC 六-1）：状态多选与关键词前端过滤即生效、条数切「命中 / 总数 条」、重置与空态清除过滤', async ({
+  page,
+}) => {
+  await openRoadmap(page)
+  const block = page.locator(ROADMAP)
+  const head = page.locator(`${ROADMAP} [data-dswf-block-head]`)
+  const rows = page.locator(`${ROADMAP_BODY} [data-dswf-rm-item]`)
+
+  // 未筛选：条数「N 条」，筛选组件齐备（状态多选 + 关键词框）
+  await expect(head.locator('[data-dswf-block-head-count]')).toHaveText('12 条')
+  await expect(head.locator(`${RM_MULTI} button`)).toContainText('状态：')
+  await expect(head.locator(`${RM_MULTI} button`)).toContainText('全部')
+  await expect(head.locator(`${RM_SEARCH} input`)).toBeVisible()
+  await expect(
+    head.locator(`${RM_SEARCH} [data-dswf-search-reset]`),
+  ).toHaveCount(0)
+
+  // 卡头几何：右侧不换行、卡头最小高 36px
+  const headGeo = await head.evaluate((el) => {
+    const trailing = el.querySelector('.dswf-block-head-trailing')
+    const tops = trailing
+      ? [...trailing.children].map((child) => child.getBoundingClientRect().top)
+      : []
+    return {
+      minHeight: Number.parseFloat(getComputedStyle(el).minHeight),
+      height: el.getBoundingClientRect().height,
+      wrapped: tops.some((top) => Math.abs(top - (tops[0] ?? 0)) > 1),
+    }
+  })
+  expect(
+    headGeo.minHeight,
+    `卡头 min-height ${headGeo.minHeight}px 应为 36px`,
+  ).toBe(36)
+  expect(
+    headGeo.height,
+    `卡头高 ${headGeo.height}px 应 ≥ 36px`,
+  ).toBeGreaterThanOrEqual(36)
+  expect(headGeo.wrapped, '卡头右侧筛选组件应不换行').toBe(false)
+
+  // 状态多选勾「进行中」：命中 1 / 12 条，仅 forge-workbench 在列
+  await head.locator(`${RM_MULTI} button`).click()
+  const menu = page.locator(`${RM_MULTI} [role='listbox']`)
+  await menu.getByText('进行中', { exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(block.locator('[data-dswf-block-head-filtered]')).toHaveCount(1)
+  await expect(head.locator('[data-dswf-block-head-count]')).toHaveText(
+    '1 / 12 条',
+  )
+  await expect(rows).toHaveCount(1)
+  await expect(
+    page.locator("[data-dswf-rm-item='forge-workbench']"),
+  ).toBeVisible()
+
+  // 重置图标清全部筛选：回到「12 条」
+  await head.locator(`${RM_SEARCH} [data-dswf-search-reset]`).click()
+  await expect(head.locator('[data-dswf-block-head-count]')).toHaveText('12 条')
+  await expect(rows).toHaveCount(10)
+
+  // 关键词：命中 slug → 1 / 12 条
+  await head.locator(`${RM_SEARCH} input`).fill('panorama')
+  await expect(head.locator('[data-dswf-block-head-count]')).toHaveText(
+    '1 / 12 条',
+  )
+  await expect(
+    page.locator("[data-dswf-rm-item='forge-workbench-panorama']"),
+  ).toBeVisible()
+
+  // 无命中：空态「无匹配 Roadmap——调整筛选或关键词」+ 清除过滤复位
+  await head.locator(`${RM_SEARCH} input`).fill('zzz-无命中')
+  await expect(page.locator(`${ROADMAP_BODY} [data-dswf-empty]`)).toContainText(
+    '无匹配 Roadmap——调整筛选或关键词',
+  )
+  await page.locator(`${ROADMAP_BODY} [data-dswf-clear-filters]`).click()
+  await expect(head.locator('[data-dswf-block-head-count]')).toHaveText('12 条')
+  await expect(head.locator(`${RM_SEARCH} input`)).toHaveValue('')
+  await expect(rows).toHaveCount(10)
+})
+
 // ── 详情连线浮层（任务 12）：Roadmap 详情（AC｜里程碑承载指向）与里程碑详情（AC｜Spec 判据对齐）──
 
 const LC_EVIDENCE_DIR = '.forge/tmp/m2-evidence/12'
@@ -3313,6 +3396,63 @@ test('Spec 列表取证截图：双主题落 .forge/tmp/m2-evidence/13/', async 
     fullPage: true,
   })
   await control(page, 'theme', 'light').click()
+})
+
+// ── Spec 列表卡头筛选条（AC 六-1）：状态七态多选 + 关键词生效、条数切「命中 / 总数 条」、
+// 空态「清除过滤」复位 ──
+const SP_MULTI = "[data-dswf-multiselect='spec-status']"
+const SP_SEARCH = "[data-dswf-search='spec']"
+
+test('Spec 列表卡头筛选条（AC 六-1）：状态多选与关键词前端过滤即生效、条数切「命中 / 总数 条」、重置与空态清除过滤', async ({
+  page,
+}) => {
+  await openSpecList(page)
+  const block = page.locator(SPECLIST).first()
+  const head = block.locator('[data-dswf-block-head]')
+  const rows = page.locator(`${SPECLIST_BODY} [data-dswf-spec-item]`)
+
+  // 未筛选：条数「N 条」，筛选组件齐备
+  await expect(head.locator('[data-dswf-block-head-count]')).toHaveText('12 条')
+  await expect(head.locator(`${SP_MULTI} button`)).toContainText('状态：')
+  await expect(head.locator(`${SP_SEARCH} input`)).toBeVisible()
+
+  // 状态多选勾「草稿」：fixture 中 detached + sp-2 + sp-5 三条 → 3 / 12 条
+  await head.locator(`${SP_MULTI} button`).click()
+  const menu = page.locator(`${SP_MULTI} [role='listbox']`)
+  await menu.getByText('草稿', { exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(block.locator('[data-dswf-block-head-filtered]')).toHaveCount(1)
+  await expect(head.locator('[data-dswf-block-head-count]')).toHaveText(
+    '3 / 12 条',
+  )
+  await expect(rows).toHaveCount(3)
+  await expect(
+    page.locator("[data-dswf-spec-item='forge-workbench-detached']"),
+  ).toBeVisible()
+
+  // 重置图标清全部筛选：回到「12 条」
+  await head.locator(`${SP_SEARCH} [data-dswf-search-reset]`).click()
+  await expect(head.locator('[data-dswf-block-head-count]')).toHaveText('12 条')
+  await expect(rows).toHaveCount(10)
+
+  // 关键词命中标题 → 1 / 12 条
+  await head.locator(`${SP_SEARCH} input`).fill('里程碑操作')
+  await expect(head.locator('[data-dswf-block-head-count]')).toHaveText(
+    '1 / 12 条',
+  )
+  await expect(
+    page.locator("[data-dswf-spec-item='forge-workbench-milestone-ops']"),
+  ).toBeVisible()
+
+  // 无命中：空态文案 + 清除过滤复位（首个块未接 onClearFilters 回调——回调计数由空态块用例覆盖）
+  await head.locator(`${SP_SEARCH} input`).fill('zzz-无命中')
+  await expect(
+    block.locator(`${SPECLIST_BODY} [data-dswf-empty]`),
+  ).toContainText('无匹配Spec——调整筛选或关键词')
+  await block.locator(`${SPECLIST_BODY} [data-dswf-clear-filters]`).click()
+  await expect(head.locator('[data-dswf-block-head-count]')).toHaveText('12 条')
+  await expect(head.locator(`${SP_SEARCH} input`)).toHaveValue('')
+  await expect(rows).toHaveCount(10)
 })
 
 // ── 缺陷块（任务 20）：左右两栏各半、列表行（StateDot + 摘要 + error_type 标签，无编号/位置/时间）、
