@@ -228,6 +228,7 @@ const BLOCKS_SCENARIOS = [
   'task-modal',
   'filters',
   'spec-detail',
+  'spec-detail-docs',
   'doc-tree',
   'retro',
   'attention',
@@ -248,6 +249,7 @@ const BLOCKS_LABELS: Record<BlocksScenario, string> = {
   'task-modal': '任务弹窗',
   filters: '筛选原子',
   'spec-detail': 'Spec 详情',
+  'spec-detail-docs': '详情·文档树',
   'doc-tree': '关联文档树',
   retro: '复盘卡',
   attention: '需关注',
@@ -768,6 +770,32 @@ function SpecDetailScenario(): ReactElement {
         updatedAt: '2026-12-16T21:28:35+08:00',
       }}
     />
+  )
+}
+
+// 详情页关联文档树场景（disc-15）：SpecDetail 装配层喂入 docTree 读面夹具——
+// 基本信息卡右栏不再是空占位；点文件行经 D6 打开缝回调记录到状态条（所见即所得）。
+function SpecDetailDocsScenario(): ReactElement {
+  const [opened, setOpened] = useState('')
+  return (
+    <>
+      <SpecDetail
+        basic={{
+          title: '工作台 M2：概览与 Spec 详情',
+          slug: 'forge-workbench-panorama',
+          status: 'in_progress',
+          tiers: ['ui', 'internal-api', 'function'],
+          acCount: 61,
+          createdAt: '2026-12-16T09:30:05+08:00',
+          updatedAt: '2026-12-16T21:28:35+08:00',
+          docs: DOC_TREE_FIXTURE,
+          onOpenDoc: (relPath) => setOpened(relPath),
+        }}
+      />
+      <div data-dswf-fx-opened-doc={opened}>
+        {opened === '' ? '未打开文档' : `已打开 ${opened}`}
+      </div>
+    </>
   )
 }
 
@@ -1973,6 +2001,24 @@ export function WorkbenchHarness(): ReactElement {
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
             blocks={[{ content: <SpecDetailScenario /> }]}
+            slots={{
+              header: null,
+              main: null,
+              pageViews: null,
+              session: null,
+              overlay: null,
+            }}
+          />
+        ) : blocks === 'spec-detail-docs' ? (
+          <WorkbenchFrame
+            service={fixtureService}
+            entry={{ id: 'forge-workbench-harness-spec-detail-docs' }}
+            active={active}
+            conversation={null}
+            phase={phase}
+            stateMessage={stateMessage}
+            onRetry={() => setRetryCount((count) => count + 1)}
+            blocks={[{ content: <SpecDetailDocsScenario /> }]}
             slots={{
               header: null,
               main: null,

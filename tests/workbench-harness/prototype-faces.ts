@@ -23,6 +23,7 @@ import type {
   TaskRecordEntry,
 } from '@dsh-forge/lib-api/dto/forge'
 import type { WorkbenchHandles } from '../../plugins/forge/ui/workbench/ports/workbench-faces.js'
+import type { WorkbenchDocTreeDto } from '../../plugins/forge/ui/workbench/ports/workbench-faces.js'
 import type { SessionSummaryPort } from '../../plugins/forge/ui/workbench/ports/session-summary.js'
 import {
   BUGS_FORGE,
@@ -539,6 +540,53 @@ function milestoneAcEntries(
   }))
 }
 
+/** docTree 读面投影：rel 路径按层聚合目录树（每层文件在前、子目录在后——原型 renderDocTree 同构） */
+function protoDocTree(): WorkbenchDocTreeDto {
+  type MutableNode = {
+    name: string
+    kind: 'file' | 'dir'
+    dangling?: boolean
+    children: MutableNode[]
+  }
+  const root: MutableNode[] = []
+  const dirByPath = new Map<string, MutableNode>()
+  const dirOf = (path: string): MutableNode => {
+    const existing = dirByPath.get(path)
+    if (existing !== undefined) return existing
+    const parts = path.split('/')
+    const parentPath = parts.slice(0, -1).join('/')
+    const parent = parentPath === '' ? undefined : dirOf(parentPath)
+    const node: MutableNode = {
+      name: parts[parts.length - 1]!,
+      kind: 'dir',
+      children: [],
+    }
+    dirByPath.set(path, node)
+    if (parent === undefined) root.push(node)
+    else parent.children.push(node)
+    return node
+  }
+  for (const doc of SPEC_DOCS) {
+    const parts = doc.rel.split('/')
+    const file: MutableNode = {
+      name: parts[parts.length - 1]!,
+      kind: 'file',
+      dangling: doc.missing,
+      children: [],
+    }
+    if (parts.length === 1) root.push(file)
+    else dirOf(parts.slice(0, -1).join('/')).children.push(file)
+  }
+  const registered = SPEC_DOCS.filter((doc) => !doc.missing).length
+  const dangling = SPEC_DOCS.filter((doc) => doc.missing).length
+  return {
+    root,
+    registered,
+    dangling,
+    countLabel: `${registered} 篇在册 · ${dangling} 篇悬空`,
+  }
+}
+
 const sessionSummary: SessionSummaryPort = {
   summaryOf: (sessionId) => {
     const session = SESSIONS[sessionId]
@@ -656,16 +704,7 @@ export function prototypeHandles(): WorkbenchHandles {
           milestoneTitle: 'M2 worktree 分支管理',
         },
       ],
-      docTree: async () => ({
-        root: SPEC_DOCS.map((doc) => ({
-          name: doc.name,
-          kind: 'file' as const,
-          dangling: doc.missing,
-        })),
-        registered: SPEC_DOCS.filter((doc) => !doc.missing).length,
-        dangling: SPEC_DOCS.filter((doc) => doc.missing).length,
-        countLabel: `${SPEC_DOCS.filter((doc) => !doc.missing).length} 篇在册 · ${SPEC_DOCS.filter((doc) => doc.missing).length} 篇悬空`,
-      }),
+      docTree: async () => protoDocTree(),
       detail: async (q) => {
         if (q.slug !== SPEC_META.slug) {
           const extra = SPEC_EXTRA_DATA[q.slug]

@@ -471,6 +471,16 @@ function BugModal(props: {
   )
 }
 
+function onOpenDocOf(
+  handles: WorkbenchHandles | undefined,
+): ((relPath: string) => void) | undefined {
+  const openDocument = handles?.openDocument
+  if (openDocument === undefined) return undefined
+  return (relPath) => {
+    openDocument.openDocument({ sessionId: '', path: relPath })
+  }
+}
+
 function DetailViewContent(props: {
   readonly handles: WorkbenchHandles | undefined
   readonly slug: string
@@ -491,6 +501,8 @@ function DetailViewContent(props: {
         acCount: bundle.spec.acCount,
         createdAt: bundle.spec.createdAt,
         updatedAt: bundle.spec.updatedAt,
+        docs: bundle.docs ?? undefined,
+        onOpenDoc: onOpenDocOf(props.handles),
       }}
       goalsTasks={
         <GoalTaskCard

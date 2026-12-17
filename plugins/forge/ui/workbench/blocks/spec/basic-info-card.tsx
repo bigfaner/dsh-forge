@@ -7,6 +7,8 @@ import { StatusChip } from '../../atomic/status-chip.js'
 import { formatStamp } from '../../atomic/format-stamp.js'
 import type { SpecStatusValue } from '../../atomic/status-enum.js'
 import type { WorkbenchStatusTone } from '../../atomic/status-tone.js'
+import { DocTree } from './doc-tree.js'
+import type { DocTreeDocsDto } from './doc-tree-model.js'
 
 const STROKE = '0.5px solid' // dsw-raw 官方 0.5px 描边语言（layout/styles.ts 同款）
 const MONO = 'var(--ds-font-family-code, monospace)' // dsw-raw 官方主题无等宽族令牌（layout/styles.ts 同款豁免）
@@ -36,10 +38,11 @@ const SPEC_DETAIL_CSS = `
 .dswf-wb .dswf-bi-val-mono { font-size: var(--dsw-font-xxs-12-font-size); font-family: ${MONO}; }
 .dswf-wb .dswf-bi-chips { display: flex; align-items: center; gap: var(--dsw-radius-xs); min-height: 20px; flex-wrap: wrap; }
 
-/* 右关联文档栏：竖分隔线由栏 border-left 承载（原型 L457）；文档树由后续任务接入，本卡只落占位栏 */
+/* 右关联文档栏：竖分隔线由栏 border-left 承载（原型 L457）；树面板占满栏体、超出列表内滚 */
 .dswf-wb .dswf-bi-sub { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: ${STROKE} var(--dsw-alias-border-l2); }
 .dswf-wb .dswf-bi-sub-h { flex: none; padding: 6px 14px; font: var(--dsw-font-xxxs-11); color: var(--dsw-alias-label-caption); }
 .dswf-wb .dswf-bi-sub-body { flex: 1 1 auto; min-height: 0; }
+.dswf-wb .dswf-bi-sub > .dswf-dt { flex: 1 1 auto; }
 
 /* 三卡装配壳：自上而下纵向排列，卡间零独立小节标题 */
 .dswf-wb .dswf-spec-detail { display: flex; flex-direction: column; gap: var(--dsw-radius-md); min-width: 0; }
@@ -68,6 +71,8 @@ export interface BasicInfoCardProps {
   readonly acCount?: number
   readonly createdAt?: string
   readonly updatedAt?: string
+  readonly docs?: DocTreeDocsDto
+  readonly onOpenDoc?: (relPath: string) => void
 }
 
 export function specStatusToneOf(status: SpecStatusValue): WorkbenchStatusTone {
@@ -168,8 +173,17 @@ export function BasicInfoCard(props: BasicInfoCardProps): ReactNode {
             </div>
           </div>
           <div className="dswf-bi-sub" data-dswf-bi-docs="">
-            <div className="dswf-bi-sub-h">关联文档</div>
-            <div className="dswf-bi-sub-body" data-dswf-bi-docs-body="" />
+            {props.docs === undefined ? (
+              <>
+                <div className="dswf-bi-sub-h">关联文档</div>
+                <div className="dswf-bi-sub-body" data-dswf-bi-docs-body="" />
+              </>
+            ) : (
+              <DocTree
+                docs={props.docs}
+                onOpenFile={(relPath) => props.onOpenDoc?.(relPath)}
+              />
+            )}
           </div>
         </div>
       </div>

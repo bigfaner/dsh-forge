@@ -4,6 +4,7 @@
 // 每条断言带状态后效断言。几何结果断言不落 vitest（无布局引擎）。
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { SPEC_DOCS } from './fixtures/prototype-dataset.js'
 
 test.use({ viewport: { width: 2200, height: 1200 } })
 
@@ -2731,6 +2732,97 @@ test('关联文档树取证截图：双主题落 .forge/tmp/m2-evidence/23/', as
   await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
   await page.screenshot({ path: `${DOC_EVIDENCE_DIR}/doc-tree-dark.png` })
   await control(page, 'theme', 'light').click()
+})
+
+// ── 详情页关联文档树装配（disc-15）：基本信息卡右栏不再是空占位——
+// 树在卡内渲染、点目录展开/收起、卡头计数、点文件经 D6 打开缝回调 ──
+async function openSpecDetailDocs(page: Page): Promise<void> {
+  await page.goto('/')
+  await control(page, 'blocks', 'spec-detail-docs').click()
+  await expect(
+    page.locator('[data-dswf-bi] [data-dswf-doc-tree]'),
+  ).toBeVisible()
+}
+
+test('详情页关联文档树渲染：树在基本信息卡右栏卡内、卡头「N 篇在册 · M 篇悬空」、右栏占位头不再出现', async ({
+  page,
+}) => {
+  await openSpecDetailDocs(page)
+  const tree = page.locator('[data-dswf-bi] [data-dswf-doc-tree]')
+  await expect(tree.locator('[data-dswf-doc-tree-count]')).toHaveText(
+    '5 篇在册 · 2 篇悬空',
+  )
+  await expect(tree.locator('[data-dswf-doc-tree-head]')).toContainText(
+    '关联文档',
+  )
+  // 空占位降级头不在场（docs 喂入后由 DocTree 自带卡头承载）
+  await expect(page.locator('.dswf-bi-sub-h')).toHaveCount(0)
+  // 树滚动区随卡体 248px 内收（不撑破卡高）
+  const geo = await page.evaluate(() => {
+    const body = document
+      .querySelector('[data-dswf-bi]')
+      ?.querySelector(':scope > .dswf-wb-block-body')
+    const scroll = document.querySelector(
+      '[data-dswf-bi] [data-dswf-doc-scroll]',
+    )
+    if (!(body instanceof HTMLElement) || !(scroll instanceof HTMLElement)) {
+      return null
+    }
+    return {
+      bodyH: body.getBoundingClientRect().height,
+      scrollH: scroll.clientHeight,
+    }
+  })
+  if (geo === null) throw new Error('详情文档树几何取样失败')
+  expect(
+    Math.round(geo.bodyH),
+    `卡体高 ${Math.round(geo.bodyH)}px 应保持 248px 固定高`,
+  ).toBe(248)
+  expect(
+    geo.scrollH,
+    '树滚动区应在卡体内可见（clientHeight > 0）',
+  ).toBeGreaterThan(0)
+})
+
+test('详情页关联文档树交互：点目录展开/收起、点文件行经打开文档缝回调', async ({
+  page,
+}) => {
+  await openSpecDetailDocs(page)
+  const design = page.locator("[data-dswf-doc-row='design']")
+  await expect(design).toHaveAttribute('aria-expanded', 'true')
+  await expect(
+    page.locator("[data-dswf-doc-row='design/design.md']"),
+  ).toBeVisible()
+  await design.click()
+  await expect(design).toHaveAttribute('aria-expanded', 'false')
+  await expect(
+    page.locator("[data-dswf-doc-row='design/design.md']"),
+  ).toHaveCount(0)
+  await design.click()
+  await expect(
+    page.locator("[data-dswf-doc-row='design/design.md']"),
+  ).toBeVisible()
+
+  const opened = page.locator('[data-dswf-fx-opened-doc]')
+  await page.locator("[data-dswf-doc-row='notes.md']").click()
+  await expect(opened).toHaveText('已打开 notes.md')
+})
+
+test('prototype 数据集详情页关联文档树喂入：docTree 读面经装配层进卡、计数与原型样例一致', async ({
+  page,
+}) => {
+  const registered = SPEC_DOCS.filter((doc) => !doc.missing).length
+  const dangling = SPEC_DOCS.filter((doc) => doc.missing).length
+  await page.goto('/?dataset=prototype')
+  await page.waitForSelector('[data-dswf-spec-row]')
+  await page.locator('[data-dswf-spec-row]').first().click()
+  await page.waitForSelector('[data-dswf-page-view="spec-detail"]')
+  const tree = page.locator('[data-dswf-bi] [data-dswf-doc-tree]')
+  await expect(tree).toBeVisible()
+  await expect(tree.locator('[data-dswf-doc-tree-count]')).toHaveText(
+    `${registered} 篇在册 · ${dangling} 篇悬空`,
+  )
+  await expect(tree.locator('[data-dswf-doc-row]').first()).toBeVisible()
 })
 
 // ── Roadmap 全景块（任务 11）：两行行形态、里程碑卡单行省略、Spec 行回调、展开更多 ──
