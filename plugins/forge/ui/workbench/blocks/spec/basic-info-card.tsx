@@ -12,21 +12,27 @@ const STROKE = '0.5px solid' // dsw-raw 官方 0.5px 描边语言（layout/style
 const MONO = 'var(--ds-font-family-code, monospace)' // dsw-raw 官方主题无等宽族令牌（layout/styles.ts 同款豁免）
 
 const SPEC_DETAIL_CSS = `
-/* 卡体固定 248px（dsw-raw 原型 #card-bi height:248px，原型 L454，官方无此尺度令牌）；border-box 含 0.5px 描边 */
-.dswf-wb .dswf-bi-card { height: 248px; min-height: 0; box-sizing: border-box; }
+/* 卡体固定 248px + 卡头在外（原型 #card-bi .blk-b height:248px，官方无此尺度令牌）；border-box */
+/* 详情页卡不经 .dswf-wb-blocks（min-height 归零规则不覆盖），卡上 T.blockMin 基线需就地归零 */
+.dswf-wb .dswf-bi-card { min-height: 0; }
+.dswf-wb .dswf-bi-card > .dswf-wb-block-body { flex: none; height: 248px; min-height: 0; box-sizing: border-box; }
 .dswf-wb .dswf-bi-split { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 54% minmax(0, 1fr); overflow: hidden; }
 /* 堆叠态转上下排列、高度自适应（原型 L455；arrange 属性落在 .dswf-wb 自身——frame.tsx 容器观测） */
-.dswf-wb[data-dswf-arrange='stacked'] .dswf-bi-card { height: auto; }
+.dswf-wb[data-dswf-arrange='stacked'] .dswf-bi-card > .dswf-wb-block-body { height: auto; }
 .dswf-wb[data-dswf-arrange='stacked'] .dswf-bi-split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, auto) minmax(0, auto); }
 
-.dswf-wb .dswf-bi-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.dswf-wb .dswf-bi-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); flex: 1 1 auto; }
+/* 字段区为 flex 列、主网格 flex:1 撑满卡体行高（原型 .bi-fields/.bi-grid 同款） */
+.dswf-wb .dswf-bi-fields { min-width: 0; display: flex; flex-direction: column; }
 .dswf-wb .dswf-bi-grid3 { flex: none; }
 /* 横竖分隔线 = 格 border-right/border-bottom（0.5px）在网格间隙透出底色；每行第 2 格无右边线（原型 L445-450） */
 .dswf-wb .dswf-bi-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 6px 14px; border-right: ${STROKE} var(--dsw-alias-border-l2); border-bottom: ${STROKE} var(--dsw-alias-border-l2); overflow: hidden; }
 .dswf-wb .dswf-bi-grid > .dswf-bi-cell:nth-child(2n) { border-right: none; }
 .dswf-wb .dswf-bi-grid3 > .dswf-bi-cell { border-bottom: none; }
-.dswf-wb .dswf-bi-name { flex: none; font: var(--dsw-font-xxxs-11); color: var(--dsw-alias-label-caption); }
-.dswf-wb .dswf-bi-val { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--dsw-font-xs-13); line-height: 20px; color: var(--dsw-alias-label-primary); }
+/* 名字行高 22px = 原型 body 14px/22px 的继承形态（原型 .bi-k 未置行高，官方无此尺度令牌） */
+.dswf-wb .dswf-bi-name { flex: none; font: var(--dsw-font-xxxs-11); line-height: 22px; color: var(--dsw-alias-label-caption); }
+/* 值文本折行语义对齐原型 .bi-v（overflow-wrap:anywhere，无 nowrap/ellipsis——长值折行撑高所在行，原型同款） */
+.dswf-wb .dswf-bi-val { min-width: 0; overflow-wrap: anywhere; font: var(--dsw-font-xs-13); line-height: 20px; color: var(--dsw-alias-label-primary); }
 .dswf-wb .dswf-bi-val-mono { font-size: var(--dsw-font-xxs-12-font-size); font-family: ${MONO}; }
 .dswf-wb .dswf-bi-chips { display: flex; align-items: center; gap: var(--dsw-radius-xs); min-height: 20px; flex-wrap: wrap; }
 

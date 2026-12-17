@@ -1904,11 +1904,14 @@ test('基本信息卡：248px 固定高、左字段区 54%、两栏竖分隔、�
 
   const geo = await page.evaluate(() => {
     const card = document.querySelector('[data-dswf-bi]')
+    // 248px 固定高落卡体（原型 #card-bi .blk-b height:248px，卡头在外）——断言对象为 .dswf-wb-block-body
+    const body = card?.querySelector(':scope > .dswf-wb-block-body')
     const split = document.querySelector('.dswf-bi-split')
     const fields = document.querySelector('.dswf-bi-fields')
     const sub = document.querySelector('.dswf-bi-sub')
     if (
       !(card instanceof HTMLElement) ||
+      !(body instanceof HTMLElement) ||
       !(split instanceof HTMLElement) ||
       !(fields instanceof HTMLElement) ||
       !(sub instanceof HTMLElement)
@@ -1916,8 +1919,8 @@ test('基本信息卡：248px 固定高、左字段区 54%、两栏竖分隔、�
       return null
     }
     return {
+      bodyH: body.getBoundingClientRect().height,
       cardH: card.getBoundingClientRect().height,
-      cardStyleH: getComputedStyle(card).height,
       fieldsW: fields.getBoundingClientRect().width,
       splitW: split.getBoundingClientRect().width,
       subBorderLeft: getComputedStyle(sub).borderLeftWidth,
@@ -1925,9 +1928,13 @@ test('基本信息卡：248px 固定高、左字段区 54%、两栏竖分隔、�
   })
   if (geo === null) throw new Error('基本信息卡几何取样失败')
   expect(
-    Math.round(geo.cardH),
-    `卡体高 ${Math.round(geo.cardH)}px 应为 248px（原型 #card-bi 固定高）`,
+    Math.round(geo.bodyH),
+    `卡体高 ${Math.round(geo.bodyH)}px 应为 248px（原型 #card-bi .blk-b 固定高，卡头在外）`,
   ).toBe(248)
+  expect(
+    Math.round(geo.cardH),
+    `整卡高 ${Math.round(geo.cardH)}px 应为卡体 248px + 卡头 38px（原型 1071 宽下 286px）`,
+  ).toBe(286)
   expect(
     geo.fieldsW / geo.splitW,
     `左字段区占比 ${(geo.fieldsW / geo.splitW).toFixed(3)} 应为 54%`,
@@ -1951,19 +1958,24 @@ test('基本信息卡：248px 固定高、左字段区 54%、两栏竖分隔、�
   const stacked = await page.evaluate(() => {
     const split = document.querySelector('.dswf-bi-split')
     const card = document.querySelector('[data-dswf-bi]')
-    if (!(split instanceof HTMLElement) || !(card instanceof HTMLElement)) {
+    const body = card?.querySelector(':scope > .dswf-wb-block-body')
+    if (
+      !(split instanceof HTMLElement) ||
+      !(card instanceof HTMLElement) ||
+      !(body instanceof HTMLElement)
+    ) {
       return null
     }
     return {
       cols: getComputedStyle(split).gridTemplateColumns.split(' ').length,
-      cardH: card.getBoundingClientRect().height,
+      bodyH: body.getBoundingClientRect().height,
     }
   })
   if (stacked === null) throw new Error('堆叠态取样失败')
   expect(stacked.cols, '堆叠态两栏应转上下排列（单列）').toBe(1)
   expect(
-    Math.round(stacked.cardH),
-    `堆叠态卡体高 ${Math.round(stacked.cardH)}px 应脱离 248 固定高（高度自适应）`,
+    Math.round(stacked.bodyH),
+    `堆叠态卡体高 ${Math.round(stacked.bodyH)}px 应脱离 248 固定高（高度自适应）`,
   ).not.toBe(248)
   await control(page, 'width', '1440').click()
 })
