@@ -89,10 +89,18 @@ export const WORKBENCH_LAYOUT_CSS = `
 .dswf-wb-blocks > .dswf-wb-block:has(> .dswf-wb-block-body .dswf-wb-block) { border: none; box-shadow: none; background: none; border-radius: 0; }
 /* 概览块组内块卡：并排态行高由三行轨道承担（388/388/444）且承载块满行（原型 .blk 在 .ov-grid 内 align stretch）；
    堆叠态块按内容高（原型 .blk min-height:0，L156-158），1fr 类承载在无定高容器会塌缩故显式满高 */
-[data-dswf-arrange='stacked'] .dswf-wb-blocks .dswf-wb-block { min-height: 0; }
+/* 概览块组内块高全部由三行轨道承担（并排 388/388/444 定高、堆叠按内容）：块组内包装层与业务块
+   一律归零 min-height——包装层（无 kind 的 .dswf-wb-block）携带 T.blockMin 基线（392px），越过
+   388 行轨道把行撑高（卡 29 段 3/4/5 块体 392px 偏差根因）；详情页卡不经 .dswf-wb-blocks，
+   其 blockMin 基线不受影响 */
+.dswf-wb-blocks .dswf-wb-block { min-height: 0; }
 [data-dswf-arrange='side-by-side'] .dswf-wb-blocks .dswf-blk-shell > .dswf-wb-block,
 [data-dswf-arrange='stacked'] .dswf-wb-blocks .dswf-blk-shell > .dswf-wb-block { flex: 1 1 auto; }
-/* 概览四块行最小高：三行 388/388/444（design.md §2；缺陷行含统计栏取 444）——并排态语义（堆叠态被上条归零规则覆盖） */
+/* 概览四块行最小高：三行 388/388/444（design.md §2；缺陷行含统计栏取 444）——业务块 kind 基线 */
+/* 概览块定高收束：content-box 下 min-height 388 + 上下描边使块体外高越过 388 轨道、把块组行
+   撑出定高（卡 29 段 3/4/5 块体 392px 偏差根因之一）——border-box 使描边计入 min-height，块体
+   外高恒等于行轨道值（原型 .blk 由轨道 stretch 收束到 388 外高、描边计入同语义） */
+.dswf-wb-block[data-dswf-block-kind] { box-sizing: border-box; }
 ${minHeightRule('row388')}
 ${minHeightRule('row444')}
 .dswf-wb-block-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }

@@ -20,7 +20,10 @@ import {
 } from './attention-model.js'
 
 const ATTENTION_CSS = `
-.dswf-wb .dswf-att-domain-h { padding: 6px 14px 2px; font: var(--dsw-font-xxxs-11); color: var(--dsw-alias-label-caption); }
+/* 域子区块可收缩（min-height:0 + flex 收缩）：块体定高（388 行轨道）下三域列表各自内部滚动，
+   块体不被行数撑高、尾部不被块体裁剪而不可达（原型 .blk-b overflow:hidden + .lst flex 同语义） */
+.dswf-wb .dswf-att-domain { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.dswf-wb .dswf-att-domain-h { flex: none; padding: 6px 14px 2px; font: var(--dsw-font-xxxs-11); color: var(--dsw-alias-label-caption); }
 .dswf-wb .dswf-att-row { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 8px 12px; border: none; background: none; text-align: left; cursor: pointer; color: var(--dsw-alias-label-primary); font: var(--dsw-font-xs-13); line-height: 20px; }
 .dswf-wb .dswf-att-row:hover, .dswf-wb .dswf-att-row:focus-visible { background: var(--dsw-alias-interactive-bg-hover); }
 .dswf-wb .dswf-att-dot { flex: none; margin-top: 6px; }

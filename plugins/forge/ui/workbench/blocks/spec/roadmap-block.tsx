@@ -33,7 +33,7 @@ const ROADMAP_BLOCK_CSS = `
 .dswf-wb .dswf-rm-xbtn:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
 .dswf-wb .dswf-rm-brief { padding: 0 14px 9px; /* dsw-raw 原型简介行内距（原型 L190） */ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--dsw-font-xxs-12); line-height: 18px; color: var(--dsw-alias-label-secondary); }
 .dswf-wb .dswf-rm-bd { border-top: ${STROKE} var(--dsw-alias-border-l1); padding: 10px 14px 12px; }
-.dswf-wb .dswf-rm-scroll { overflow: auto; }
+.dswf-wb .dswf-rm-scroll { flex: 1 1 auto; min-height: 0; max-height: 380px; /* dsw-raw 原型 .rm-scroll 展开体内滚上限（原型 L178，官方无此尺度令牌）——展开体不被行数撑高，超出内部滚动 */ overflow: auto; }
 .dswf-wb .dswf-rm-seq { display: flex; gap: 10px; align-items: stretch; min-width: max-content; /* dsw-raw 原型横排刻度（原型 L199） */ }
 .dswf-wb .dswf-rm-ms { flex: 0 0 236px; /* dsw-raw 原型里程碑卡定宽（原型 L200） */ min-width: 0; border: ${STROKE} var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-2); padding: 8px 10px; box-sizing: border-box; }
 .dswf-wb .dswf-rm-ms.is-now { border-color: var(--dsw-alias-state-business-primary); background: var(--dsw-alias-bg-base); box-shadow: var(--dsw-shadow-lv2); /* dsw-raw 原型 now 态蓝描边 + elev2（原型 L201） */ }

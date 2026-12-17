@@ -169,7 +169,7 @@ test('≥900 并排几何：首尾块通栏、行二两列同顶、块组无横�
   await assertNoHorizontalOverflow(page)
 })
 
-test('<900 堆叠与折叠：788 次要块带折叠标记且块体收窄，并排态无折叠', async ({
+test('<900 堆叠与折叠：788 次要块带折叠标记且块体收窄，并排态块体定高内滚', async ({
   page,
 }) => {
   await page.goto('/')
@@ -179,28 +179,34 @@ test('<900 堆叠与折叠：788 次要块带折叠标记且块体收窄，并�
     'secondary',
   )
 
-  // 并排态：无任何折叠标记，次要块体完整呈现夹具高内容
+  // 并排态：无任何折叠标记；块体保持行轨道定高（388 行轨道收束，不随夹具内容撑高——M2 内滚约束：
+  // 块体不滚动，只有列表区内部滚动），高于块体的高内容被裁剪（scrollHeight > clientHeight）
   await expect(page.locator(FRAME)).toHaveAttribute(
     'data-dswf-arrange',
     'side-by-side',
   )
   await expect(page.locator('[data-dswf-block][data-collapsed]')).toHaveCount(0)
   const expanded = await page.evaluate(() => {
-    const body = document.querySelector(
-      '[data-dswf-block="2"] .dswf-wb-block-body',
-    )
+    const block = document.querySelector('[data-dswf-block="2"]')
+    const body = block?.querySelector('.dswf-wb-block-body') ?? null
     const tall = document.querySelector('[data-dswf-fx-tall="secondary-watch"]')
-    if (body === null || tall === null) return null
+    if (block === null || body === null || tall === null) return null
     return {
+      blockHeight: block.clientHeight,
       bodyHeight: body.clientHeight,
+      bodyScrollHeight: body.scrollHeight,
       tallHeight: tall.getBoundingClientRect().height,
     }
   })
   if (expanded === null) throw new Error('并排态块体取样失败')
   expect(
-    expanded.bodyHeight,
-    `并排态次要块体高 ${expanded.bodyHeight}px 应完整呈现内容高 ${expanded.tallHeight}px`,
-  ).toBeGreaterThanOrEqual(expanded.tallHeight - 1)
+    expanded.blockHeight,
+    `并排态次要块体高 ${expanded.blockHeight}px 应被行轨道定高收束（388px），不随内容高 ${expanded.tallHeight}px 撑高`,
+  ).toBeLessThanOrEqual(388)
+  expect(
+    expanded.bodyScrollHeight,
+    `并排态次要块体 scrollHeight=${expanded.bodyScrollHeight} 应大于块体高 ${expanded.bodyHeight}px（高内容被块体裁剪，列表区内部滚动语义）`,
+  ).toBeGreaterThan(expanded.bodyHeight)
 
   // 堆叠态：次要块带折叠标记，块体收窄且内容被裁剪（折叠生效）
   await control(page, 'width', '788').click()
