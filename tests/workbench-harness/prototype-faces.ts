@@ -747,7 +747,11 @@ export function prototypeHandles(): WorkbenchHandles {
           milestone: {
             title: SPEC_META.milestone,
             seq: 1,
-            roadmapTitle: SPEC_META.roadmap,
+            // 原型 Roadmap 格显示 roadmap 标题（rmOf.title 现查，L2630），非 slug
+            roadmapTitle:
+              PROJECTS.forge?.roadmaps.find(
+                (roadmap) => roadmap.slug === SPEC_META.roadmap,
+              )?.title ?? SPEC_META.roadmap,
           },
           goals: detailGoals.map(({ goal, defaultCollapsed }) => ({
             title: `${goal.id} ${goal.name}`,

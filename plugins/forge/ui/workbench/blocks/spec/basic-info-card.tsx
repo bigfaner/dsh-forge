@@ -59,6 +59,10 @@ export function ensureSpecDetailStyles(): void {
   document.head.append(style)
 }
 
+function stampDate(iso: string): string {
+  return formatStamp(iso).slice(0, 10)
+}
+
 const MISSING = '—'
 
 export interface BasicInfoCardProps {
@@ -118,7 +122,7 @@ export function BasicInfoCard(props: BasicInfoCardProps): ReactNode {
   const stamp =
     props.createdAt === undefined && props.updatedAt === undefined
       ? undefined
-      : `创建 ${props.createdAt === undefined ? MISSING : formatStamp(props.createdAt)} · 更新 ${props.updatedAt === undefined ? MISSING : formatStamp(props.updatedAt)}`
+      : `${props.createdAt === undefined ? MISSING : stampDate(props.createdAt)} / ${props.updatedAt === undefined ? MISSING : stampDate(props.updatedAt)}`
   return (
     <section
       className="dswf-wb-block dswf-bi-card"

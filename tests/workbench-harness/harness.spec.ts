@@ -2109,7 +2109,7 @@ test('基本信息字段值：slug 等宽 12px、状态与档位胶囊、AC 条�
   ).toHaveText('61 条')
   await expect(
     page.locator("[data-dswf-bi-cell='创建 / 更新'] .dswf-bi-val"),
-  ).toHaveText('创建 2026-12-16 09:30:05 · 更新 2026-12-16 21:28:35')
+  ).toHaveText('2026-12-16 / 2026-12-16')
 
   // 不显示文档路径与代码落位（spec「不呈现的内容」）：关联文档栏只落占位栏头
   const biText = await page.locator(BI).innerText()
@@ -2606,7 +2606,7 @@ test('关联文档树行几何：缩进 14+16×层、行高 32、行间零分隔
   }
 })
 
-test('关联文档树展开/收起：点目录行切换子树、回车同等、目录计数「N 篇」为子树全量', async ({
+test('关联文档树展开/收起：点目录行切换子树、回车同等、目录计数「N 篇」为直接子文件数（原型 dir.files.length 同构）', async ({
   page,
 }) => {
   await openDocTree(page)
@@ -2615,7 +2615,7 @@ test('关联文档树展开/收起：点目录行切换子树、回车同等、�
   await expect(
     page.locator("[data-dswf-doc-row='design/design.md']"),
   ).toBeVisible()
-  await expect(design.locator('.dswf-dt-count')).toHaveText('4 篇')
+  await expect(design.locator('.dswf-dt-count')).toHaveText('2 篇')
   await expect(
     page.locator("[data-dswf-doc-row='design/arch'] .dswf-dt-count"),
   ).toHaveText('2 篇')
