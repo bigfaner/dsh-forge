@@ -32,13 +32,18 @@ const STROKE = '0.5px solid' // dsw-raw 官方 0.5px 描边语言（layout/style
 const MONO = 'var(--ds-font-family-code, monospace)' // dsw-raw 官方主题无等宽族令牌（layout/styles.ts 同款豁免）
 
 const ROADMAP_BLOCK_CSS = `
+.dswf-wb [data-dswf-roadmap] .dswf-block-head-title { align-items: center; /* dsw-raw 原型 .blk-h .n 为 flex 直接子项垂直居中（原型 L160/L166），基线对齐使计数文字整体下坠 ~2px */ }
+.dswf-wb [data-dswf-roadmap] .dswf-select-btn,
+.dswf-wb [data-dswf-roadmap] .dswf-search-input input { line-height: var(--dsw-font-s-14-line-height); /* dsw-raw 原型筛选工具行高继承 body 22px（原型 L161/L289 font:inherit），令牌缺省 20/18px 使钮内文字与占位文字上移 */ }
+.dswf-wb [data-dswf-roadmap] .dswf-select-btn { gap: 0; /* dsw-raw 原型 .dd-lab 为单段文本（原型 L316），6px 间距把值文本顶开 */ }
+.dswf-wb [data-dswf-roadmap] .dswf-select-value { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: auto; /* dsw-raw 原型值文本左聚、chevron 右贴（原型 L315-316 space-between 两子项），值中插弹会把它推向中部 */ }
 .dswf-wb .dswf-rm-item { flex: none; border-bottom: ${STROKE} var(--dsw-alias-border-l1); }
 .dswf-wb .dswf-rm-item:last-child { border-bottom: none; }
 .dswf-wb .dswf-rm-h { display: flex; align-items: center; gap: 8px; /* dsw-raw 原型 .rm-h gap（原型 L186） */ padding: 9px 14px 4px; /* dsw-raw 原型行首行内距（原型 L186） */ cursor: pointer; }
 @media (hover: hover) { .dswf-wb .dswf-rm-h:hover { background: var(--dsw-alias-interactive-bg-hover); } }
 .dswf-wb .dswf-rm-slug { flex: none; font-size: var(--dsw-font-xxs-12-font-size); font-weight: 500; font-family: ${MONO}; color: var(--dsw-alias-label-primary); }
 .dswf-wb .dswf-rm-acnt { flex: none; font: var(--dsw-font-xxxs-11); color: var(--dsw-alias-label-tertiary); }
-.dswf-wb .dswf-rm-xbtn { flex: none; height: 22px; /* dsw-raw 原型小钮刻度（原型 L192） */ padding: 0 10px; border-radius: 999px; border: ${STROKE} var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); font: var(--dsw-font-xxxs-11); color: var(--dsw-alias-label-secondary); cursor: pointer; }
+.dswf-wb .dswf-rm-xbtn { flex: none; height: 22px; /* dsw-raw 原型小钮刻度（原型 L192） */ padding: 0 10px; border-radius: 999px; border: ${STROKE} var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); font: var(--dsw-font-xxxs-11); line-height: var(--dsw-font-s-14-line-height); /* dsw-raw 原型 .xbtn 行高继承 body 22px（原型 L192 font 未设），令牌缺省 14px 使钮内文字上移 ~1px */ color: var(--dsw-alias-label-secondary); cursor: pointer; }
 .dswf-wb .dswf-rm-xbtn:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
 .dswf-wb .dswf-rm-brief { padding: 0 14px 9px; /* dsw-raw 原型简介行内距（原型 L190） */ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--dsw-font-xxs-12); line-height: 18px; color: var(--dsw-alias-label-secondary); }
 .dswf-wb .dswf-rm-bd { border-top: ${STROKE} var(--dsw-alias-border-l1); padding: 10px 14px 12px; }
@@ -46,7 +51,7 @@ const ROADMAP_BLOCK_CSS = `
 .dswf-wb .dswf-rm-seq { display: flex; gap: 10px; align-items: stretch; min-width: max-content; /* dsw-raw 原型横排刻度（原型 L199） */ }
 .dswf-wb .dswf-rm-ms { flex: 0 0 236px; /* dsw-raw 原型里程碑卡定宽（原型 L200） */ min-width: 0; border: ${STROKE} var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-2); padding: 8px 10px; box-sizing: border-box; }
 .dswf-wb .dswf-rm-ms.is-now { border-color: var(--dsw-alias-state-business-primary); background: var(--dsw-alias-bg-base); box-shadow: var(--dsw-shadow-lv2); /* dsw-raw 原型 now 态蓝描边 + elev2（原型 L201） */ }
-.dswf-wb .dswf-rm-ms-h { display: flex; align-items: center; gap: 6px; width: calc(100% + 8px); margin: 0 -4px 4px; padding: 3px 4px; border: none; border-radius: var(--dsw-radius-xs); background: transparent; font: var(--dsw-font-xs-13); font-weight: 500; text-align: left; cursor: pointer; white-space: nowrap; }
+.dswf-wb .dswf-rm-ms-h { display: flex; align-items: center; gap: 6px; width: calc(100% + 8px); margin: 0 -4px 4px; padding: 3px 4px; border: none; border-radius: var(--dsw-radius-xs); background: transparent; font: var(--dsw-font-xs-13); line-height: var(--dsw-font-s-14-line-height); /* dsw-raw 原型 .rm-ms-h 行高继承 body 22px（原型 L202 font:inherit），缺省令牌行高 20px 使卡体矮 2px 并整体上移卡内内容 */ font-weight: 500; color: var(--dsw-alias-label-primary); /* dsw-raw 原型标题色继承正文（原型 L202），button 缺省色 #000 偏深 */ text-align: left; cursor: pointer; white-space: nowrap; }
 .dswf-wb .dswf-rm-ms-h:hover { background: var(--dsw-alias-interactive-bg-hover); }
 .dswf-wb .dswf-rm-ms-no { flex: none; font-size: var(--dsw-font-xxxs-11-font-size); font-family: ${MONO}; color: var(--dsw-alias-label-caption); }
 .dswf-wb .dswf-rm-ms.is-now .dswf-rm-ms-no { color: var(--dsw-alias-state-business-primary); }
@@ -121,7 +126,7 @@ function MilestoneCard(props: {
           )
         }
       >
-        <span className="dswf-rm-ms-no">{props.milestone.seq}</span>
+        <span className="dswf-rm-ms-no">{`M${props.milestone.seq}`}</span>
         <span className="dswf-rm-ms-ti">{props.milestone.title}</span>
         <StatusChip
           className="dswf-rm-ms-chip"

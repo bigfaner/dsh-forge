@@ -25,6 +25,11 @@ import {
 const STROKE = '0.5px solid'
 
 const SPEC_LIST_CSS = `
+.dswf-wb [data-dswf-spec] .dswf-block-head-title { align-items: center; /* dsw-raw 原型 .blk-h .n 为 flex 直接子项垂直居中（原型 L160/L166），基线对齐使计数文字整体下坠 ~2px */ }
+.dswf-wb [data-dswf-spec] .dswf-select-btn,
+.dswf-wb [data-dswf-spec] .dswf-search-input input { line-height: var(--dsw-font-s-14-line-height); /* dsw-raw 原型筛选工具行高继承 body 22px（原型 L161/L289 font:inherit），令牌缺省 20/18px 使钮内文字与占位文字上移 */ }
+.dswf-wb [data-dswf-spec] .dswf-select-btn { gap: 0; /* dsw-raw 原型 .dd-lab 为单段文本（原型 L316），6px 间距把值文本顶开 */ }
+.dswf-wb [data-dswf-spec] .dswf-select-value { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: auto; /* dsw-raw 原型值文本左聚、chevron 右贴（原型 L315-316 space-between 两子项），值中插弹会把它推向中部 */ }
 .dswf-wb .dswf-sp-item { flex: none; border-bottom: ${STROKE} var(--dsw-alias-border-l1); }
 .dswf-wb .dswf-sp-item:last-child { border-bottom: none; }
 .dswf-wb .dswf-sp-h { display: flex; align-items: center; gap: 8px; padding: 9px 14px 4px; cursor: pointer; }
@@ -32,7 +37,7 @@ const SPEC_LIST_CSS = `
 .dswf-wb .dswf-sp-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--dsw-font-xs-13); font-weight: 500; color: var(--dsw-alias-label-primary); }
 .dswf-wb .dswf-sp-chip { flex: none; }
 .dswf-wb .dswf-sp-acnt { flex: none; font: var(--dsw-font-xxxs-11); color: var(--dsw-alias-label-tertiary); }
-.dswf-wb .dswf-sp-xbtn { flex: none; height: 22px; padding: 0 10px; border-radius: 999px; border: ${STROKE} var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); font: var(--dsw-font-xxxs-11); color: var(--dsw-alias-label-secondary); cursor: pointer; }
+.dswf-wb .dswf-sp-xbtn { flex: none; height: 22px; padding: 0 10px; border-radius: 999px; border: ${STROKE} var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); font: var(--dsw-font-xxxs-11); line-height: var(--dsw-font-s-14-line-height); /* dsw-raw 原型 .xbtn 行高继承 body 22px（原型 L192 font 未设），令牌缺省 14px 使钮内文字上移 ~1px */ color: var(--dsw-alias-label-secondary); cursor: pointer; }
 .dswf-wb .dswf-sp-xbtn:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
 .dswf-wb .dswf-sp-trail { padding: 0 14px 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--dsw-font-xxs-12); line-height: 18px; color: var(--dsw-alias-label-secondary); }
 `
@@ -67,8 +72,8 @@ export interface SpecListProps {
 const ACTIVE_ORDER: Readonly<Record<SpecStatusValue, number>> = {
   in_progress: 0,
   awaiting_acceptance: 1,
-  awaiting_approval: 2,
-  approved: 3,
+  approved: 2,
+  awaiting_approval: 3,
   draft: 4,
   completed: 5,
   discarded: 6,

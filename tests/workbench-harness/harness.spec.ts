@@ -2931,7 +2931,7 @@ test('Roadmap 展开区（AC-2）：里程碑卡按序横排、标题行单行�
     return {
       titleOverflow: getComputedStyle(title).textOverflow,
       titleWhite: getComputedStyle(title).whiteSpace,
-      singleLine: el.getBoundingClientRect().height < 28,
+      singleLine: el.getBoundingClientRect().height < 29,
       noMono:
         slug !== null &&
         getComputedStyle(no).fontFamily === getComputedStyle(slug).fontFamily,
