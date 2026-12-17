@@ -7,6 +7,10 @@
 // 字族豁免（契约 §2.4，用户裁决 2026-12-17）：原型 body 自带系统字族栈，与壳 var(--dsw-font-family)
 // 不同产生全字形光栅底噪——对照时给原型页运行时注入字族覆盖（正文与等宽均取壳侧令牌解析值，
 // 不动原型源文件、不改容差），截图前经 computedStyle 探针断言两侧一致并留证。
+// AC 达成符豁免（契约 §2.4「不呈现的内容」）：壳侧不呈现逐条 AC 的达成标记与计数——对照时给原型页
+// 运行时隐藏 .mk 达成符列（占位回收，AC 文本列回到无达成符位置）、卡头「N/N 达成 · N 被承载」计数、
+// 锚点达成/未达成/未覆盖三态色（归一中性色，锚点本体与连线几何保留），不动原型源文件、不改容差，
+// 截图前经 computedStyle 探针断言隐藏生效并留证。仅段 8（AC 连线视图）适用。
 // 反例注入：?visual-delta=padding|tint|font 三档——任一档开启对应页段比对即红（§8.4）。
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -52,6 +56,13 @@ function fontEvidenceFile(): string {
   const dir = path.join(mainRepoRoot(), '.forge/tmp/m2-evidence/fix-3')
   fs.mkdirSync(dir, { recursive: true })
   return path.join(dir, 'font-parity.ndjson')
+}
+
+/** AC 达成符隐藏取证落 .forge/tmp/m2-evidence/fix-10/（主检出侧，不入 git），NDJSON 逐行追加。 */
+function acMarkHideEvidenceFile(): string {
+  const dir = path.join(mainRepoRoot(), '.forge/tmp/m2-evidence/fix-10')
+  fs.mkdirSync(dir, { recursive: true })
+  return path.join(dir, 'ac-mark-hide.ndjson')
 }
 
 interface FontFamilyProbe {
@@ -108,6 +119,146 @@ async function fontParityProbe(
       proto,
       parity: true,
     })}\n`,
+  )
+}
+
+/**
+ * 原型页 AC 达成符隐藏注入（契约 §2.4「不呈现的内容」；注入晚于原型 <style> 故同特异性胜出）：
+ * .mk 达成符列 display:none（占位回收，AC 文本列回到无达成符位置）、
+ * 卡头「N/N 达成 · N 被承载」计数 .cnt display:none（其 margin-left:auto 转移到 .tri，
+ * 保持卡头右缘箭头位置不变——壳侧卡头同样右缘收口）、
+ * 锚点三态色归一为中性色（达成/未达成/未覆盖三态着色与未覆盖菱形旋转不呈现，
+ * 锚点本体保留——壳侧每行渲染中性锚点，连线几何亦依赖锚点 rect）。
+ */
+async function hidePrototypeAcMarks(protoPage: Page): Promise<void> {
+  await protoPage.addStyleTag({
+    content: [
+      '#mapWrap .ac-row .mk { display: none; }',
+      '#mapWrap .goal-title .cnt { display: none; }',
+      '#mapWrap .goal-title .tri { margin-left: auto; }',
+      '#mapWrap .ac-row .ac-anchor { background: var(--bd4); }',
+      '#mapWrap .ac-row.uncov .ac-anchor { border-radius: 999px; transform: translate(0, -50%); }',
+    ].join('\n'),
+  })
+}
+
+interface AcMarkHideProbe {
+  /** .mk 达成符列元素数 / display:none 数 */
+  readonly mkCount: number
+  readonly mkHidden: number
+  /** 卡头计数 .cnt 元素数 / display:none 数 */
+  readonly cntCount: number
+  readonly cntHidden: number
+  /** 锚点 .ac-anchor 元素数 / 三态色归一后中性色锚点数 */
+  readonly anchorCount: number
+  readonly anchorNeutral: number
+  /** 未覆盖锚点数 / 菱形旋转已复位数 */
+  readonly uncovCount: number
+  readonly uncovRounded: number
+  /** 卡头箭头右缘几何（计数隐藏后 margin-left:auto 转移到 .tri 的占位证据，px） */
+  readonly triRightGap: number
+  /** AC 文本列与 id 列几何（占位回收断言：tx 左缘 = aid 左缘 + aid 宽 + gap 8） */
+  readonly txLeft: number
+  readonly aidLeft: number
+  readonly aidWidth: number
+}
+
+async function acMarkHideStateOf(page: Page): Promise<AcMarkHideProbe> {
+  return page.evaluate(() => {
+    const wrap = document.querySelector('#mapWrap')
+    if (wrap === null) throw new Error('#mapWrap 不存在')
+    // 中性色解析：探针元素吃 var(--bd4) 后读 computed backgroundColor（与锚点同口径的 rgb 形态）
+    const probe = document.createElement('span')
+    probe.style.display = 'none'
+    probe.style.background = 'var(--bd4)'
+    wrap.appendChild(probe)
+    const neutralColor = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    const mks = [...wrap.querySelectorAll('.ac-row .mk')]
+    const cnts = [...wrap.querySelectorAll('.goal-title .cnt')]
+    const anchors = [...wrap.querySelectorAll('.ac-row .ac-anchor')]
+    const uncovAnchors = [...wrap.querySelectorAll('.ac-row.uncov .ac-anchor')]
+    const tris = [...wrap.querySelectorAll('.goal-title .tri')]
+    const row = wrap.querySelector('.ac-row')
+    if (row === null) throw new Error('#mapWrap 内无 .ac-row')
+    const aid = row.querySelector('.aid')
+    const tx = row.querySelector('.tx')
+    if (aid === null || tx === null) throw new Error('.ac-row 缺 aid/tx 列')
+    const firstTri = tris[0]
+    if (firstTri === undefined || firstTri.parentElement === null) {
+      throw new Error('#mapWrap 内无 .tri 卡头箭头')
+    }
+    const titleBox = firstTri.parentElement.getBoundingClientRect()
+    return {
+      mkCount: mks.length,
+      mkHidden: mks.filter((el) => getComputedStyle(el).display === 'none')
+        .length,
+      cntCount: cnts.length,
+      cntHidden: cnts.filter((el) => getComputedStyle(el).display === 'none')
+        .length,
+      anchorCount: anchors.length,
+      anchorNeutral: anchors.filter(
+        (el) => getComputedStyle(el).backgroundColor === neutralColor,
+      ).length,
+      uncovCount: uncovAnchors.length,
+      uncovRounded: uncovAnchors.filter(
+        (el) => getComputedStyle(el).borderRadius === '999px',
+      ).length,
+      triRightGap: titleBox.right - firstTri.getBoundingClientRect().right,
+      txLeft: tx.getBoundingClientRect().left,
+      aidLeft: aid.getBoundingClientRect().left,
+      aidWidth: aid.getBoundingClientRect().width,
+    }
+  })
+}
+
+/** computedStyle 探针：达成符/计数全隐藏、锚点三态色归一、AC 文本列回到无达成符位置即过；NDJSON 留证。 */
+async function acMarkHideProbe(
+  protoPage: Page,
+  segment: string,
+): Promise<void> {
+  const state = await acMarkHideStateOf(protoPage)
+  expect(
+    state.mkCount,
+    `段 ${segment} 原型页应存在 .mk 达成符（注入前提在场）`,
+  ).toBeGreaterThan(0)
+  expect(state.mkHidden, `段 ${segment} .mk 达成符应全部 display:none`).toBe(
+    state.mkCount,
+  )
+  expect(
+    state.cntCount,
+    `段 ${segment} 原型页应存在卡头计数 .cnt`,
+  ).toBeGreaterThan(0)
+  expect(state.cntHidden, `段 ${segment} 卡头计数应全部 display:none`).toBe(
+    state.cntCount,
+  )
+  expect(
+    state.anchorCount,
+    `段 ${segment} 原型页应存在 .ac-anchor 锚点`,
+  ).toBeGreaterThan(0)
+  expect(
+    state.anchorNeutral,
+    `段 ${segment} 锚点应全部归一中性色（达成/未达成/未覆盖三态色不呈现）`,
+  ).toBe(state.anchorCount)
+  if (state.uncovCount > 0) {
+    expect(
+      state.uncovRounded,
+      `段 ${segment} 未覆盖锚点菱形旋转应复位为中性圆点`,
+    ).toBe(state.uncovCount)
+  }
+  // 卡头箭头仍收在卡头右缘（卡头 padding 12px；计数 display:none 后 margin-left:auto 转移到 .tri）
+  expect(
+    state.triRightGap,
+    `段 ${segment} 卡头箭头应保持在卡头右缘（12px 卡头内距）`,
+  ).toBeLessThanOrEqual(13)
+  // 占位回收：.mk（宽 14 + flex gap 8 = 22px）隐藏后，AC 文本列回到紧贴 aid 列的位置
+  expect(
+    Math.abs(state.txLeft - (state.aidLeft + state.aidWidth + 8)),
+    `段 ${segment} AC 文本列应回到无达成符位置（22px 达成符列已回收）`,
+  ).toBeLessThanOrEqual(0.5)
+  fs.appendFileSync(
+    acMarkHideEvidenceFile(),
+    `${JSON.stringify({ ts: new Date().toISOString(), segment, ...state, hidden: true })}\n`,
   )
 }
 
@@ -236,6 +387,8 @@ interface SegmentDef {
   readonly shellPrepare?: (page: Page) => Promise<void>
   /** 进入页段状态：原型侧 */
   readonly protoPrepare?: (page: Page) => Promise<void>
+  /** AC 达成符隐藏（契约 §2.4「不呈现的内容」）：仅段 8 适用 */
+  readonly hideAcMarks?: boolean
 }
 
 const OVERVIEW_VIEWPORT: { width: number; height: number } = {
@@ -385,6 +538,7 @@ const SEGMENTS: readonly SegmentDef[] = [
       shell: '[data-dswf-workbench-main]',
       proto: '#page-detail',
     },
+    hideAcMarks: true,
     shellPrepare: async (page) => {
       const shell = await shellOverviewReady(page)
       await shell
@@ -523,6 +677,12 @@ test.describe('原型对照：独立壳同数据集逐页段逐像素比对', ()
       // 字族影响文本排版，注入必须先于 fit 与截图。
       await injectPrototypeFontOverride(protoPage, shellPage)
       await fontParityProbe(protoPage, shellPage, segment.snapshot)
+      // AC 达成符前提（契约 §2.4「不呈现的内容」）：隐藏达成符列/卡头计数/锚点三态色并探针证明生效，
+      // 达成符列影响 AC 文本列几何（22px 位移），注入必须先于 fit 与截图。
+      if (segment.hideAcMarks === true) {
+        await hidePrototypeAcMarks(protoPage)
+        await acMarkHideProbe(protoPage, segment.snapshot)
+      }
       // 同视口收敛（段级子图：壳段尺寸为准）＋ 确定性前提（字体就绪、滚动归零）
       const fit = segment.fit ?? {
         shell: segment.shellSel,
