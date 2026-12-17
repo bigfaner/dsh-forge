@@ -11,7 +11,13 @@
 // 运行时隐藏 .mk 达成符列（占位回收，AC 文本列回到无达成符位置）、卡头「N/N 达成 · N 被承载」计数、
 // 锚点达成/未达成/未覆盖三态色（归一中性色，锚点本体与连线几何保留），不动原型源文件、不改容差，
 // 截图前经 computedStyle 探针断言隐藏生效并留证。仅段 8（AC 连线视图）适用。
-// 反例注入：?visual-delta=padding|tint|font 三档——任一档开启对应页段比对即红（§8.4）。
+// 结构替代段（契约 §2.4「退到结构/几何断言的页段」，fix-13 登记）：段 5（需关注块）跳过逐像素比对——
+// 壳侧按 spec D2 / ui-usage §5 分三域子区块、原型平铺，条目数与 AC 派生行的有无不计入差异（用户裁决
+// 2026-12-17），maxDiffPixelRatio 无法表达该规格驱动差异——改以几何/行形态断言组为验收口径
+// （块尺寸 530×388、列表区内滚、三类行行高/字号/状态点与标签位置与原型一致），探针数据取自原型页
+// 同视口，test.info().annotations 带因跳过留痕，取证落 .forge/tmp/m2-evidence/fix-13/。
+// 反例注入：?visual-delta=padding|tint|font 三档——逐像素段任一档开启对应页段比对即红（§8.4）；
+// 结构替代段由段内几何/行形态断言承担同款可红性（padding 改行内偏移、tint 改块底色、font 改卡头字号）。
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -70,6 +76,13 @@ function attentionAlignEvidenceFile(): string {
   const dir = path.join(mainRepoRoot(), '.forge/tmp/m2-evidence/fix-12')
   fs.mkdirSync(dir, { recursive: true })
   return path.join(dir, 'attention-rows-align.ndjson')
+}
+
+/** 段 5 结构替代段几何探针取证落 .forge/tmp/m2-evidence/fix-13/（主检出侧，不入 git），NDJSON 逐行追加。 */
+function attentionGeometryEvidenceFile(): string {
+  const dir = path.join(mainRepoRoot(), '.forge/tmp/m2-evidence/fix-13')
+  fs.mkdirSync(dir, { recursive: true })
+  return path.join(dir, 'attention-geometry.ndjson')
 }
 
 interface FontFamilyProbe {
@@ -340,6 +353,187 @@ async function attentionAlignProbe(
   )
 }
 
+/**
+ * 段 5 结构替代段几何/行形态探针（契约 §2.4 结构替代段登记）：同一形态面在壳与原型两侧各测一份，
+ * 断言逐项对照。取首个行代表行形态（两侧行结构同构：状态点 + 标题 + 次行）。
+ */
+interface AttentionGeomState {
+  /** 块容器宽高（clientWidth/clientHeight，px） */
+  readonly blockW: number
+  readonly blockH: number
+  /** 块底色（computed backgroundColor——tint 档的可红面） */
+  readonly blockBg: string
+  /** 卡头标题字号（computed fontSize——font 档的可红面） */
+  readonly headerFontSize: string
+  /** 列表区内滚（scrollHeight > clientHeight） */
+  readonly listScrolls: boolean
+  /** 行数与首行形态 */
+  readonly rowCount: number
+  readonly rowHeight: number
+  readonly rowFontSize: string
+  /** 状态点相对行左/上偏移与满径（px） */
+  readonly dotLeft: number
+  readonly dotTop: number
+  readonly dotSize: number
+  /** 标签（标题块）相对行左偏移与次行字号 */
+  readonly titleLeft: number
+  readonly trailFontSize: string
+}
+
+/** 壳侧需关注块形态探针（[data-dswf-block-kind="attention"]）。 */
+async function attentionShellGeomStateOf(
+  page: Page,
+): Promise<AttentionGeomState> {
+  return page.evaluate<AttentionGeomState>(() => {
+    const block = document.querySelector('[data-dswf-block-kind="attention"]')
+    if (block === null) throw new Error('壳侧需关注块不存在')
+    const head = block.querySelector('.dswf-block-head-title')
+    if (head === null) throw new Error('壳侧需关注卡头标题不存在')
+    const row = block.querySelector('[data-dswf-att-row]')
+    if (row === null) throw new Error('壳侧需关注块无行')
+    const dot = row.querySelector('.dswf-att-dot')
+    const title = row.querySelector('.dswf-att-title')
+    const trail = row.querySelector('.dswf-att-trail')
+    if (dot === null || title === null || trail === null) {
+      throw new Error('壳侧需关注行缺状态点/标题/次行')
+    }
+    const rowRect = row.getBoundingClientRect()
+    const dotRect = dot.getBoundingClientRect()
+    const titleRect = title.getBoundingClientRect()
+    const lists = [...block.querySelectorAll('[data-dswf-scroll-list]')]
+    return {
+      blockW: block.getBoundingClientRect().width,
+      blockH: block.getBoundingClientRect().height,
+      blockBg: getComputedStyle(block).backgroundColor,
+      headerFontSize: getComputedStyle(head).fontSize,
+      listScrolls: lists.some((l) => l.scrollHeight > l.clientHeight),
+      rowCount: block.querySelectorAll('[data-dswf-att-row]').length,
+      rowHeight: rowRect.height,
+      rowFontSize: getComputedStyle(row).fontSize,
+      dotLeft: dotRect.left - rowRect.left,
+      dotTop: dotRect.top - rowRect.top,
+      dotSize: dotRect.width,
+      titleLeft: titleRect.left - rowRect.left,
+      trailFontSize: getComputedStyle(trail).fontSize,
+    }
+  })
+}
+
+/** 原型侧需关注块形态探针（#ga-att：.blk-h 卡头 / .att-row 行 / .sdot 状态点 / .ti+.own 标签）。 */
+async function attentionProtoGeomStateOf(
+  page: Page,
+): Promise<AttentionGeomState> {
+  return page.evaluate<AttentionGeomState>(() => {
+    const block = document.querySelector('#ga-att')
+    if (block === null) throw new Error('#ga-att 不存在')
+    const head = block.querySelector('.blk-h')
+    if (head === null) throw new Error('原型需关注卡头不存在')
+    const row = block.querySelector('.att-row')
+    if (row === null) throw new Error('原型需关注块无行')
+    const dot = row.querySelector('.sdot')
+    const title = row.querySelector('.ti')
+    const trail = row.querySelector('.own')
+    if (dot === null || title === null || trail === null) {
+      throw new Error('原型需关注行缺状态点/标题/次行')
+    }
+    const list = block.querySelector('#attList')
+    if (list === null) throw new Error('#attList 不存在')
+    const rowRect = row.getBoundingClientRect()
+    const dotRect = dot.getBoundingClientRect()
+    const titleRect = title.getBoundingClientRect()
+    return {
+      blockW: block.getBoundingClientRect().width,
+      blockH: block.getBoundingClientRect().height,
+      blockBg: getComputedStyle(block).backgroundColor,
+      headerFontSize: getComputedStyle(head).fontSize,
+      listScrolls: list.scrollHeight > list.clientHeight,
+      rowCount: block.querySelectorAll('.att-row').length,
+      rowHeight: rowRect.height,
+      rowFontSize: getComputedStyle(row).fontSize,
+      dotLeft: dotRect.left - rowRect.left,
+      dotTop: dotRect.top - rowRect.top,
+      dotSize: dotRect.width,
+      titleLeft: titleRect.left - rowRect.left,
+      trailFontSize: getComputedStyle(trail).fontSize,
+    }
+  })
+}
+
+/**
+ * 段 5 结构替代段断言组（契约 §2.4 结构替代段登记，探针数据驱动）：
+ * ①块尺寸 530×388（壳侧精确值，原型侧一致 ±1px）；②壳侧列表区内滚、块体不被行数撑高；
+ * ③首行行高（±1px）/行字号/状态点满径与左右上偏移（±1px）/标签左偏移/次行字号与原型一致；
+ * ④卡头字号与块底色两侧一致。padding 档改壳侧行内偏移、tint 档改壳侧块底色、font 档改壳侧卡头
+ * 字号——三档均可弄坏本组断言（可红性守卫）。NDJSON 留证。
+ */
+async function attentionGeometryProbe(
+  protoPage: Page,
+  shellPage: Page,
+  segment: string,
+): Promise<void> {
+  const shell = await attentionShellGeomStateOf(shellPage)
+  const proto = await attentionProtoGeomStateOf(protoPage)
+  expect(
+    Math.abs(shell.blockW - 530),
+    `段 ${segment} 壳侧需关注块宽应为 530px（0.5px 描边取整 ±1px）`,
+  ).toBeLessThanOrEqual(1)
+  expect(
+    shell.blockH,
+    `段 ${segment} 壳侧需关注块高应为 388px（定高行轨道）`,
+  ).toBe(388)
+  expect(
+    Math.abs(proto.blockW - shell.blockW),
+    `段 ${segment} 原型块宽应与壳一致（±1px）`,
+  ).toBeLessThanOrEqual(1)
+  expect(
+    Math.abs(proto.blockH - shell.blockH),
+    `段 ${segment} 原型块高应与壳一致（±1px，块体不被行数撑高）`,
+  ).toBeLessThanOrEqual(1)
+  expect(
+    shell.listScrolls,
+    `段 ${segment} 壳侧需关注列表应区内滚（scrollHeight > clientHeight）`,
+  ).toBe(true)
+  expect(proto.headerFontSize, `段 ${segment} 卡头字号应与壳一致`).toBe(
+    shell.headerFontSize,
+  )
+  expect(proto.blockBg, `段 ${segment} 块底色应与壳一致`).toBe(shell.blockBg)
+  expect(
+    proto.rowCount,
+    `段 ${segment} 原型页三类口径行应在场（对照前提）`,
+  ).toBeGreaterThan(0)
+  expect(shell.rowCount, `段 ${segment} 壳侧需关注行应在场`).toBeGreaterThan(0)
+  expect(
+    Math.abs(proto.rowHeight - shell.rowHeight),
+    `段 ${segment} 行高应与原型一致（±1px）`,
+  ).toBeLessThanOrEqual(1)
+  expect(proto.rowFontSize, `段 ${segment} 行字号应与原型一致`).toBe(
+    shell.rowFontSize,
+  )
+  expect(
+    Math.abs(proto.dotLeft - shell.dotLeft),
+    `段 ${segment} 状态点左偏移应与原型一致（±1px）`,
+  ).toBeLessThanOrEqual(1)
+  expect(
+    Math.abs(proto.dotTop - shell.dotTop),
+    `段 ${segment} 状态点上偏移应与原型一致（±1px）`,
+  ).toBeLessThanOrEqual(1)
+  expect(
+    Math.abs(proto.dotSize - shell.dotSize),
+    `段 ${segment} 状态点满径应与原型一致（±1px）`,
+  ).toBeLessThanOrEqual(1)
+  expect(
+    Math.abs(proto.titleLeft - shell.titleLeft),
+    `段 ${segment} 标签左偏移应与原型一致（±1px）`,
+  ).toBeLessThanOrEqual(1)
+  expect(proto.trailFontSize, `段 ${segment} 次行字号应与原型一致`).toBe(
+    shell.trailFontSize,
+  )
+  fs.appendFileSync(
+    attentionGeometryEvidenceFile(),
+    `${JSON.stringify({ ts: new Date().toISOString(), segment, shell, proto, structural: true })}\n`,
+  )
+}
+
 /** 原型页（进程外独立 context；file 内容经路由注入，不触网）。 */
 async function openPrototypePage(
   browser: import('@playwright/test').Browser,
@@ -390,7 +584,7 @@ async function fontsReady(page: Page): Promise<void> {
 /**
  * 同视口求解：原型宿主框架自带会话侧栏/会话区固定 chrome，视口 → 页段容器尺寸线性相关。
  * 两次探测求 chrome 常数，再令原型视口 = 壳段容器宽高 + chrome，使两侧被比段容器同宽同高
- * （element 截图尺寸一致——逐像素比对的前提）。
+ * （element 截图尺寸一致——逐像素比对的前提；结构替代段的几何对照同用此前提）。
  */
 async function fitPrototypeViewport(
   protoPage: Page,
@@ -469,6 +663,8 @@ interface SegmentDef {
   readonly hideAcMarks?: boolean
   /** 需关注三类口径对齐（契约 §2.4「需关注块行构成（段 5）」）：仅段 5 适用 */
   readonly alignAttentionRows?: boolean
+  /** 结构替代段（契约 §2.4「退到结构/几何断言的页段」，fix-13）：跳过逐像素比对，以几何/行形态断言组为验收口径——仅段 5 适用 */
+  readonly structuralOnly?: boolean
 }
 
 const OVERVIEW_VIEWPORT: { width: number; height: number } = {
@@ -558,6 +754,7 @@ const SEGMENTS: readonly SegmentDef[] = [
     protoPrepare: (page) => page.setViewportSize(OVERVIEW_VIEWPORT),
   },
   {
+    // 结构替代段（契约 §2.4，fix-13）：不做逐像素判定，几何/行形态断言组为验收口径
     snapshot: ['prototype', 'seg-05-attention.png'].join('/'),
     protoSel: '#ga-att',
     shellSel: '[data-dswf-block-kind="attention"]',
@@ -567,6 +764,7 @@ const SEGMENTS: readonly SegmentDef[] = [
       proto: '#page-overview',
     },
     alignAttentionRows: true,
+    structuralOnly: true,
     shellPrepare: async (page) => {
       await shellOverviewReady(page)
     },
@@ -791,6 +989,16 @@ test.describe('原型对照：独立壳同数据集逐页段逐像素比对', ()
       await fontsReady(shellPage)
       await resetScroll(protoPage, segment.protoSel)
       await resetScroll(shellPage, segment.shellSel)
+      // 结构替代段（契约 §2.4，fix-13）：带因跳过逐像素比对，几何/行形态断言组为验收口径
+      if (segment.structuralOnly === true) {
+        testInfo.annotations.push({
+          type: 'notice',
+          description:
+            '结构替代段（契约 §2.4「退到结构/几何断言的页段」，fix-13 登记）：跳过 maxDiffPixelRatio 逐像素比对——壳侧三域子区块 vs 原型平铺、条目数与 AC 派生行有无不计入差异（用户裁决 2026-12-17），逐像素比对对该段不成立；改以几何/行形态断言组（块尺寸 530×388、列表区内滚、三类行行高/字号/状态点与标签位置）为验收口径，探针数据取自原型页同视口',
+        })
+        await attentionGeometryProbe(protoPage, shellPage, segment.snapshot)
+        return
+      }
       await capturePrototypeBaseline(
         testInfo,
         segment.snapshot,
