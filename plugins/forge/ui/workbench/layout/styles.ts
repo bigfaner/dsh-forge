@@ -63,7 +63,10 @@ export const WORKBENCH_LAYOUT_CSS = `
 .dswf-wb { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: var(--dsw-font-s-14); }
 .dswf-wb-toolbar { flex: none; display: flex; align-items: center; gap: ${T.sm}; min-width: 0; height: ${T.head36}; padding: 0 ${T.lg}; border-bottom: ${STROKE} var(--dsw-alias-border-l2); }
 .dswf-wb-body { flex: 1 1 auto; display: flex; min-height: 0; }
-.dswf-wb-main { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: ${T.md}; }
+/* 主区内距：水平 16px = --dsw-radius-lg 同刻度（原型页面容器 #page-overview/#page-detail 水平内距 16px，
+   原型 L121/L123）；垂直为页面共享壳体单值——取 12px（--dsw-radius-md，与原型详情页顶部及概览页底部一致，
+   原型概览顶部 10px / 详情底部 40px 为逐页自绘刻度，单值壳不逐页改写） */
+.dswf-wb-main { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: ${T.md} ${T.lg}; }
 .dswf-wb-overlays { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
 .dswf-wb-overlays > * { pointer-events: auto; }
 .dswf-wb-session { flex: 0 0 auto; display: flex; flex-direction: column; min-height: 0; width: ${T.panel336}; border-left: ${STROKE} var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); overflow: hidden; }
@@ -78,6 +81,10 @@ export const WORKBENCH_LAYOUT_CSS = `
 [data-dswf-arrange='side-by-side'] .dswf-wb-blocks > :nth-child(1),
 [data-dswf-arrange='side-by-side'] .dswf-wb-blocks > :nth-child(4) { grid-column: 1 / -1; }
 .dswf-wb-block { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: ${T.blockMin}; border: ${STROKE} var(--dsw-alias-border-l4); border-radius: ${T.md}; background: var(--dsw-alias-bg-base); box-shadow: ${T.cardShadow}; overflow: hidden; }
+/* 块组包装层不自绘卡面：块组格子恒承载自带卡面的业务块组件（frame 包装 section 与内层
+   .dswf-wb-block 同类），包装层再画描边即双层卡——原型被比元素为单层卡本体。仅当格内确有
+   嵌套块卡时托平（夹具占位块无嵌套卡，包装层仍是其卡面） */
+.dswf-wb-blocks > .dswf-wb-block:has(> .dswf-wb-block-body .dswf-wb-block) { border: none; box-shadow: none; background: none; border-radius: 0; }
 /* 概览四块行最小高：三行 388/388/444（design.md §2；缺陷行含统计栏取 444） */
 ${minHeightRule('row388')}
 ${minHeightRule('row444')}

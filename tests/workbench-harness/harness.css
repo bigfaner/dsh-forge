@@ -114,29 +114,6 @@ body {
   font-size: var(--dsw-font-xs-13-font-size);
 }
 
-/* 原型对照场景壳侧容器几何对齐（卡 29 宽差真实来源，两处复合）：
-   ① 原型页面容器 #page-overview/#page-detail 水平内距 16px（--dsw-radius-lg 同刻度），
-      产品 .dswf-wb-main 用 T.md = --dsw-radius-md（12px）——同视口下壳侧页段内容区
-      恒比原型宽 2×(16−12)=8px（1079 vs 1071）。
-   ② 概览块双层卡：壳侧块卡内嵌于框架包装 section.dswf-wb-block（自带同款描边）内，
-      包装层描边使被比的内层块卡恒窄 2px（1069 vs 1071）；原型被比元素 .blk 即单层卡本体。
-   对照只在 prototype 数据集场景逐像素进行：夹具在该场景把壳侧页面容器水平内距对齐到
-   原型同刻度，并抹掉框架包装层的自绘卡面（描边/阴影/底色/圆角），使被比元素与原型
-   同为单层卡。 */
-.dswf-fx-app[data-dswf-fixture-dataset='prototype'] .dswf-wb-main {
-  padding-left: var(--dsw-radius-lg);
-  padding-right: var(--dsw-radius-lg);
-}
-
-.dswf-fx-app[data-dswf-fixture-dataset='prototype']
-  .dswf-wb-blocks
-  > .dswf-wb-block {
-  border: none;
-  box-shadow: none;
-  background: none;
-  border-radius: 0;
-}
-
 /* visual-delta 反例注入三档（test-strategy §8.4）：任一档开启 → 对应页段比对即红——
    证明逐像素阈值可被真实视觉差触发而非恒绿。注入只落测试壳自绘面，不触产品代码。 */
 .dswf-fx-app[data-dswf-visual-delta='padding'] .dswf-wb-block-body {
