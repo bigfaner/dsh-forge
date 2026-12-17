@@ -34,6 +34,9 @@ const ATTENTION_CSS = `
 .dswf-wb .dswf-att-title { display: block; }
 .dswf-wb .dswf-att-trail { display: block; margin-top: 2px; font: var(--dsw-font-xxs-12); font-size: 11px; line-height: 20px; color: var(--dsw-alias-label-caption); }
 .dswf-wb .dswf-att-degraded { padding: 10px 14px; display: flex; align-items: center; gap: 10px; font: var(--dsw-font-xs-13); color: var(--dsw-alias-label-caption); }
+/* 堆叠态收敛：原型 #page-overview.stacked .lst{max-height:340px}（原型 L177）把整块列表区收敛到 340 帽内滚、
+   块体不被行数撑高——壳三域子区块在受限列表区内按 flex 收缩、各自内滚（块体 = 卡头 + ≤340 列表区，与原型同语义） */
+.dswf-wb[data-dswf-arrange='stacked'] [data-dswf-attention-body] { max-height: 340px; }
 `
 
 const DOT_STATE_BY_TONE: Readonly<Record<AttentionTone, StateDotState>> = {

@@ -85,6 +85,13 @@ function attentionGeometryEvidenceFile(): string {
   return path.join(dir, 'attention-geometry.ndjson')
 }
 
+/** 概览复合段需关注块屏蔽取证落 .forge/tmp/m2-evidence/fix-14/（主检出侧，不入 git），NDJSON 逐行追加。 */
+function attentionMaskEvidenceFile(): string {
+  const dir = path.join(mainRepoRoot(), '.forge/tmp/m2-evidence/fix-14')
+  fs.mkdirSync(dir, { recursive: true })
+  return path.join(dir, 'attention-mask.ndjson')
+}
+
 interface FontFamilyProbe {
   /** 正文计算字族（body computedStyle.fontFamily） */
   readonly body: string
@@ -534,6 +541,27 @@ async function attentionGeometryProbe(
   )
 }
 
+/**
+ * 段 5 登记差屏蔽探针（fix-14，概览复合段）：两侧需关注块均在场（屏蔽前提）即过；NDJSON 留证。
+ * 屏蔽本体由 toHaveScreenshot / 基线录制的 mask 选项承担（两侧同屏蔽 → 同色块，比对零贡献）。
+ */
+async function attentionMaskProbe(
+  protoPage: Page,
+  shellPage: Page,
+  segment: string,
+): Promise<void> {
+  const protoCount = await protoPage.locator('#ga-att').count()
+  const shellCount = await shellPage
+    .locator('[data-dswf-block-kind="attention"]')
+    .count()
+  expect(protoCount, `段 ${segment} 原型页需关注块应在场（屏蔽前提）`).toBe(1)
+  expect(shellCount, `段 ${segment} 壳侧需关注块应在场（屏蔽前提）`).toBe(1)
+  fs.appendFileSync(
+    attentionMaskEvidenceFile(),
+    `${JSON.stringify({ ts: new Date().toISOString(), segment, protoCount, shellCount, masked: true })}\n`,
+  )
+}
+
 /** 原型页（进程外独立 context；file 内容经路由注入，不触网）。 */
 async function openPrototypePage(
   browser: import('@playwright/test').Browser,
@@ -628,17 +656,20 @@ async function resetScroll(page: Page, sel: string): Promise<void> {
   })
 }
 
-/** 首跑基线录制：基线缺失时从原型页段截得并写入快照路径（基线 = 原型同一数据集录得）。 */
+/** 首跑基线录制：基线缺失时从原型页段截得并写入快照路径（基线 = 原型同一数据集录得，屏蔽段同口径）。 */
 async function capturePrototypeBaseline(
   testInfo: import('@playwright/test').TestInfo,
   name: string,
   protoPage: Page,
   protoSel: string,
+  mask?: readonly import('@playwright/test').Locator[],
 ): Promise<void> {
   const snapshotPath = testInfo.snapshotPath(name)
   if (fs.existsSync(snapshotPath)) return
   fs.mkdirSync(path.dirname(snapshotPath), { recursive: true })
-  const png = await protoPage.locator(protoSel).screenshot({ scale: 'css' })
+  const png = await protoPage
+    .locator(protoSel)
+    .screenshot({ scale: 'css', mask: mask?.filter((m) => m !== undefined) })
   fs.writeFileSync(snapshotPath, png)
 }
 
@@ -661,8 +692,13 @@ interface SegmentDef {
   readonly protoPrepare?: (page: Page) => Promise<void>
   /** AC 达成符隐藏（契约 §2.4「不呈现的内容」）：仅段 8 适用 */
   readonly hideAcMarks?: boolean
-  /** 需关注三类口径对齐（契约 §2.4「需关注块行构成（段 5）」）：仅段 5 适用 */
+  /** 需关注三类口径对齐（契约 §2.4「需关注块行构成（段 5）」）：段 5 与概览复合段（段 1/2）适用——
+   *  复合段内的需关注块同样按三类口径过滤原型数据集（fix-14：已登记的规格驱动差不在复合段复记） */
   readonly alignAttentionRows?: boolean
+  /** 段 5 登记差不计入（fix-14）：概览复合段（段 1/2）把需关注块区域从逐像素比对中屏蔽——
+   *  壳三域子区块 vs 原型平铺（用户裁决 2026-12-17 登记的规格驱动差）是位置性差异，行过滤注入
+   *  无法消去；按段 5「不计入差异」同一口径，两侧（壳块 + 原型块）同屏蔽，基线同口径录得 */
+  readonly maskAttentionBlock?: boolean
   /** 结构替代段（契约 §2.4「退到结构/几何断言的页段」，fix-13）：跳过逐像素比对，以几何/行形态断言组为验收口径——仅段 5 适用 */
   readonly structuralOnly?: boolean
 }
@@ -690,6 +726,8 @@ const SEGMENTS: readonly SegmentDef[] = [
     protoSel: '#page-overview',
     shellSel: '[data-dswf-workbench-main]',
     tolerance: 0.01,
+    alignAttentionRows: true,
+    maskAttentionBlock: true,
     shellPrepare: async (page) => {
       await shellOverviewReady(page)
     },
@@ -704,6 +742,8 @@ const SEGMENTS: readonly SegmentDef[] = [
     protoSel: '#page-overview',
     shellSel: '[data-dswf-workbench-main]',
     tolerance: 0.01,
+    alignAttentionRows: true,
+    maskAttentionBlock: true,
     shellPrepare: async (page) => {
       const shell = await shellOverviewReady(page)
       await shell
@@ -980,6 +1020,10 @@ test.describe('原型对照：独立壳同数据集逐页段逐像素比对', ()
         ).toBeGreaterThan(0)
         await attentionAlignProbe(protoPage, segment.snapshot)
       }
+      // 段 5 登记差屏蔽前提（fix-14）：复合段两侧需关注块均在场并留证，屏蔽随截图选项生效
+      if (segment.maskAttentionBlock === true) {
+        await attentionMaskProbe(protoPage, shellPage, segment.snapshot)
+      }
       // 同视口收敛（段级子图：壳段尺寸为准）＋ 确定性前提（字体就绪、滚动归零）
       const fit = segment.fit ?? {
         shell: segment.shellSel,
@@ -999,11 +1043,20 @@ test.describe('原型对照：独立壳同数据集逐页段逐像素比对', ()
         await attentionGeometryProbe(protoPage, shellPage, segment.snapshot)
         return
       }
+      // 段 5 登记差不计入（fix-14）：概览复合段屏蔽两侧需关注块区域（基线与比对同口径）
+      const screenshotMask =
+        segment.maskAttentionBlock === true
+          ? [
+              shellPage.locator('[data-dswf-block-kind="attention"]'),
+              protoPage.locator('#ga-att'),
+            ]
+          : undefined
       await capturePrototypeBaseline(
         testInfo,
         segment.snapshot,
         protoPage,
         segment.protoSel,
+        screenshotMask,
       )
       await expect(shellPage.locator(segment.shellSel)).toHaveScreenshot(
         segment.snapshot,
@@ -1013,6 +1066,7 @@ test.describe('原型对照：独立壳同数据集逐页段逐像素比对', ()
           scale: 'css',
           animations: 'disabled',
           caret: 'hide',
+          mask: screenshotMask,
         },
       )
     })

@@ -114,6 +114,11 @@ ${minHeightRule('row444')}
    arrange 标记在 .dswf-wb 根元素上，此处直选后代小件 */
 .dswf-wb[data-dswf-arrange='stacked'] .dswf-scroll-list { max-height: 340px; /* dsw-raw 原型 stacked .lst 上限（原型 L177，官方无此尺度令牌） */ }
 .dswf-wb[data-dswf-arrange='stacked'] .dswf-bg-list { max-height: 340px; /* dsw-raw 原型 stacked .bug-list-pane 上限（原型 L254） */ border-top: ${STROKE} var(--dsw-alias-border-l2); }
+.dswf-wb[data-dswf-arrange='stacked'] [data-dswf-roadmap] .dswf-scroll-list { max-height: 420px; /* dsw-raw 原型 .rm-acc 上限（原型 L178）——Roadmap 列表（含展开明细）不受 stacked .lst 340 上限约束，恒 420 帽 */ }
+/* 堆叠态块体按内容高：原型 .ov-grid.stacked rows:none（L156-157）+ .blk min-height:0（L159）——
+   388/444 行最小高是并排行轨道（minHeightRule 的并排语义），堆叠态概览四块随内容收放 */
+[data-dswf-arrange='stacked'] .dswf-wb-blocks .dswf-wb-block[data-dswf-block-kind] { min-height: 0; }
+.dswf-wb[data-dswf-arrange='stacked'] .dswf-block-head-title { line-height: var(--dsw-font-s-14-line-height); /* dsw-raw 原型 .blk-h 标题行继承 body 22px 行高（原型 L160-161/L43 无行高声明）——窄宽工具行落第二行的换行卡头逐位对齐；并排态卡头单行由 min-height 36 收束不受影响 */ }
 
 /* 主区占位条目（M2 布局卡：块内容后续任务接入真实读面时整体替换） */
 .dswf-wb .dswf-ph-row { flex: none; display: flex; flex-direction: column; gap: ${T.xs}; padding: ${T.sm} 0; border-bottom: ${STROKE} var(--dsw-alias-border-l2); font: var(--dsw-font-xs-13); color: var(--dsw-alias-label-primary); }
@@ -138,7 +143,7 @@ ${minHeightRule('row444')}
 .dswf-wb .dswf-block-head-count { flex: none; font: var(--dsw-font-xxxs-11); font-weight: 400; color: var(--dsw-alias-label-caption); white-space: nowrap; }
 .dswf-wb .dswf-block-head-trailing { margin-left: auto; display: flex; align-items: center; gap: 6px; /* dsw-raw 原型 .blk-tools 6px 间距（原型 L165，官方无此尺度令牌） */ white-space: nowrap; }
 
-.dswf-wb .dswf-scroll-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; padding: 0 0 ${T.md}; /* 水平内距归零：行自带 14px 内距（原型 .lst 无水平内距，L175） */ }
+.dswf-wb .dswf-scroll-list { flex: 1 1 auto; min-height: 0; box-sizing: border-box; /* 堆叠态 max-height 帽为外高口径（原型 .lst/.rm-acc 无底内距、帽即总高）——content-box 会把底部 12px 内距加到帽外（352 vs 340） */ display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; padding: 0 0 ${T.md}; /* 水平内距归零：行自带 14px 内距（原型 .lst 无水平内距，L175） */ }
 .dswf-wb .dswf-scroll-list.is-empty { justify-content: center; }
 .dswf-wb .dswf-scroll-list-body { flex: none; display: flex; flex-direction: column; }
 .dswf-wb .dswf-scroll-list-more { flex: none; display: block; width: 100%; border: none; background: transparent; font: var(--dsw-font-xs-13); color: var(--dsw-alias-label-secondary); padding: ${T.sm} 0; border-radius: ${T.sm}; cursor: pointer; }
