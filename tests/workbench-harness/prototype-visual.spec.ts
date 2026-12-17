@@ -413,6 +413,11 @@ const SEGMENTS: readonly SegmentDef[] = [
       await shell
         .locator('[data-dswf-spec-row="forge-workbench-business-page"]')
         .click()
+      await shell
+        .locator("[data-dswf-goal-task-card] [role='tab']")
+        .filter({ hasText: 'DAG' })
+        .click()
+      await shell.waitForSelector('[data-dswf-goal-pane="dag"]:not([hidden])')
       return undefined
     },
     skipIf: async (page) => {
@@ -443,6 +448,13 @@ const SEGMENTS: readonly SegmentDef[] = [
       await shell
         .locator('[data-dswf-spec-row="forge-workbench-business-page"]')
         .click()
+      await shell
+        .locator("[data-dswf-goal-task-card] [role='tab']")
+        .filter({ hasText: '泳道' })
+        .click()
+      await shell.waitForSelector(
+        '[data-dswf-goal-pane="swimlane"]:not([hidden])',
+      )
       return undefined
     },
     skipIf: async (page) => {

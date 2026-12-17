@@ -22,7 +22,10 @@ import type {
   AttentionDrill,
 } from '../blocks/attention/attention-model.js'
 import { BugsBlock } from '../blocks/project/bugs-block.js'
-import { GoalTaskBody } from '../blocks/task-loop/goal-task-card.js'
+import {
+  GoalTaskBody,
+  GoalTaskCard,
+} from '../blocks/task-loop/goal-task-card.js'
 import { DagView } from '../blocks/task-loop/dag-view.js'
 import { SwimlaneView } from '../blocks/task-loop/swimlane-view.js'
 import { RetroCard } from '../blocks/task-loop/retro-card.js'
@@ -471,8 +474,6 @@ function DetailViewContent(props: {
   readonly slug: string
   readonly bundle: SpecDetailBundle | null
   readonly unavailable: boolean
-  readonly taskView: GoalTaskView
-  readonly onTaskViewChange: (view: GoalTaskView) => void
 }): ReactElement | null {
   const bundle = props.bundle
   if (props.unavailable || bundle === null) return null
@@ -490,7 +491,7 @@ function DetailViewContent(props: {
         updatedAt: bundle.spec.updatedAt,
       }}
       goalsTasks={
-        <GoalTaskBody
+        <GoalTaskCard
           goals={goalsViewsOf(bundle.spec.goals)}
           tasks={tasksViewsOf(
             bundle.tasks,
@@ -499,8 +500,6 @@ function DetailViewContent(props: {
           )}
           sessionSummary={props.handles?.sessionSummary}
           variant="detail"
-          view={props.taskView}
-          onViewChange={props.onTaskViewChange}
           renderDagView={(openTask) => (
             <DagView
               cards={bundle.tasks}
@@ -917,8 +916,6 @@ export function ForgeWorkbenchPage(
             slug={detailSlug}
             bundle={detail.data}
             unavailable={detail.phase === 'unavailable'}
-            taskView={modals.taskView}
-            onTaskViewChange={modals.setTaskView}
           />
         ) : null
       }
