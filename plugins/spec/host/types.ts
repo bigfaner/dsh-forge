@@ -17,6 +17,7 @@ export type {
 } from './db/row-types.js'
 export type { GoalStatus } from './domain/status-machines.js'
 export type { MoveMilestoneResult } from './domain/specs/milestone-service.js'
+export type { DocTreeNode } from './domain/specs/doc-tree.js'
 export type {
   AcProjectionDto,
   SpecBoardDto,
@@ -38,5 +39,12 @@ export type {
   RoadmapMutateAction,
   RoadmapMutateSnapshot,
   RoadmapSnapshot,
+} from './assembly/typert-remotes.js'
+export type {
+  DocTreeDto,
+  MilestoneAcAlignmentDto,
+  MilestoneDetailDto,
+  MilestoneLinkedSpecDto,
+  PendingDecisionDto,
 } from './assembly/typert-remotes.js'
 export type { AcProjectionRow, AcProjectionState } from './tools/projection.js'
