@@ -1,9 +1,12 @@
-﻿// 视觉原型比对（test-strategy §8 / 契约 §2）：独立壳以原型同一数据集（prototype-dataset）
+// 视觉原型比对（test-strategy §8 / 契约 §2）：独立壳以原型同一数据集（prototype-dataset）
 // 在对照页段清单内逐页段、同视口截图，与 design/prototype/index.html 对应页段逐像素比对。
 // 基线 = 原型页段截图（首次运行从原型录得，落 __screenshots__/prototype/ 入 git）；
 // 容差按 §8.3：概览整段 maxDiffPixelRatio 0.01、块级段 0.005、threshold 0.2。
 // 官方件映射豁免（SegmentedControl ↔ .tt-seg）按契约 §2.4：段 8/9 的页签部分不对原型逐像素比对，
 // 比对取壳的 goal-pane 内容区与原型对应 pane。
+// 字族豁免（契约 §2.4，用户裁决 2026-12-17）：原型 body 自带系统字族栈，与壳 var(--dsw-font-family)
+// 不同产生全字形光栅底噪——对照时给原型页运行时注入字族覆盖（正文与等宽均取壳侧令牌解析值，
+// 不动原型源文件、不改容差），截图前经 computedStyle 探针断言两侧一致并留证。
 // 反例注入：?visual-delta=padding|radius|font 三档——任一档开启对应页段比对即红（§8.4）。
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -16,6 +19,15 @@ const WORKTREE_ROOT = path.resolve(HERE, '../..')
 
 const PROTO_HREF = '/prototype/index.html'
 
+function mainRepoRoot(): string {
+  const commonDir = execFileSync('git', ['rev-parse', '--git-common-dir'], {
+    cwd: WORKTREE_ROOT,
+  })
+    .toString()
+    .trim()
+  return path.resolve(WORKTREE_ROOT, commonDir, '..')
+}
+
 function prototypeSource(): string {
   const local = path.join(
     WORKTREE_ROOT,
@@ -23,14 +35,8 @@ function prototypeSource(): string {
   )
   if (fs.existsSync(local)) return fs.readFileSync(local, 'utf8')
   // 原型正本落主检出 .forge（worktree 不复制）——经 git common dir 解析主仓根。
-  const commonDir = execFileSync('git', ['rev-parse', '--git-common-dir'], {
-    cwd: WORKTREE_ROOT,
-  })
-    .toString()
-    .trim()
-  const mainRoot = path.resolve(WORKTREE_ROOT, commonDir, '..')
   const mainPath = path.join(
-    mainRoot,
+    mainRepoRoot(),
     '.forge/specs/forge-workbench-business-page/design/prototype/index.html',
   )
   if (!fs.existsSync(mainPath)) {
@@ -40,6 +46,70 @@ function prototypeSource(): string {
 }
 
 const PROTO_HTML = prototypeSource()
+
+/** 字族取证落 .forge/tmp/m2-evidence/fix-3/（主检出侧，不入 git），NDJSON 逐行追加。 */
+function fontEvidenceFile(): string {
+  const dir = path.join(mainRepoRoot(), '.forge/tmp/m2-evidence/fix-3')
+  fs.mkdirSync(dir, { recursive: true })
+  return path.join(dir, 'font-parity.ndjson')
+}
+
+interface FontFamilyProbe {
+  /** 正文计算字族（body computedStyle.fontFamily） */
+  readonly body: string
+  /** 等宽计算字族（经 var(--ds-font-family-code, monospace) 探针求同款解析值） */
+  readonly mono: string
+}
+
+/** 字族探针：等宽取产品同款来源 var(--ds-font-family-code, monospace) 的解析值。 */
+async function fontFamilyOf(page: Page): Promise<FontFamilyProbe> {
+  return page.evaluate(() => {
+    const probe = document.createElement('span')
+    probe.style.position = 'absolute'
+    probe.style.visibility = 'hidden'
+    probe.style.fontFamily = 'var(--ds-font-family-code, monospace)'
+    document.body.appendChild(probe)
+    const mono = getComputedStyle(probe).fontFamily
+    probe.remove()
+    return { body: getComputedStyle(document.body).fontFamily, mono }
+  })
+}
+
+/**
+ * 原型页字族覆盖注入（契约 §2.4：正文与等宽取壳侧令牌解析值；注入晚于原型 <style> 故同特异性胜出）。
+ * 等宽同时覆盖 --mono（原型自绘令牌）与 --ds-font-family-code（产品令牌来源）两处消费点。
+ */
+async function injectPrototypeFontOverride(
+  protoPage: Page,
+  shellPage: Page,
+): Promise<void> {
+  const shell = await fontFamilyOf(shellPage)
+  await protoPage.addStyleTag({
+    content: `:root { --mono: ${shell.mono}; --ds-font-family-code: ${shell.mono}; }\nbody { font-family: ${shell.body}; }`,
+  })
+}
+
+/** computedStyle 探针：两侧 body 与等宽计算字族逐字一致即过；结果 NDJSON 留证。 */
+async function fontParityProbe(
+  protoPage: Page,
+  shellPage: Page,
+  segment: string,
+): Promise<void> {
+  const shell = await fontFamilyOf(shellPage)
+  const proto = await fontFamilyOf(protoPage)
+  expect(proto.body, `段 ${segment} 两侧 body 字族应一致`).toBe(shell.body)
+  expect(proto.mono, `段 ${segment} 两侧等宽字族应一致`).toBe(shell.mono)
+  fs.appendFileSync(
+    fontEvidenceFile(),
+    `${JSON.stringify({
+      ts: new Date().toISOString(),
+      segment,
+      shell,
+      proto,
+      parity: true,
+    })}\n`,
+  )
+}
 
 /** 原型页（进程外独立 context；file 内容经路由注入，不触网）。 */
 async function openPrototypePage(
@@ -437,6 +507,10 @@ test.describe('原型对照：独立壳同数据集逐页段逐像素比对', ()
       if (segment.protoPrepare !== undefined) {
         await segment.protoPrepare(protoPage)
       }
+      // 字族前提（契约 §2.4）：原型页套用壳侧字族后，先探针证明一致再收敛视口——
+      // 字族影响文本排版，注入必须先于 fit 与截图。
+      await injectPrototypeFontOverride(protoPage, shellPage)
+      await fontParityProbe(protoPage, shellPage, segment.snapshot)
       // 同视口收敛（段级子图：壳段尺寸为准）＋ 确定性前提（字体就绪、滚动归零）
       const fit = segment.fit ?? {
         shell: segment.shellSel,
