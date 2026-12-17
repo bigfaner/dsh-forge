@@ -809,7 +809,10 @@ function applyGuard(pluginDir) {
               // 提供，守卫只验插件面形状：bare 说明符给宽容桩（属性访问链容忍），相对
               // 路径 require 仍硬失败（bundle 内相对 require = 内联失守）。
               if (!spec.startsWith('.') && !spec.startsWith('/')) {
-                const stub = new Proxy(function () {}, { get: () => stub })
+                const stub = new Proxy(function () {}, {
+                  get: () => stub,
+                  apply: () => stub,
+                })
                 return stub
               }
               throw new Error(
