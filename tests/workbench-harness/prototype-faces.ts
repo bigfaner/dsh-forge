@@ -305,10 +305,9 @@ function taskDetailOf(slug: string, taskId: string): TaskDetail {
       ...(isLast && task.criteria.length > 0
         ? {
             acceptanceCriteria: task.criteria.map((criterion) => ({
-              criterion:
-                criterion.settle?.aligned === null
-                  ? (criterion.settle.text ?? '')
-                  : (AC_TEXT_BY_ID.get(criterion.ac) ?? criterion.ac),
+              // 判据文本对齐源 = AC 文本（L286 口径：原型连线画满 t.acs）——
+              // aligned:null 的结算文本不喂连线面，否则 AC 载体计数与连线相对原型缺行。
+              criterion: AC_TEXT_BY_ID.get(criterion.ac) ?? criterion.ac,
               met: criterion.settle?.met === true,
             })),
           }

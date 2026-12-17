@@ -53,12 +53,13 @@ function sessionLineOf(
 
 export function AcWireGoalCard(props: {
   readonly goal: AcWireGoalPlan
+  readonly goalIndex: number
   readonly collapsed: boolean
   readonly onToggle: (goalKey: string) => void
   readonly activeAcKey?: string
   readonly peerAcs?: ReadonlySet<string>
 }): ReactElement {
-  const { goal, collapsed, onToggle, activeAcKey, peerAcs } = props
+  const { goal, goalIndex, collapsed, onToggle, activeAcKey, peerAcs } = props
   const acClassOf = (acKey: string): string => {
     if (activeAcKey === acKey) return 'dswf-acw-ac is-active'
     return peerAcs?.has(acKey) === true ? 'dswf-acw-ac is-peer' : 'dswf-acw-ac'
@@ -84,19 +85,29 @@ export function AcWireGoalCard(props: {
       </button>
       {collapsed ? null : (
         <div className="dswf-acw-acs">
-          {goal.acs.map((ac) => (
+          {goal.acs.map((ac, acIndex) => (
             <div
               key={ac.acKey}
               className={acClassOf(ac.acKey)}
               data-dswf-acw-ac={ac.acKey}
             >
-              <span className="dswf-acw-ac-text">{ac.criterion}</span>
-              {ac.carrierTaskKeys.length > 1 ? (
-                <StatusChip
-                  status="neutral"
-                  label={`×${ac.carrierTaskKeys.length} 承载`}
-                />
-              ) : null}
+              <span className="dswf-acw-ac-id">
+                {`${goalIndex + 1}.${acIndex + 1}`}
+              </span>
+              <span className="dswf-acw-ac-text">
+                {ac.criterion}
+                <span className="dswf-acw-ac-badges">
+                  {ac.carrierTaskKeys.length === 0 ? (
+                    <StatusChip status="neutral" label="未覆盖" />
+                  ) : null}
+                  {ac.carrierTaskKeys.length > 1 ? (
+                    <StatusChip
+                      status="neutral"
+                      label={`×${ac.carrierTaskKeys.length} 承载`}
+                    />
+                  ) : null}
+                </span>
+              </span>
               <span className="dswf-acw-anchor" aria-hidden="true" />
             </div>
           ))}

@@ -163,10 +163,11 @@ export function AcWireView(props: AcWireViewProps): ReactElement {
     >
       {narrow ? null : <AcWireLinksLayer links={links} highlight={highlight} />}
       <div className="dswf-acw-goals" data-dswf-acw-goals="">
-        {plan.goals.map((goal) => (
+        {plan.goals.map((goal, goalIndex) => (
           <AcWireGoalCard
             key={goal.goalKey}
             goal={goal}
+            goalIndex={goalIndex}
             collapsed={collapsed.has(goal.goalKey)}
             onToggle={toggleGoal}
             activeAcKey={active?.kind === 'ac' ? active.key : undefined}

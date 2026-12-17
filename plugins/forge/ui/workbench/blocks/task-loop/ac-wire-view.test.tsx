@@ -60,7 +60,7 @@ function tasksOf(
 }
 
 describe('AcWireView（渲染面——「目标：」「任务：」引导词、胶囊与徽标、会话行）', () => {
-  it('目标卡左上「目标：」+ 编号名称；AC 行判据全文、无 AC 编号标签', () => {
+  it('目标卡左上「目标：」+ 编号名称；AC 行带编号（ui-usage §9）与判据全文、无承载显「未覆盖」', () => {
     const el = mount(
       <AcWireView goals={GOALS} tasks={[]} sessionSummary={undefined} />,
     )
@@ -69,7 +69,10 @@ describe('AcWireView（渲染面——「目标：」「任务：」引导词、
     expect(goalHead.textContent).toContain('G1')
     expect(goalHead.textContent).toContain('连线呈现')
     const acRows = [...el.querySelectorAll('[data-dswf-acw-ac]')]
-    expect(acRows.map((row) => row.textContent)).toEqual(['AC one', 'AC two'])
+    expect(acRows.map((row) => row.textContent)).toEqual([
+      '1.1AC one未覆盖',
+      '1.2AC two未覆盖',
+    ])
     expect(el.querySelector('[data-dswf-acw-empty]')!.textContent).toContain(
       '该 Spec 暂无任务',
     )
