@@ -363,10 +363,9 @@ describe('壳侧行文本 vs 原型渲染文本', () => {
       '顶栏重复标记的宿主回退形态只能在真机 Desktop 复现，当前 Desktop 不可中断，缺可用的测试位',
     )
     expect(blocked.rootCause).toBe('新问题')
-    // 壳行文本 = 原型模板「{id} 标记为已阻塞：{台账原因}」，原因取读面 blockedReason 本体
-    expect(retroEntryTextOf(blocked)).toBe(
-      '3.1 标记为已阻塞：顶栏重复标记的宿主回退形态只能在真机 Desktop 复现，当前 Desktop 不可中断，缺可用的测试位',
-    )
+    // 壳行文本 = 原型结构（原因本体只在 rt-sub 一处）：DTO 无台账 tl 文本字段，
+    // 行首不带原因，避免与 rt-sub 的「原因」行重复（原型原因仅出现一次）
+    expect(retroEntryTextOf(blocked)).toBe('3.1 标记为已阻塞')
     expect(PROTO_ROW_TEXTS.find((r) => r.kind === 'blocked')?.text).toBe(
       '3.1 标记为已阻塞：等待宿主复现环境',
     )

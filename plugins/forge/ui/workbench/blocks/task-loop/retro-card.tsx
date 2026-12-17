@@ -19,10 +19,10 @@ const MONO = 'var(--ds-font-family-code, monospace)' // dsw-raw 官方主题无�
 const RETRO_CSS = `
 /* 卡体高上限 560px（原型 .retro-split，原型 L598）；左右两栏 58%/42% 各自内滚，中缝竖分隔线由右栏 border-left 承载 */
 .dswf-wb .dswf-retro-split { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 58% minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; max-height: 560px; }
-.dswf-wb .dswf-retro-left { min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 10px 16px 10px 14px; }
-.dswf-wb .dswf-retro-right { min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 10px 16px 12px; border-left: ${STROKE} var(--dsw-alias-border-l1); }
+.dswf-wb .dswf-retro-left { min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 10px 16px 10px 14px; border-right: ${STROKE} var(--dsw-alias-border-l1); }
+.dswf-wb .dswf-retro-right { min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 10px 16px 12px; }
 .dswf-wb[data-dswf-arrange='stacked'] .dswf-retro-split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, auto) minmax(0, auto); max-height: none; }
-.dswf-wb[data-dswf-arrange='stacked'] .dswf-retro-left { max-height: 360px; border-bottom: ${STROKE} var(--dsw-alias-border-l1); }
+.dswf-wb[data-dswf-arrange='stacked'] .dswf-retro-left { max-height: 360px; border-right: none; border-bottom: ${STROKE} var(--dsw-alias-border-l1); }
 .dswf-wb[data-dswf-arrange='stacked'] .dswf-retro-right { border-left: none; }
 
 /* 顶部图例（原型 .rt-leg L601） */
@@ -38,7 +38,7 @@ body[data-ds-dark-theme] .dswf-wb .dswf-retro-split ::-webkit-scrollbar-thumb { 
 /* 一条从顶到底的竖线（.rt-tl::before）；条目与展开详情都叠在线上，展开不断开（原型 L2841-2843） */
 .dswf-wb .dswf-retro-tl { position: relative; }
 .dswf-wb .dswf-retro-tl::before { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 1px; background: var(--dsw-alias-border-l2); }
-.dswf-wb .dswf-retro-ev { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 6px 0 6px 18px; border: none; border-left: 1px solid transparent; background: transparent; width: 100%; text-align: left; font: inherit; font-size: var(--dsw-font-xxs-12-font-size); line-height: 18px; cursor: pointer; }
+.dswf-wb .dswf-retro-ev { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 6px 0 6px 18px; margin-left: 4px; border: none; border-left: 1px solid transparent; background: transparent; width: 100%; text-align: left; font: inherit; font-size: var(--dsw-font-xxs-12-font-size); line-height: 18px; cursor: pointer; }
 .dswf-wb .dswf-retro-ev:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: -2px; border-radius: 6px; }
 .dswf-wb .dswf-retro-ev:hover .dswf-retro-ev-tx, .dswf-wb .dswf-retro-ev:focus-visible .dswf-retro-ev-tx { color: var(--dsw-alias-state-business-primary); }
 .dswf-wb .dswf-retro-ev.is-on { background: var(--dsw-alias-interactive-bg-hover); }
@@ -168,9 +168,7 @@ export function retroEntryTextOf(entry: ReviewTimelineEntry): string {
       return taskCreatedTextOf(entry.tasks)
     case 'settlement':
       return entry.result === 'blocked'
-        ? entry.blockedReason === undefined
-          ? `${entry.localId} 标记为已阻塞`
-          : `${entry.localId} 标记为已阻塞：${entry.blockedReason}`
+        ? `${entry.localId} 标记为已阻塞`
         : entry.summary === undefined
           ? `${entry.localId} 结算成功`
           : `${entry.localId} ${entry.summary}`
