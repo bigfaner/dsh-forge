@@ -27,10 +27,12 @@ const ATTENTION_CSS = `
 .dswf-wb .dswf-att-row { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 8px 12px; border: none; background: none; text-align: left; cursor: pointer; color: var(--dsw-alias-label-primary); font: var(--dsw-font-xs-13); line-height: 20px; }
 .dswf-wb .dswf-att-row:hover, .dswf-wb .dswf-att-row:focus-visible { background: var(--dsw-alias-interactive-bg-hover); }
 .dswf-wb .dswf-att-dot { flex: none; margin-top: 6px; }
+/* 状态点满径 7px（原型 .sdot 刻度）：官方 StateDot 默认 20% 内缩画小芯，调用点收满 */
+.dswf-wb .dswf-att-dot::after { inset: 0; }
 .dswf-wb .dswf-att-row.is-resolved .dswf-att-tx { color: var(--dsw-alias-label-caption); }
 .dswf-wb .dswf-att-tx { display: flex; flex-direction: column; min-width: 0; }
-.dswf-wb .dswf-att-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dswf-wb .dswf-att-trail { font: var(--dsw-font-xxs-12); font-size: 11px; color: var(--dsw-alias-label-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dswf-wb .dswf-att-title { display: block; }
+.dswf-wb .dswf-att-trail { display: block; margin-top: 2px; font: var(--dsw-font-xxs-12); font-size: 11px; line-height: 20px; color: var(--dsw-alias-label-caption); }
 .dswf-wb .dswf-att-degraded { padding: 10px 14px; display: flex; align-items: center; gap: 10px; font: var(--dsw-font-xs-13); color: var(--dsw-alias-label-caption); }
 `
 

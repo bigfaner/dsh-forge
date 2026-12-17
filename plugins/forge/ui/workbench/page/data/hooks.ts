@@ -350,6 +350,7 @@ export function useAttentionDomains(
               summary: bug.summary,
               status: bug.bugStatus,
               errorType: bug.errorType ?? undefined,
+              recurrenceOf: bug.recurrenceOf,
             }),
           ),
       ),

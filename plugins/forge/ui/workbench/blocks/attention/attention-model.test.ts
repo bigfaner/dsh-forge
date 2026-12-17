@@ -149,7 +149,7 @@ describe('需关注已了结分类', () => {
     expect(rows[0]).toMatchObject({
       domain: 'tasks',
       key: 'spec-b#3.2',
-      title: '3.2 阻塞任务',
+      title: '任务 3.2 阻塞',
       trail: 'spec-b',
       drill: {
         kind: 'spec-location',
@@ -160,7 +160,7 @@ describe('需关注已了结分类', () => {
     })
   })
 
-  it('缺陷行投影：open 红、unresolved 琥珀、已了结灰置底；下钻指向缺陷详情', () => {
+  it('缺陷行投影：标题 = 状态标签身份词、次行 = 摘要；open 红、unresolved 琥珀、已了结灰置底；下钻指向缺陷详情', () => {
     const rows = bugRowsOf(BUGS)
     expect(rows.map((row) => row.tone)).toEqual([
       'err',
@@ -168,6 +168,14 @@ describe('需关注已了结分类', () => {
       'resolved',
       'resolved',
     ])
+    expect(rows[0]!.title).toBe('缺陷 b1 未关闭')
+    expect(rows[0]!.trail).toBe('待修复缺陷')
+    expect(rows[2]!.title).toBe('缺陷 b2 已修复')
+    expect(
+      bugRowsOf([
+        { bugId: 'b9', summary: 's', status: 'open', recurrenceOf: 'b8' },
+      ])[0]!.title,
+    ).toBe('缺陷 b9 未关闭（复发）')
     expect(rows[2]).toMatchObject({
       drill: { kind: 'bug', bugId: 'b2' },
     })
@@ -187,7 +195,9 @@ describe('需关注已了结分类', () => {
       rmSlug: 'rm-2',
       key: 'rm-2#M2',
     })
-    expect(rows[0].trail).toBe('Roadmap · 待验收')
-    expect(rows[1].trail).toBe('Spec · 待评审')
+    expect(rows[0]!.title).toBe('Roadmap 待验收 Roadmap 待验收')
+    expect(rows[0]!.trail).toBe('awaiting_acceptance')
+    expect(rows[1]!.title).toBe('Spec 待评审 Spec 待评审')
+    expect(rows[1]!.trail).toBe('awaiting_approval')
   })
 })

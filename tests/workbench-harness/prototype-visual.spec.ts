@@ -65,6 +65,13 @@ function acMarkHideEvidenceFile(): string {
   return path.join(dir, 'ac-mark-hide.ndjson')
 }
 
+/** 需关注三类口径对齐取证落 .forge/tmp/m2-evidence/fix-12/（主检出侧，不入 git），NDJSON 逐行追加。 */
+function attentionAlignEvidenceFile(): string {
+  const dir = path.join(mainRepoRoot(), '.forge/tmp/m2-evidence/fix-12')
+  fs.mkdirSync(dir, { recursive: true })
+  return path.join(dir, 'attention-rows-align.ndjson')
+}
+
 interface FontFamilyProbe {
   /** 正文计算字族（body computedStyle.fontFamily） */
   readonly body: string
@@ -262,6 +269,77 @@ async function acMarkHideProbe(
   )
 }
 
+/**
+ * 原型页需关注块三类口径对齐（契约 §2.4「需关注块行构成（段 5）」）：原型 atts 多画的
+ * AC 派生行（「AC x 未覆盖 / 任务 x 有不可对齐结算」）不属三类需求，产品不为像素对齐扩读面——
+ * 对照时按三类口径过滤原型数据集并重渲染（同 fix-10 注入机制：不动原型源文件、不改容差、
+ * 占位随重渲染自然回收，「展开更多」分页与计数徽标随三类口径重算）。
+ * 经 evaluate 字符串调页面全局（P / renderAttention 为原型经典 script 顶层绑定）。
+ */
+async function alignPrototypeAttentionRows(protoPage: Page): Promise<number> {
+  return protoPage.evaluate<number>(
+    `(() => {
+      const before = P().atts.length;
+      P().atts = P().atts.filter(
+        (a) => !(a.ti.includes('未覆盖') || a.ti.includes('不可对齐结算')),
+      );
+      renderAttention();
+      return before - P().atts.length;
+    })()`,
+  )
+}
+
+interface AttentionAlignProbe {
+  /** 三类口径过滤后的行数 */
+  readonly rowCount: number
+  /** 残留 AC 派生行数（应恒 0） */
+  readonly acRowCount: number
+  /** 「展开更多」分页 chip 数（三类行 ≤ 分页片长时应恒 0） */
+  readonly moreChipCount: number
+  /** 计数徽标文本（随三类口径重算） */
+  readonly badgeText: string
+}
+
+async function attentionAlignStateOf(page: Page): Promise<AttentionAlignProbe> {
+  return page.evaluate(() => {
+    const att = document.querySelector('#ga-att')
+    if (att === null) throw new Error('#ga-att 不存在')
+    const rows = [...att.querySelectorAll('.att-row')]
+    return {
+      rowCount: rows.length,
+      acRowCount: rows.filter((row) => {
+        const title = row.querySelector('.ti')?.textContent ?? ''
+        return title.includes('未覆盖') || title.includes('不可对齐结算')
+      }).length,
+      moreChipCount: att.querySelectorAll("[data-more='att']").length,
+      badgeText: document.querySelector('#attCount')?.textContent ?? '',
+    }
+  })
+}
+
+/** computedStyle 探针：AC 派生行零残留、分页 chip 不呈现、徽标 = 三类行数即过；NDJSON 留证。 */
+async function attentionAlignProbe(
+  protoPage: Page,
+  segment: string,
+): Promise<void> {
+  const state = await attentionAlignStateOf(protoPage)
+  expect(
+    state.acRowCount,
+    `段 ${segment} 原型页三类口径过滤后不应残留 AC 派生行`,
+  ).toBe(0)
+  expect(
+    state.moreChipCount,
+    `段 ${segment} 三类行不超分页片长，「展开更多」chip 不应呈现`,
+  ).toBe(0)
+  expect(state.badgeText, `段 ${segment} 计数徽标应随三类口径重算`).toBe(
+    `${state.rowCount} 条`,
+  )
+  fs.appendFileSync(
+    attentionAlignEvidenceFile(),
+    `${JSON.stringify({ ts: new Date().toISOString(), segment, ...state, aligned: true })}\n`,
+  )
+}
+
 /** 原型页（进程外独立 context；file 内容经路由注入，不触网）。 */
 async function openPrototypePage(
   browser: import('@playwright/test').Browser,
@@ -389,6 +467,8 @@ interface SegmentDef {
   readonly protoPrepare?: (page: Page) => Promise<void>
   /** AC 达成符隐藏（契约 §2.4「不呈现的内容」）：仅段 8 适用 */
   readonly hideAcMarks?: boolean
+  /** 需关注三类口径对齐（契约 §2.4「需关注块行构成（段 5）」）：仅段 5 适用 */
+  readonly alignAttentionRows?: boolean
 }
 
 const OVERVIEW_VIEWPORT: { width: number; height: number } = {
@@ -486,6 +566,7 @@ const SEGMENTS: readonly SegmentDef[] = [
       shell: '[data-dswf-workbench-main]',
       proto: '#page-overview',
     },
+    alignAttentionRows: true,
     shellPrepare: async (page) => {
       await shellOverviewReady(page)
     },
@@ -690,6 +771,16 @@ test.describe('原型对照：独立壳同数据集逐页段逐像素比对', ()
       if (segment.hideAcMarks === true) {
         await hidePrototypeAcMarks(protoPage)
         await acMarkHideProbe(protoPage, segment.snapshot)
+      }
+      // 三类口径前提（契约 §2.4「需关注块行构成（段 5）」）：AC 派生行过滤并重渲染，
+      // 行数与分页影响排版，注入必须先于 fit 与截图。
+      if (segment.alignAttentionRows === true) {
+        const removed = await alignPrototypeAttentionRows(protoPage)
+        expect(
+          removed,
+          `段 ${segment.snapshot} 原型页应移除 AC 派生行（注入前提在场）`,
+        ).toBeGreaterThan(0)
+        await attentionAlignProbe(protoPage, segment.snapshot)
       }
       // 同视口收敛（段级子图：壳段尺寸为准）＋ 确定性前提（字体就绪、滚动归零）
       const fit = segment.fit ?? {

@@ -693,14 +693,14 @@ export function prototypeHandles(): WorkbenchHandles {
         {
           kind: 'spec' as const,
           specSlug: 'forge-workbench-milestone-ops',
-          specTitle: '里程碑与 Roadmap 流转',
+          specTitle: 'milestone-ops',
         },
         {
           kind: 'milestone' as const,
           roadmapSlug: 'project-management-officialization',
           milestoneId: 'project-management-officialization:M2',
           milestoneSeq: 2,
-          milestoneTitle: 'M2 worktree 分支管理',
+          milestoneTitle: 'M2（worktree 分支管理）',
         },
       ],
       docTree: async () => protoDocTree(),
