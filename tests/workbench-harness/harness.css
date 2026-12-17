@@ -115,13 +115,17 @@ body {
 }
 
 /* visual-delta 反例注入三档（test-strategy §8.4）：任一档开启 → 对应页段比对即红——
-   证明逐像素阈值可被真实视觉差触发而非恒绿。注入只落测试壳自绘面，不触产品代码。 */
+   证明逐像素阈值可被真实视觉差触发而非恒绿。注入只落测试壳自绘面，不触产品代码。
+   radius 档已退役（用户裁决 2026-12-17）：被比块底色与页面同色，圆角差的唯一可见面
+   （0.5px 描边与阴影弧线）全部低于 YIQ threshold 0.2——第三档改色档 tint。
+   tint 取 --dsw-static-blue-500（官方静态令牌，明暗双主题下与页面底色距离均过阈；
+   浅色相邻层 bg-module-platform 与底色的差同样低于 YIQ 0.2，实测不可红）。 */
 .dswf-fx-app[data-dswf-visual-delta='padding'] .dswf-wb-block-body {
   padding: 2px;
 }
 
-.dswf-fx-app[data-dswf-visual-delta='radius'] .dswf-wb-block {
-  border-radius: 11px;
+.dswf-fx-app[data-dswf-visual-delta='tint'] .dswf-wb-block {
+  background: var(--dsw-static-blue-500);
 }
 
 .dswf-fx-app[data-dswf-visual-delta='font'] .dswf-block-head-title {

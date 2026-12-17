@@ -7,7 +7,7 @@
 // 字族豁免（契约 §2.4，用户裁决 2026-12-17）：原型 body 自带系统字族栈，与壳 var(--dsw-font-family)
 // 不同产生全字形光栅底噪——对照时给原型页运行时注入字族覆盖（正文与等宽均取壳侧令牌解析值，
 // 不动原型源文件、不改容差），截图前经 computedStyle 探针断言两侧一致并留证。
-// 反例注入：?visual-delta=padding|radius|font 三档——任一档开启对应页段比对即红（§8.4）。
+// 反例注入：?visual-delta=padding|tint|font 三档——任一档开启对应页段比对即红（§8.4）。
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
