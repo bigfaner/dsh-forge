@@ -64,9 +64,10 @@ export const WORKBENCH_LAYOUT_CSS = `
 .dswf-wb-toolbar { flex: none; display: flex; align-items: center; gap: ${T.sm}; min-width: 0; height: ${T.head36}; padding: 0 ${T.lg}; border-bottom: ${STROKE} var(--dsw-alias-border-l2); }
 .dswf-wb-body { flex: 1 1 auto; display: flex; min-height: 0; }
 /* 主区内距：水平 16px = --dsw-radius-lg 同刻度（原型页面容器 #page-overview/#page-detail 水平内距 16px，
-   原型 L121/L123）；垂直为页面共享壳体单值——取 12px（--dsw-radius-md，与原型详情页顶部及概览页底部一致，
-   原型概览顶部 10px / 详情底部 40px 为逐页自绘刻度，单值壳不逐页改写） */
+   原型 L121/L123）；垂直为页面共享壳体单值 12px（--dsw-radius-md），概览页顶部对齐原型 #page-overview 10px
+   （原型 L121，dsw-raw；详情页顶部 12px 与原型 #page-detail L123 一致） */
 .dswf-wb-main { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: ${T.md} ${T.lg}; }
+.dswf-wb-main:has(.dswf-wb-pageviews > [data-dswf-page-view='spec-detail']:empty) { padding-top: 10px; /* dsw-raw 原型概览页顶部 10px（原型 L121，官方无此尺度令牌）；以详情页签空载判定概览态（page-views 单源） */ }
 .dswf-wb-overlays { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
 .dswf-wb-overlays > * { pointer-events: auto; }
 .dswf-wb-session { flex: 0 0 auto; display: flex; flex-direction: column; min-height: 0; width: ${T.panel336}; border-left: ${STROKE} var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); overflow: hidden; }
@@ -74,10 +75,11 @@ export const WORKBENCH_LAYOUT_CSS = `
 
 /* 覆盖层宿主：容器带裁剪——详情类浮层须挂到 .dswf-wb-overlays（宿主之外）才不被裁切 */
 .dswf-wb-overlay-host { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.dswf-wb-scroll { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: ${T.md}; overflow-y: auto; overflow-x: hidden; }
+.dswf-wb-scroll { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; }
 .dswf-wb-pageviews { flex: none; min-height: 0; }
+/* 块组与页视图之间不留壳侧间隔（原型两页容器内距即全部间隔：概览块组直接从页顶起，详情卡直接从页顶起） */
 .dswf-wb-blocks { flex: none; display: grid; gap: ${T.md}; align-content: start; grid-template-columns: minmax(0, 1fr); }
-[data-dswf-arrange='side-by-side'] .dswf-wb-blocks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+[data-dswf-arrange='side-by-side'] .dswf-wb-blocks { grid-template-columns: repeat(2, minmax(0, 1fr)); /* 三行轨道对齐原型 .ov-grid（原型 L154）：388/388/444，块体不随内容长高、列表内滚（原型 .blk-b overflow:hidden 同款） */ grid-template-rows: ${T.row388} ${T.row388} ${T.row444}; }
 [data-dswf-arrange='side-by-side'] .dswf-wb-blocks > :nth-child(1),
 [data-dswf-arrange='side-by-side'] .dswf-wb-blocks > :nth-child(4) { grid-column: 1 / -1; }
 .dswf-wb-block { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: ${T.blockMin}; border: ${STROKE} var(--dsw-alias-border-l4); border-radius: ${T.md}; background: var(--dsw-alias-bg-base); box-shadow: ${T.cardShadow}; overflow: hidden; }
@@ -85,7 +87,12 @@ export const WORKBENCH_LAYOUT_CSS = `
    .dswf-wb-block 同类），包装层再画描边即双层卡——原型被比元素为单层卡本体。仅当格内确有
    嵌套块卡时托平（夹具占位块无嵌套卡，包装层仍是其卡面） */
 .dswf-wb-blocks > .dswf-wb-block:has(> .dswf-wb-block-body .dswf-wb-block) { border: none; box-shadow: none; background: none; border-radius: 0; }
-/* 概览四块行最小高：三行 388/388/444（design.md §2；缺陷行含统计栏取 444） */
+/* 概览块组内块卡：并排态行高由三行轨道承担（388/388/444）且承载块满行（原型 .blk 在 .ov-grid 内 align stretch）；
+   堆叠态块按内容高（原型 .blk min-height:0，L156-158），1fr 类承载在无定高容器会塌缩故显式满高 */
+[data-dswf-arrange='stacked'] .dswf-wb-blocks .dswf-wb-block { min-height: 0; }
+[data-dswf-arrange='side-by-side'] .dswf-wb-blocks .dswf-blk-shell > .dswf-wb-block,
+[data-dswf-arrange='stacked'] .dswf-wb-blocks .dswf-blk-shell > .dswf-wb-block { flex: 1 1 auto; }
+/* 概览四块行最小高：三行 388/388/444（design.md §2；缺陷行含统计栏取 444）——并排态语义（堆叠态被上条归零规则覆盖） */
 ${minHeightRule('row388')}
 ${minHeightRule('row444')}
 .dswf-wb-block-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
@@ -93,9 +100,13 @@ ${minHeightRule('row444')}
 
 /* 缺陷块左右两栏：左列表（内滚）右统计栏（内滚），中间竖分隔线；堆叠态统计栏在上、列表在下 */
 .dswf-wb-bugsplit { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); overflow: hidden; }
-.dswf-wb-bugsplit-stats { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: ${T.sm}; padding: ${T.sm} ${T.pad14}; overflow-y: auto; overflow-x: hidden; border-left: ${STROKE} var(--dsw-alias-border-l2); }
-[data-dswf-arrange='stacked'] .dswf-wb-bugsplit { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, auto) minmax(0, 1fr); }
+.dswf-wb-bugsplit-stats { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; /* dsw-raw 原型 .bug-stats 12px 间距（原型 L275，--dsw-radius-md 同刻度） */ padding: 10px ${T.lg}; /* dsw-raw 原型 .bug-stats 上下 10px（原型 L275，官方无此尺度令牌） */ overflow-y: auto; overflow-x: hidden; border-left: ${STROKE} var(--dsw-alias-border-l2); }
+[data-dswf-arrange='stacked'] .dswf-wb-bugsplit { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; /* 堆叠态两行均按内容高（原型 .bug-split stacked 只改列，L253）；1fr 行在无定高容器会塌缩 */ }
 [data-dswf-arrange='stacked'] .dswf-wb-bugsplit-stats { order: -1; border-left: none; border-bottom: ${STROKE} var(--dsw-alias-border-l2); }
+/* 堆叠态列表上限与缺陷列表分隔线：原型 #page-overview.stacked（L177/L253-254）——统计在上、列表在下（340px 上限内滚，顶部 0.5px 分隔线）；
+   arrange 标记在 .dswf-wb 根元素上，此处直选后代小件 */
+.dswf-wb[data-dswf-arrange='stacked'] .dswf-scroll-list { max-height: 340px; /* dsw-raw 原型 stacked .lst 上限（原型 L177，官方无此尺度令牌） */ }
+.dswf-wb[data-dswf-arrange='stacked'] .dswf-bg-list { max-height: 340px; /* dsw-raw 原型 stacked .bug-list-pane 上限（原型 L254） */ border-top: ${STROKE} var(--dsw-alias-border-l2); }
 
 /* 主区占位条目（M2 布局卡：块内容后续任务接入真实读面时整体替换） */
 .dswf-wb .dswf-ph-row { flex: none; display: flex; flex-direction: column; gap: ${T.xs}; padding: ${T.sm} 0; border-bottom: ${STROKE} var(--dsw-alias-border-l2); font: var(--dsw-font-xs-13); color: var(--dsw-alias-label-primary); }
@@ -113,12 +124,14 @@ ${minHeightRule('row444')}
 .dswf-wb .dswf-empty-description { margin: 0; font: var(--dsw-font-xs-13); color: var(--dsw-alias-label-secondary); }
 .dswf-wb .dswf-empty-action { margin-top: ${T.sm}; }
 
-.dswf-wb .dswf-block-head { flex: none; display: flex; align-items: center; gap: ${T.sm}; min-height: ${T.head36}; padding: 0 ${T.pad14}; }
-.dswf-wb .dswf-block-head-title { margin: 0; display: flex; align-items: baseline; gap: ${T.sm}; font: var(--dsw-font-m-18); font-weight: 500; white-space: nowrap; }
-.dswf-wb .dswf-block-head-count { flex: none; font: var(--dsw-font-xs-13); font-weight: 400; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
-.dswf-wb .dswf-block-head-trailing { margin-left: auto; display: flex; align-items: center; gap: ${T.sm}; white-space: nowrap; }
+/* 卡头对齐原型 .blk-h（原型 L160-161）：36px 含 3px 上下内距与 0.5px 底分隔线（box-sizing border-box），
+   13px/500 标题、11px caption 计数；工具条 6px 间距（原型 .blk-tools L165） */
+.dswf-wb .dswf-block-head { flex: none; display: flex; align-items: center; gap: ${T.sm}; min-height: ${T.head36}; padding: 3px ${T.pad14}; /* dsw-raw 原型 .blk-h 上下 3px（原型 L160，官方无此尺度令牌） */ box-sizing: border-box; flex-wrap: wrap; border-bottom: ${STROKE} var(--dsw-alias-border-l1); }
+.dswf-wb .dswf-block-head-title { margin: 0; display: flex; align-items: baseline; gap: ${T.sm}; font: var(--dsw-font-xs-13); font-weight: 500; white-space: nowrap; }
+.dswf-wb .dswf-block-head-count { flex: none; font: var(--dsw-font-xxxs-11); font-weight: 400; color: var(--dsw-alias-label-caption); white-space: nowrap; }
+.dswf-wb .dswf-block-head-trailing { margin-left: auto; display: flex; align-items: center; gap: 6px; /* dsw-raw 原型 .blk-tools 6px 间距（原型 L165，官方无此尺度令牌） */ white-space: nowrap; }
 
-.dswf-wb .dswf-scroll-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; padding: 0 ${T.pad14} ${T.md}; }
+.dswf-wb .dswf-scroll-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; padding: 0 0 ${T.md}; /* 水平内距归零：行自带 14px 内距（原型 .lst 无水平内距，L175） */ }
 .dswf-wb .dswf-scroll-list.is-empty { justify-content: center; }
 .dswf-wb .dswf-scroll-list-body { flex: none; display: flex; flex-direction: column; }
 .dswf-wb .dswf-scroll-list-more { flex: none; display: block; width: 100%; border: none; background: transparent; font: var(--dsw-font-xs-13); color: var(--dsw-alias-label-secondary); padding: ${T.sm} 0; border-radius: ${T.sm}; cursor: pointer; }
@@ -127,8 +140,10 @@ ${minHeightRule('row444')}
 .dswf-wb .dswf-scroll-list-clear:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
 
 .dswf-wb .dswf-select { position: relative; display: inline-flex; flex: none; min-width: 0; }
-.dswf-wb .dswf-select-btn { display: inline-flex; align-items: center; flex: none; gap: ${T.xs}; width: 132px; /* dsw-raw 原型状态多选触发钮定宽（ui-usage §6 原型 L326，官方无此宽度令牌） */ height: ${T.ctrl26}; padding: 0 ${T.sm}; border: ${STROKE} var(--dsw-alias-border-l2); border-radius: ${PILL}; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: var(--dsw-font-xs-13); cursor: pointer; min-width: 0; box-sizing: border-box; }
-.dswf-wb .dswf-select.is-wide .dswf-select-btn { width: 280px; /* dsw-raw 原型「来源：」单选触发钮定宽（ui-usage §6 原型 L326） */ }
+/* 触发钮对齐原型 .dd-btn（原型 L315-316）：26px 高、0 8px 内距、6px 间距、胶囊描边；定宽改最小宽（原型 .dd-txt min-width L167） */
+.dswf-wb .dswf-select-btn { display: inline-flex; align-items: center; flex: none; gap: 6px; /* dsw-raw 原型 .dd-btn 6px 间距（官方无此尺度令牌） */ width: 132px; /* dsw-raw 原型状态多选触发钮定宽（ui-usage §6 原型 L167，官方无此宽度令牌；Goal 6 AC 触发钮宽度固定） */ height: ${T.ctrl26}; padding: 0 ${T.sm}; border: ${STROKE} var(--dsw-alias-border-l2); border-radius: ${PILL}; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: var(--dsw-font-xs-13); cursor: pointer; box-sizing: border-box; }
+@media (hover: hover) { .dswf-wb .dswf-select-btn:hover { background: var(--dsw-alias-interactive-bg-hover); } }
+.dswf-wb .dswf-select.is-wide .dswf-select-btn { min-width: 0; width: 280px; /* dsw-raw 原型「来源：」单选触发钮定宽（ui-usage §6 原型 L326） */ }
 .dswf-wb .dswf-select-btn:focus-visible { outline: ${FOCUS_RING} solid var(--dsw-alias-state-business-primary); }
 .dswf-wb .dswf-select-leading { flex: none; color: var(--dsw-alias-label-secondary); }
 .dswf-wb .dswf-select-value { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -141,10 +156,18 @@ ${minHeightRule('row444')}
 .dswf-wb .dswf-select-row-count { flex: none; font: var(--dsw-font-xxxs-11); color: var(--dsw-alias-label-caption); }
 .dswf-wb .dswf-select-row-check { flex: none; display: inline-flex; align-items: center; }
 
+/* 关键词框（官方 Input 组合）对齐原型 .q-wrap/.bug-q（原型 L240-242）：24px 高、8px 圆角、右 28px 留重置位、12px 字 */
 .dswf-wb .dswf-search { position: relative; display: inline-flex; align-items: center; flex: 0 1 280px; max-width: 280px; /* dsw-raw 原型关键词框宽度上限（ui-usage §6 原型 L240） */ min-width: 160px; /* dsw-raw 原型关键词框最小宽（原型 L240） */ }
-.dswf-wb .dswf-search-input { flex: 1 1 auto; min-width: 0; }
-.dswf-wb .dswf-search-reset { position: absolute; right: ${T.xs}; display: inline-flex; align-items: center; justify-content: center; width: ${T.lh22}; height: ${T.lh22}; padding: 0; border: none; border-radius: ${T.xs}; background: transparent; color: var(--dsw-alias-label-tertiary); cursor: pointer; }
+.dswf-wb .dswf-search-input { flex: 1 1 auto; min-width: 0; height: 24px; /* dsw-raw 原型 .bug-q 24px 高（原型 L241，官方无此尺度令牌） */ gap: 0; padding: 0 28px 0 10px; /* dsw-raw 原型内距：右 28px 留重置图标位 */ border: ${STROKE} var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-base); box-sizing: border-box; }
+.dswf-wb .dswf-search-input input { flex: 1 1 auto; min-width: 0; padding: 0; border: none; background: transparent; font: var(--dsw-font-xxs-12); color: var(--dsw-alias-label-primary); }
+.dswf-wb .dswf-search-reset { position: absolute; right: ${T.xs}; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; /* dsw-raw 原型 .q-reset 20px 命中区（原型 L245） */ padding: 0; border: none; border-radius: 6px; /* dsw-raw 原型 6px 圆角 */ background: transparent; color: var(--dsw-alias-label-caption); cursor: pointer; }
 .dswf-wb .dswf-search-reset:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+
+/* 状态 chip（官方 Tag 组合）几何对齐原型 .chip（原型 L126-127）：20px 高、0 10px 内距、12px/18px 字、彩调描边同字色 */
+.dswf-wb .dswf-status-chip { gap: 5px; height: 20px; padding: 0 10px; box-sizing: border-box; font: var(--dsw-font-xxs-12); font-weight: 400; border: ${STROKE} currentColor; }
+.dswf-wb .dswf-status-chip[data-tone='outline'],
+.dswf-wb .dswf-status-chip[data-tone='neutral'],
+.dswf-wb .dswf-status-chip[data-tone='quiet'] { border-color: var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); }
 
 /* 顶栏面包屑：Forge › 项目名称 › Spec slug（ui-usage §1；刻度原型为唯一出处，无法令牌化处逐行 dsw-raw 注记） */
 .dswf-wb .dswf-crumb { display: flex; align-items: center; gap: ${T.sm}; min-width: 0; }

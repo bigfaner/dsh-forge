@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import type { ReactNode } from 'react'
 import { Input } from '@deepseek-ai/dsh-client-ui-primitives'
-import { IconRefreshOutlineRegular, IconSearchOutlineRegular } from './icons.js'
+import { IconRefreshOutlineRegular } from './icons.js'
 
 export interface SearchInputProps {
   readonly value: string
@@ -43,7 +43,6 @@ export function SearchInput({
         type="text"
         value={value}
         placeholder={placeholder}
-        icon={<IconSearchOutlineRegular />}
         className="dswf-search-input"
         onChange={(event) => onValueChange(event.currentTarget.value)}
       />
