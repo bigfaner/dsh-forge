@@ -107,7 +107,7 @@ ${minHeightRule('row444')}
 
 /* 缺陷块左右两栏：左列表（内滚）右统计栏（内滚），中间竖分隔线；堆叠态统计栏在上、列表在下 */
 .dswf-wb-bugsplit { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); overflow: hidden; }
-.dswf-wb-bugsplit-stats { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; /* dsw-raw 原型 .bug-stats 12px 间距（原型 L275，--dsw-radius-md 同刻度） */ padding: 10px ${T.lg}; /* dsw-raw 原型 .bug-stats 上下 10px（原型 L275，官方无此尺度令牌） */ overflow-y: auto; overflow-x: hidden; border-left: ${STROKE} var(--dsw-alias-border-l2); }
+.dswf-wb-bugsplit-stats { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; /* dsw-raw 原型 .bug-stats 12px 间距（原型 L275，--dsw-radius-md 同刻度） */ padding: 10px ${T.lg}; /* dsw-raw 原型 .bug-stats 上下 10px（原型 L275，官方无此尺度令牌） */ overflow-y: auto; overflow-x: hidden; /* 竖分隔线由列表侧 0.5px border-right 承担（原型 .bug-list-pane L252），统计栏不带左边框——内距基准与原型逐位一致 */ }
 [data-dswf-arrange='stacked'] .dswf-wb-bugsplit { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; /* 堆叠态两行均按内容高（原型 .bug-split stacked 只改列，L253）；1fr 行在无定高容器会塌缩 */ }
 [data-dswf-arrange='stacked'] .dswf-wb-bugsplit-stats { order: -1; border-left: none; border-bottom: ${STROKE} var(--dsw-alias-border-l2); }
 /* 堆叠态列表上限与缺陷列表分隔线：原型 #page-overview.stacked（L177/L253-254）——统计在上、列表在下（340px 上限内滚，顶部 0.5px 分隔线）；

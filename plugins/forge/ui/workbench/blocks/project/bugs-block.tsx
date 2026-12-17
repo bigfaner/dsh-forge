@@ -31,24 +31,25 @@ import { BugStats } from './bug-stats.js'
 const STROKE = '0.5px solid'
 
 const BUGS_BLOCK_CSS = `
-.dswf-wb .dswf-bg-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.dswf-wb .dswf-bg-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; border-right: ${STROKE} var(--dsw-alias-border-l2); /* 与统计栏的分隔线（原型 .bug-list-pane border-right，L252） */ }
 .dswf-wb .dswf-bg-row { flex: none; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-bottom: ${STROKE} var(--dsw-alias-border-l1); cursor: pointer; }
 .dswf-wb .dswf-bg-row:last-child { border-bottom: none; }
 @media (hover: hover) { .dswf-wb .dswf-bg-row:hover { background: var(--dsw-alias-interactive-bg-hover); } }
-.dswf-wb .dswf-bg-chev { flex: none; width: 10px; font-size: 10px; line-height: 1; color: var(--dsw-alias-label-caption); }
+.dswf-wb .dswf-bg-chev { flex: none; width: 10px; font-size: 10px; line-height: 22px; /* dsw-raw 原型正文行高（原型 chev 继承 body，L258/L45） */ color: var(--dsw-alias-label-caption); }
 .dswf-wb .dswf-bg-chev.is-open { transform: rotate(90deg); }
 .dswf-wb .dswf-bg-dot { flex: none; }
-.dswf-wb .dswf-bg-rbadge { flex: none; height: 18px; padding: 0 6px; border-radius: 999px; font: var(--dsw-font-xxxs-11); line-height: 18px; }
-.dswf-wb .dswf-bg-rbadge.is-err { color: var(--dsw-alias-state-error-primary); border: ${STROKE} var(--dsw-alias-state-error-primary); background: var(--dsw-alias-state-error-bg); }
+.dswf-wb .dswf-bg-rbadge { flex: none; height: 18px; box-sizing: border-box; padding: 0 6px; border-radius: 999px; font: var(--dsw-font-xxxs-11); line-height: 16px; /* dsw-raw 原型徽标行高（原型 .rbadge 18px 高 16px 行高，L263） */ }
+.dswf-wb .dswf-bg-rbadge.is-err { color: var(--dsw-alias-state-error-primary); border: ${STROKE} var(--dsw-alias-state-error-primary); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, var(--dsw-alias-bg-base)); /* 官方无错误底色别名——错误主色 10% 混入底色（原型 #fdeaea，DESIGN 10% tint 语言） */ }
 .dswf-wb .dswf-bg-rbadge.is-mut { color: var(--dsw-alias-label-secondary); border: ${STROKE} var(--dsw-alias-border-l2); }
-.dswf-wb .dswf-bg-sum { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--dsw-font-xs-13); color: var(--dsw-alias-label-primary); }
-.dswf-wb .dswf-bg-etchip { flex: none; max-width: 150px; height: 18px; padding: 0 8px; border-radius: 999px; background: var(--dsw-alias-bg-layer-2); font: var(--dsw-font-xxxs-11); line-height: 18px; color: var(--dsw-alias-label-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box; }
+.dswf-wb .dswf-bg-sum { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--dsw-font-xs-13); line-height: 22px; /* dsw-raw 原型正文行高（原型 .sm 继承 body，L262/L45） */ color: var(--dsw-alias-label-primary); }
+.dswf-wb .dswf-bg-etchip { flex: none; max-width: 150px; height: 18px; padding: 0 8px; border-radius: 999px; background: var(--dsw-alias-bg-module-platform); /* 官方平台模块底（浅 #f5f6f7 / 深 #353638，DESIGN Surface module-platform） */ font: var(--dsw-font-xxxs-11); line-height: 16px; /* dsw-raw 原型 chip 行高（原型 .etchip 18px 高 16px 行高，L266） */ color: var(--dsw-alias-label-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box; }
 .dswf-wb .dswf-bg-sub { position: relative; height: 30px; padding: 0 14px 0 42px; }
 .dswf-wb .dswf-bg-sub::before { content: ''; position: absolute; left: 22px; top: 0; bottom: 0; width: 1px; background: var(--dsw-alias-border-l1); }
-.dswf-wb .dswf-bg-loc { flex: none; width: 38px; font: var(--dsw-font-xxxs-11); color: var(--dsw-alias-label-caption); }
-.dswf-wb .dswf-bg-more { width: 100%; border: none; background: transparent; padding: 8px 0; font: var(--dsw-font-xs-13); color: var(--dsw-alias-label-secondary); cursor: pointer; }
+.dswf-wb .dswf-bg-loc { flex: none; width: 38px; font: var(--dsw-font-xxxs-11); line-height: 22px; /* dsw-raw 原型正文行高（原型 .kind 继承 body，L272） */ color: var(--dsw-alias-label-caption); }
+.dswf-wb .dswf-bg-more { width: 100%; border: none; background: transparent; padding: 6px 0; /* dsw-raw 原型展开更多 6px 上下内距（原型 .lst-more，L176） */ font: inherit; /* 原型 lst-more 继承正文 14px/22px */ color: var(--dsw-alias-label-primary); /* 原型继承正文色 lb1 */ cursor: pointer; }
 .dswf-wb .dswf-bg-more:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
 .dswf-wb .dswf-bg-empty { padding: 18px 14px; }
+[data-dswf-arrange='stacked'] .dswf-wb .dswf-bg-list { border-right: none; /* 堆叠态单列，分隔线由统计栏 border-bottom 承担（原型 stacked 列表 border-top，L253-254） */ }
 `
 
 export function ensureBugsBlockStyles(): void {
@@ -149,6 +150,9 @@ export function BugChainItem(props: {
   readonly onOpenBug?: BugsBlockProps['onOpenBug']
 }): ReactNode {
   const expandable = props.chain.length > 1
+  const dotStatus = props.chain.some((bug) => bug.bugStatus === 'open')
+    ? 'open'
+    : (props.chain[props.chain.length - 1]?.bugStatus ?? props.status)
   const onRootClick = (): void => {
     if (expandable) props.onToggle(props.rootBugId)
     else props.onOpenBug?.(props.rootBugId)
@@ -168,7 +172,7 @@ export function BugChainItem(props: {
         >
           ▸
         </span>
-        <StatusDotCell status={props.status} />
+        <StatusDotCell status={dotStatus} />
         {props.recurrenceCount > 0 ? (
           <span
             className={`dswf-bg-rbadge is-${recurrenceBadgeTone(props.unclosedCount)}`}

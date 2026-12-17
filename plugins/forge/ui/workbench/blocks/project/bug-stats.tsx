@@ -1,36 +1,37 @@
-import type { ReactNode } from 'react'
+﻿import type { ReactNode } from 'react'
 import type { BugStatus, BugWorkbenchStats } from '@dsh-forge/lib-api/dto/bugs'
 
 const STROKE = '0.5px solid'
 
 const BUG_STATS_CSS = `
+.dswf-wb .dswf-bst-panels { display: flex; flex-direction: column; min-height: 0; gap: 12px; /* 原型 .bug-stats 12px 面板间距（L275）——统计栏容器经 bugsplit 承载，间距落在本面板组 */ }
 .dswf-wb .dswf-bst-panel { flex: none; min-height: 0; border-bottom: ${STROKE} var(--dsw-alias-border-l1); padding-bottom: 10px; }
 .dswf-wb .dswf-bst-panel:last-child { border-bottom: none; padding-bottom: 0; }
-.dswf-wb .dswf-bst-t { display: flex; align-items: baseline; gap: 6px; font: var(--dsw-font-xxs-12); color: var(--dsw-alias-label-caption); margin-bottom: 4px; }
-.dswf-wb .dswf-bst-empty { font: var(--dsw-font-xxs-12); color: var(--dsw-alias-label-tertiary); padding: 4px 0; }
-.dswf-wb .dswf-bst-chrow { display: flex; align-items: center; gap: 8px; width: calc(100% + 12px); margin: 0 -6px; padding: 0 6px; height: 30px; border: none; border-radius: 6px; background: transparent; font: var(--dsw-font-xxs-12); color: var(--dsw-alias-label-primary); text-align: left; cursor: pointer; }
+.dswf-wb .dswf-bst-t { display: flex; align-items: baseline; gap: 6px; font: var(--dsw-font-xxs-12); line-height: 22px; /* dsw-raw 原型正文行高（原型 bp-t 继承 body 14px/22px，L278/L45） */ color: var(--dsw-alias-label-caption); margin-bottom: 4px; }
+.dswf-wb .dswf-bst-empty { font: var(--dsw-font-xxs-12); line-height: 22px; /* dsw-raw 原型正文行高（原型 bp-empty 继承 body，L282） */ color: var(--dsw-alias-label-tertiary); padding: 4px 0; }
+.dswf-wb .dswf-bst-chrow { display: flex; align-items: center; gap: 8px; width: calc(100% + 12px); margin: 0 -6px; padding: 0 6px; height: 30px; border: none; border-radius: 6px; background: transparent; font: var(--dsw-font-xxs-12); line-height: 22px; /* dsw-raw 原型正文行高（原型 chrow 继承 body，L291） */ color: var(--dsw-alias-label-primary); text-align: left; cursor: pointer; }
 @media (hover: hover) { .dswf-wb .dswf-bst-chrow:hover { background: var(--dsw-alias-interactive-bg-hover); } }
 .dswf-wb .dswf-bst-chrow .dswf-bg-rbadge { flex: none; }
 .dswf-wb .dswf-bst-chrow-sum { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dswf-wb .dswf-bst-chrow-cnt { flex: none; font: var(--dsw-font-xxxs-11); color: var(--dsw-alias-state-error-primary); }
+.dswf-wb .dswf-bst-chrow-cnt { flex: none; font: var(--dsw-font-xxxs-11); line-height: 22px; /* dsw-raw 原型正文行高（原型 chrow .cnt 继承 body，L294） */ color: var(--dsw-alias-state-error-primary); }
 .dswf-wb .dswf-bst-big { font-size: 24px; /* dsw-raw 原型大数刻度（原型 L280，官方无 24px 字级令牌） */ font-weight: 600; line-height: 28px; color: var(--dsw-alias-label-primary); }
-.dswf-wb .dswf-bst-big small { font: var(--dsw-font-xxs-12); font-weight: 400; color: var(--dsw-alias-label-tertiary); margin-left: 6px; }
-.dswf-wb .dswf-bst-stack { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--dsw-alias-bg-layer-2); margin-top: 6px; }
+.dswf-wb .dswf-bst-big small { font: var(--dsw-font-xxs-12); line-height: inherit; /* 原型 bp-big small 继承 24px 大数的 28px 行高（L281），行盒由此撑到 33px */ font-weight: 400; color: var(--dsw-alias-label-tertiary); margin-left: 6px; }
+.dswf-wb .dswf-bst-stack { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--dsw-alias-bg-module-platform); /* 官方平台模块底（浅 #f5f6f7，原型 surface3） */ margin-top: 6px; }
 .dswf-wb .dswf-bst-seg { flex: none; height: 100%; border: none; padding: 0; cursor: pointer; }
 .dswf-wb .dswf-bst-seg.is-on { box-shadow: inset 0 0 0 1px var(--dsw-alias-bg-base); }
 .dswf-wb .dswf-bst-labs { display: flex; gap: 12px; margin-top: 4px; }
-.dswf-wb .dswf-bst-lab { display: inline-flex; align-items: center; gap: 4px; border: none; background: transparent; padding: 0; font: var(--dsw-font-xxxs-11); color: var(--dsw-alias-label-secondary); cursor: pointer; }
+.dswf-wb .dswf-bst-lab { display: inline-flex; align-items: center; gap: 4px; border: none; background: transparent; padding: 0; font: var(--dsw-font-xxxs-11); line-height: 22px; /* dsw-raw 原型正文行高（原型 blab 继承 body，L288） */ color: var(--dsw-alias-label-secondary); cursor: pointer; }
 .dswf-wb .dswf-bst-lab.is-on, .dswf-wb .dswf-bst-lab:hover { color: var(--dsw-alias-label-primary); font-weight: 500; }
 .dswf-wb .dswf-bst-lab.is-static { cursor: default; }
 .dswf-wb .dswf-bst-lab i { width: 8px; height: 8px; border-radius: 999px; flex: none; }
-.dswf-wb .dswf-bst-etrow { display: flex; align-items: center; gap: 8px; width: calc(100% + 12px); margin: 0 -6px; padding: 0 6px; height: 22px; border: none; border-radius: 6px; background: transparent; font: var(--dsw-font-xxxs-11); color: var(--dsw-alias-label-secondary); text-align: left; cursor: pointer; }
+.dswf-wb .dswf-bst-etrow { display: flex; align-items: center; gap: 8px; width: calc(100% + 12px); margin: 0 -6px; padding: 0 6px; height: 22px; border: none; border-radius: 6px; background: transparent; font: var(--dsw-font-xxxs-11); line-height: 22px; /* dsw-raw 原型正文行高（原型 etrow 继承 body，L295） */ color: var(--dsw-alias-label-secondary); text-align: left; cursor: pointer; }
 @media (hover: hover) { .dswf-wb .dswf-bst-etrow:hover { background: var(--dsw-alias-interactive-bg-hover); } }
 .dswf-wb .dswf-bst-etrow.is-on .dswf-bst-etbar { box-shadow: 0 0 0 1.5px var(--dsw-alias-state-business-primary); }
 .dswf-wb .dswf-bst-etrow.is-on .dswf-bst-etn { color: var(--dsw-alias-label-primary); font-weight: 500; }
-.dswf-wb .dswf-bst-etn { flex: none; width: 88px; /* dsw-raw 原型类型名定宽（原型 L297） */ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-secondary); }
-.dswf-wb .dswf-bst-etbar { flex: 1 1 auto; min-width: 0; height: 8px; border-radius: 999px; overflow: hidden; background: var(--dsw-alias-bg-layer-2); }
+.dswf-wb .dswf-bst-etn { flex: none; width: 88px; /* dsw-raw 原型类型名定宽（原型 L297） */ line-height: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-secondary); }
+.dswf-wb .dswf-bst-etbar { flex: 1 1 auto; min-width: 0; height: 8px; border-radius: 999px; overflow: hidden; background: var(--dsw-alias-bg-module-platform); /* 官方平台模块底（浅 #f5f6f7，原型 surface3） */ }
 .dswf-wb .dswf-bst-etbar i { display: block; height: 100%; background: var(--dsw-alias-state-business-primary); }
-.dswf-wb .dswf-bst-etc { flex: none; width: 20px; text-align: right; color: var(--dsw-alias-label-tertiary); }
+.dswf-wb .dswf-bst-etc { flex: none; width: 20px; line-height: inherit; text-align: right; color: var(--dsw-alias-label-tertiary); }
 `
 
 export function ensureBugStatsStyles(): void {
@@ -242,7 +243,7 @@ function ErrorTypePanel(props: {
 export function BugStats(props: BugStatsProps): ReactNode {
   ensureBugStatsStyles()
   return (
-    <div data-dswf-bug-stats-panels="">
+    <div className="dswf-bst-panels" data-dswf-bug-stats-panels="">
       <RecurrenceChainPanel
         chains={props.stats?.recurrenceChains ?? []}
         onOpenChain={props.onOpenChain}

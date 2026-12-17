@@ -158,13 +158,28 @@ function bugMatches(
 function bugWorkbenchPage(query: BugWorkbenchQuery): BugWorkbenchPage {
   const chains = chainsOf(BUGS_FORGE)
   const filteredChains = chains.filter((chain) => bugMatches(chain[0]!, query))
-  const rows: BugChainRow[] = filteredChains.map((chain) => ({
+  const isUnclosed = (bug: ProtoBug): boolean =>
+    bug.st === 'open' || bug.st === 'unresolved'
+  /** 链行代表态（原型 bugItemStatus）：任一成员 open → open，否则末位成员状态 */
+  const chainStatusOf = (chain: readonly ProtoBug[]): BugStatus =>
+    chain.some((bug) => bug.st === 'open')
+      ? 'open'
+      : chain[chain.length - 1]!.st
+  /** 原型 bugFilteredItems 排序：代表态 → 复发数降序 → 登记时间倒序 → id 升序（host 同口径） */
+  const sortedChains = [...filteredChains].sort((a, b) => {
+    const statusDelta =
+      BUG_STATUS_ORDER[chainStatusOf(a)] - BUG_STATUS_ORDER[chainStatusOf(b)]
+    if (statusDelta !== 0) return statusDelta
+    const recDelta = b.length - 1 - (a.length - 1)
+    if (recDelta !== 0) return recDelta
+    if (a[0]!.at !== b[0]!.at) return a[0]!.at < b[0]!.at ? 1 : -1
+    return a[0]!.id < b[0]!.id ? -1 : 1
+  })
+  const rows: BugChainRow[] = sortedChains.map((chain) => ({
     root: bugCardOf(chain[0]!),
     chain: chain.map(bugCardOf),
     recurrenceCount: chain.length - 1,
-    unclosedCount: chain.filter(
-      (bug) => bug.st === 'open' || bug.st === 'unresolved',
-    ).length,
+    unclosedCount: chain.filter(isUnclosed).length,
     source: chain[0]!.slug,
   }))
   const sourceOptions = [...new Set(BUGS_FORGE.map((bug) => bug.slug))].map(
@@ -173,8 +188,6 @@ function bugWorkbenchPage(query: BugWorkbenchQuery): BugWorkbenchPage {
       count: chains.filter((chain) => chain[0]!.slug === source).length,
     }),
   )
-  const isUnclosed = (bug: ProtoBug): boolean =>
-    bug.st === 'open' || bug.st === 'unresolved'
   const recurrenceChains = chains
     .filter((chain) => chain.length > 1)
     .map((chain) => ({
@@ -183,13 +196,31 @@ function bugWorkbenchPage(query: BugWorkbenchQuery): BugWorkbenchPage {
       recurrenceCount: chain.length - 1,
       unclosedCount: chain.filter(isUnclosed).length,
     }))
-    .sort((a, b) => b.recurrenceCount - a.recurrenceCount)
-  const errorTypes = [...new Set(BUGS_FORGE.map((bug) => bug.et))].map(
-    (errorType) => ({
-      errorType,
-      count: BUGS_FORGE.filter((bug) => bug.et === errorType).length,
-    }),
-  )
+    .filter((entry) => entry.unclosedCount > 0)
+    .sort((a, b) =>
+      a.recurrenceCount === b.recurrenceCount
+        ? a.rootBugId < b.rootBugId
+          ? -1
+          : 1
+        : b.recurrenceCount - a.recurrenceCount,
+    )
+  // 原型 renderBugStats ③：只统计未关闭成员的错误类型，计数降序、同数按类型名升序（host 同口径）
+  const unclosedCountByType = new Map<string, number>()
+  for (const bug of BUGS_FORGE) {
+    if (!isUnclosed(bug)) continue
+    const type = bug.et.trim()
+    if (type === '') continue
+    unclosedCountByType.set(type, (unclosedCountByType.get(type) ?? 0) + 1)
+  }
+  const errorTypes = [...unclosedCountByType.entries()]
+    .map(([errorType, count]) => ({ errorType, count }))
+    .sort((a, b) =>
+      a.count === b.count
+        ? a.errorType < b.errorType
+          ? -1
+          : 1
+        : b.count - a.count,
+    )
   const offset = query.offset ?? 0
   const limit = query.limit ?? 10
   return {
