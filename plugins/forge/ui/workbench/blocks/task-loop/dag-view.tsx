@@ -23,7 +23,6 @@ import { openTaskFromKeyboard } from './task-detail.js'
 export const DAG_ARROW_ID = 'dswf-wb-dag-arrow'
 export const DAG_ARROW_DONE_ID = 'dswf-wb-dag-arrow-done'
 
-const STROKE = '0.5px solid' // dsw-raw 官方 0.5px 描边语言（layout/styles.ts 同款）
 const MONO = 'var(--ds-font-family-code, monospace)' // dsw-raw 官方主题无等宽族令牌（layout/styles.ts 同款豁免）
 
 export interface DagViewProps {
@@ -78,10 +77,9 @@ const DAG_CSS = `
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
-  max-height: 62vh; /* dsw-raw 原型 dag-wrap 视口帽刻度（原型 L553） */
-  margin: 0 var(--dsw-font-s-14-line-height);
+  max-height: 62vh; /* dsw-raw 原型 dag-wrap 视口帽刻度（原型 L551） */
   padding: 6px; /* dsw-raw 原型 dag-wrap 内距刻度 */
-  border: ${STROKE} var(--dsw-alias-border-l1);
+  border: 1px solid var(--dsw-alias-border-l1); /* dsw-raw 原型 dag-wrap 1px 描边刻度（原型 L551） */
   border-radius: var(--dsw-radius-md);
 }
 .dswf-wb .dswf-wb-dagcanvas { position: relative; margin: 0 auto; }
@@ -95,8 +93,8 @@ const DAG_CSS = `
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  padding: 7px 9px; /* dsw-raw 原型节点内距刻度（原型 L561） */
-  border: ${STROKE} var(--dsw-alias-border-l2);
+  padding: 6px 9px; /* dsw-raw 原型节点内距刻度（原型 L558） */
+  border: 1px solid var(--dsw-alias-border-l2); /* dsw-raw 原型节点 1px 描边刻度（原型 L558） */
   border-radius: 10px; /* dsw-raw 原型节点卡圆角刻度（DESIGN.md dsw-raw 豁免已登记） */
   background: var(--dsw-alias-bg-base);
   overflow: hidden;
@@ -106,30 +104,33 @@ body[data-ds-dark-theme] .dswf-wb .dswf-wb-dagnode { background: var(--dsw-alias
 .dswf-wb .dswf-wb-dagnode.is-completed { opacity: 0.7; /* dsw-raw 原型完成节点淡化刻度（原型 L562） */ }
 .dswf-wb .dswf-wb-dagnode[role='button'] { cursor: var(--dsh-cursor-pointer, pointer); }
 .dswf-wb .dswf-wb-dagnode[role='button']:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 2px; }
-.dswf-wb .dswf-wb-dagnode-top { display: flex; align-items: center; gap: 5px; /* dsw-raw 原型节点顶行内距刻度 */ min-width: 0; }
+.dswf-wb .dswf-wb-dagnode-top { display: flex; align-items: center; gap: 5px; /* dsw-raw 原型节点顶行内距刻度 */ flex: none; min-width: 0; line-height: 16px; /* dsw-raw 原型节点顶行行高刻度（原型 L563） */ }
 .dswf-wb .dswf-wb-dagnode-key { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ${MONO}; font-size: var(--dsw-font-xxs-12-font-size); color: var(--dsw-alias-label-tertiary); }
-.dswf-wb .dswf-wb-fixchip { flex: none; padding: 0 4px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 4px; /* dsw-raw 原型 fix 小章刻度（10px 字 1px 边圆角 4px，原型 L563） */ font-size: var(--dsw-font-xxxs-11-font-size); line-height: 14px; color: var(--dsw-alias-label-tertiary); }
+.dswf-wb .dswf-wb-fixchip { flex: none; padding: 0 5px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 4px; /* dsw-raw 原型 fix 小章刻度（10px 字 1px 边圆角 4px，原型 L565） */ font-size: var(--dsw-font-xxxs-11-font-size); line-height: 14px; color: var(--dsw-alias-label-tertiary); }
 .dswf-wb .dswf-wb-dagnode-title {
-  margin-top: 3px; /* dsw-raw 原型节点标题上距刻度 */
+  flex: none;
+  margin-top: 2px; /* dsw-raw 原型节点标题上距刻度（原型 L566） */
   display: -webkit-box;
-  -webkit-line-clamp: 2; /* 原型节点标题两行换行（原型 L564） */
+  -webkit-line-clamp: 2; /* 原型节点标题两行换行（原型 L566） */
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font: var(--dsw-font-xxs-12); /* 原型节点标题 12px/15px 的令牌最近语义映射 */
+  font-size: var(--dsw-font-xxs-12-font-size);
+  line-height: 15px; /* dsw-raw 原型节点标题行高刻度（原型 L566 12px/15px） */
   color: var(--dsw-alias-label-secondary);
 }
-.dswf-wb .dswf-wb-dagnode-time { margin-top: 1px; font-family: ${MONO}; font-size: var(--dsw-font-xxxs-11-font-size); color: var(--dsw-alias-label-tertiary); }
+.dswf-wb .dswf-wb-dagnode.has-time .dswf-wb-dagnode-title { -webkit-line-clamp: 1; /* 原型带耗时节点的标题单行让位刻度（原型 L568） */ }
+.dswf-wb .dswf-wb-dagnode-time { flex: none; margin-top: auto; /* dsw-raw 原型耗时行钉底刻度（原型 L569） */ font-family: ${MONO}; font-size: var(--dsw-font-xxxs-11-font-size); line-height: 14px; /* dsw-raw 原型耗时行行高刻度（原型 L569） */ color: var(--dsw-alias-label-tertiary); }
 .dswf-wb .dswf-wb-daglegend {
   flex: none;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--dsw-font-s-14-line-height);
-  padding: var(--dsw-font-xs-13-line-height) var(--dsw-font-s-14-line-height);
-  font: var(--dsw-font-xs-13);
+  gap: 14px; /* dsw-raw 原型图例间距刻度（原型 L570） */
+  padding: 10px 4px 2px; /* dsw-raw 原型图例内距刻度（原型 L570） */
+  font-size: var(--dsw-font-xxs-12-font-size); /* 原型图例 12px 字刻度，行高继承正文 22px（原型 L570） */
   color: var(--dsw-alias-label-tertiary);
 }
-.dswf-wb .dswf-wb-daglegend-item { display: inline-flex; align-items: center; gap: calc(var(--dsw-radius-xs) / 2); }
+.dswf-wb .dswf-wb-daglegend-item { display: inline-flex; align-items: center; gap: 5px; /* dsw-raw 原型图例项内距刻度（原型 L571） */ }
 `
 
 export function ensureDagStyles(): void {
@@ -212,7 +213,11 @@ function DagNode(props: {
     <Tooltip label={`${task.localId} ${task.title}`} portal>
       <div
         className={
-          completed ? 'dswf-wb-dagnode is-completed' : 'dswf-wb-dagnode'
+          duration !== undefined
+            ? 'dswf-wb-dagnode is-completed has-time'
+            : completed
+              ? 'dswf-wb-dagnode is-completed'
+              : 'dswf-wb-dagnode'
         }
         data-dswf-wb-dag-node={task.taskId}
         style={{

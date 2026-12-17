@@ -37,6 +37,7 @@ const TASK_MODAL_CSS = `
 .dswf-tmodal-count { flex: none; font: var(--dsw-font-xxxs-11); color: var(--dsw-alias-label-caption); }
 .dswf-tmodal-seg { margin-left: auto; }
 .dswf-tmodal [data-dswf-goal-pane='wires'] { max-height: 64vh; overflow: auto; }
+.dswf-tmodal .dswf-wb-swim { max-height: 62vh; /* dsw-raw 原型弹窗宿主泳道视口帽刻度（.ovl-tasks-host .tt-swim，原型 L590——详情页无帽） */ }
 `
 
 function ensureTaskModalStyles(): void {

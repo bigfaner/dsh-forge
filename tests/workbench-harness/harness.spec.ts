@@ -1297,16 +1297,27 @@ test('泳道列头（AC-4）：26px 胶囊、粘顶不透明底色、纵向滚�
     const headEl = document.querySelector(
       "[data-dswf-wb-swim-col-head='completed']",
     )
-    if (!(swim instanceof HTMLElement) || !(headEl instanceof HTMLElement)) {
+    // 原型 L576 结构：列头外包不透明 sticky 容器（padding 6 0 8 + margin-bottom -6），
+    // 粘顶不透明底色在容器上——缝隙露出判据按容器取样。
+    const stickyEl = document.querySelector(
+      "[data-dswf-wb-swim-col='completed'] [data-dswf-wb-swim-colsticky]",
+    )
+    if (
+      !(swim instanceof HTMLElement) ||
+      !(headEl instanceof HTMLElement) ||
+      !(stickyEl instanceof HTMLElement)
+    ) {
       return null
     }
     const s = swim.getBoundingClientRect()
     const h = headEl.getBoundingClientRect()
+    const st = stickyEl.getBoundingClientRect()
     return {
       headH: h.height,
       radius: getComputedStyle(headEl).borderRadius,
       bg: getComputedStyle(headEl).backgroundColor,
-      gap: h.top - s.top,
+      stickyBg: getComputedStyle(stickyEl).backgroundColor,
+      gap: st.top - s.top,
     }
   })
   if (before === null) throw new Error('泳道列头取样失败')
@@ -1321,31 +1332,35 @@ test('泳道列头（AC-4）：26px 胶囊、粘顶不透明底色、纵向滚�
     'rgba(0, 0, 0, 0)',
   )
   expect(
+    before.stickyBg,
+    `粘顶容器底色 ${before.stickyBg} 应不透明（非透明色）`,
+  ).not.toBe('rgba(0, 0, 0, 0)')
+  expect(
     Math.abs(before.gap),
-    `未滚动时列头与滚动面顶部缝隙 ${before.gap}px 应 ≤ 1px（不从缝隙露出）`,
+    `未滚动时粘顶容器与滚动面顶部缝隙 ${before.gap}px 应 ≤ 1px（不从缝隙露出）`,
   ).toBeLessThanOrEqual(1)
 
-  // 纵向滚动：列头粘在滚动面顶部（sticky），带不透明底色裁切卡片
+  // 纵向滚动：sticky 容器粘在滚动面顶部（列头随容器粘顶），带不透明底色裁切卡片
   await page.locator('[data-dswf-wb-swim]').evaluate((el) => {
     el.scrollTop = el.scrollHeight
   })
   const after = await page.evaluate(() => {
     const swim = document.querySelector('[data-dswf-wb-swim]')
-    const headEl = document.querySelector(
-      "[data-dswf-wb-swim-col-head='completed']",
+    const stickyEl = document.querySelector(
+      "[data-dswf-wb-swim-col='completed'] [data-dswf-wb-swim-colsticky]",
     )
-    if (!(swim instanceof HTMLElement) || !(headEl instanceof HTMLElement)) {
+    if (!(swim instanceof HTMLElement) || !(stickyEl instanceof HTMLElement)) {
       return null
     }
     const s = swim.getBoundingClientRect()
-    const h = headEl.getBoundingClientRect()
-    return { scrollTop: swim.scrollTop, gap: h.top - s.top }
+    const st = stickyEl.getBoundingClientRect()
+    return { scrollTop: swim.scrollTop, gap: st.top - s.top }
   })
   if (after === null) throw new Error('泳道滚动态取样失败')
   expect(after.scrollTop, '泳道应发生纵向滚动').toBeGreaterThan(0)
   expect(
     Math.abs(after.gap),
-    `滚动后列头应粘在滚动面顶部（缝隙 ${after.gap}px ≤ 1px）`,
+    `滚动后粘顶容器应粘在滚动面顶部（缝隙 ${after.gap}px ≤ 1px）`,
   ).toBeLessThanOrEqual(1)
 })
 

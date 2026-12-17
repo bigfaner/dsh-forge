@@ -15,7 +15,6 @@ import {
 } from './dag-view.js'
 import { openTaskFromKeyboard } from './task-detail.js'
 
-const STROKE = '0.5px solid' // dsw-raw 官方 0.5px 描边语言（layout/styles.ts 同款）
 const MONO = 'var(--ds-font-family-code, monospace)' // dsw-raw 官方主题无等宽族令牌（layout/styles.ts 同款豁免）
 
 export interface SwimlaneViewProps {
@@ -33,8 +32,7 @@ const SWIM_CSS = `
   gap: 10px; /* dsw-raw 原型泳道列距刻度（原型 L572） */
   align-items: flex-start;
   overflow: auto; /* 超宽横向滚动 + 纵向滚动（列头 sticky 依托本滚动面） */
-  max-height: 62vh; /* dsw-raw 视口帽刻度（DAG 画布同款——泳道视图自身为纵向滚动面） */
-  padding: 0 var(--dsw-font-s-14-line-height) 6px; /* dsw-raw 原型列底留白刻度（顶部零留白——列头粘顶无缝隙） */
+  padding: 0 2px 6px; /* dsw-raw 原型列留白刻度（原型 L573——详情页泳道无视口帽，弹窗宿主 62vh 帽在 task-modal 收口） */
 }
 .dswf-wb .dswf-wb-swimcol {
   display: flex;
@@ -47,30 +45,38 @@ const SWIM_CSS = `
   flex: 0 0 auto;
   min-width: auto;
 }
-.dswf-wb .dswf-wb-swimcolhead {
-  position: sticky; /* 原型列头 sticky 粘顶（纵向滚动卡片从列头下方裁切） */
+.dswf-wb .dswf-wb-swimcolsticky {
+  position: sticky; /* 原型列头 sticky 容器粘顶（纵向滚动卡片从列头下方裁切） */
   top: 0;
   z-index: 1;
+  background: var(--dsw-alias-bg-base); /* 原型粘顶容器不透明底色（原型 L576） */
+  padding: 6px 0 8px; /* dsw-raw 原型粘顶容器内距刻度（原型 L576） */
+  margin-bottom: -6px; /* dsw-raw 原型粘顶容器负下距刻度（原型 L576） */
+}
+body[data-ds-dark-theme] .dswf-wb .dswf-wb-swimcolsticky { background: var(--dsw-alias-bg-layer-1); /* 官方暗色层刻度 */ }
+.dswf-wb .dswf-wb-swimcolhead {
   display: flex;
   align-items: center;
   gap: 6px; /* dsw-raw 原型列头内距刻度 */
-  height: 26px; /* dsw-raw 原型列头行高刻度（原型 L578） */
+  height: 26px; /* dsw-raw 原型列头行高刻度（原型 L577） */
   padding: 0 9px; /* dsw-raw 原型列头横距刻度 */
   border-radius: 9px; /* dsw-raw 原型列头胶囊圆角刻度（DESIGN.md dsw-raw 豁免已登记） */
   background: var(--dsw-alias-interactive-bg-hover); /* 原型列头中性底 → 中性交互底令牌（不透明底色） */
-  font: var(--dsw-font-xs-strong-13);
+  font-size: var(--dsw-font-xs-13-font-size); /* 原型列头 13px 字刻度（原型 L578） */
+  font-weight: 500;
+  line-height: 22px; /* dsw-raw 原型列头行高刻度（继承正文 22px，原型 L578） */
   color: var(--dsw-alias-label-secondary);
 }
 .dswf-wb .dswf-wb-swimcolcount {
   margin-left: auto;
   font-family: ${MONO};
-  font-size: var(--dsw-font-xs-13-font-size);
+  font-size: var(--dsw-font-xxs-12-font-size); /* dsw-raw 原型列头计数 12px 字刻度（原型 L579） */
   color: var(--dsw-alias-label-tertiary);
 }
 .dswf-wb .dswf-wb-swimcard {
   flex: none;
-  padding: var(--dsw-font-xs-13-line-height);
-  border: ${STROKE} var(--dsw-alias-border-l2);
+  padding: 10px 12px; /* dsw-raw 原型泳道卡内距刻度（原型 L580） */
+  border: 1px solid var(--dsw-alias-border-l2); /* dsw-raw 原型泳道卡 1px 描边刻度（原型 L580） */
   border-radius: 10px; /* dsw-raw 原型泳道卡圆角刻度（DESIGN.md dsw-raw 豁免已登记） */
   background: var(--dsw-alias-bg-base);
   min-width: 0;
@@ -82,34 +88,36 @@ body[data-ds-dark-theme] .dswf-wb .dswf-wb-swimcard { background: var(--dsw-alia
 .dswf-wb .dswf-wb-swimcard-key {
   display: flex;
   align-items: center;
-  gap: 5px; /* dsw-raw 原型卡键行内距刻度 */
+  gap: 5px; /* dsw-raw 原型卡键行内距刻度（原型 L583） */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: ${MONO};
-  font-size: var(--dsw-font-xs-13-font-size);
+  font-size: var(--dsw-font-xxs-12-font-size); /* 原型卡键 12px 字刻度（原型 L584），行高继承正文 22px */
   color: var(--dsw-alias-label-tertiary);
 }
 .dswf-wb .dswf-wb-swimcard-title {
-  margin-block: 2px; /* dsw-raw 原型卡标题上下距刻度 */
+  margin-block: 2px; /* dsw-raw 原型卡标题上下距刻度（原型 L585） */
   display: -webkit-box;
-  -webkit-line-clamp: 2; /* 原型卡标题两行换行（13px/19px，原型 L583） */
+  -webkit-line-clamp: 2; /* 原型卡标题两行换行（原型 L585） */
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
-  font: var(--dsw-font-xs-13); /* 原型泳道卡标题 13px/19px 的令牌最近语义映射 */
+  font-size: var(--dsw-font-xs-13-font-size);
+  line-height: 19px; /* dsw-raw 原型卡标题行高刻度（原型 L586 13px/19px） */
   color: var(--dsw-alias-label-primary);
 }
 .dswf-wb .dswf-wb-swimcard-foot {
   display: flex;
   align-items: center;
-  gap: var(--dsw-font-xs-13-line-height);
+  gap: 10px; /* dsw-raw 原型卡脚内距刻度（原型 L587） */
+  margin-top: 4px; /* dsw-raw 原型卡脚上距刻度（原型 L587） */
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
 }
 .dswf-wb .dswf-wb-swimcard-links,
-.dswf-wb .dswf-wb-swimcard-time { font-family: ${MONO}; font-size: var(--dsw-font-xs-13-font-size); color: var(--dsw-alias-label-tertiary); }
+.dswf-wb .dswf-wb-swimcard-time { font-family: ${MONO}; font-size: var(--dsw-font-xxxs-11-font-size); /* 原型卡脚 11px 字刻度（原型 L588），行高继承正文 22px */ color: var(--dsw-alias-label-tertiary); }
 `
 
 export function ensureSwimlaneStyles(): void {
@@ -183,28 +191,33 @@ export function SwimlaneView(props: SwimlaneViewProps): ReactNode {
             data-dswf-wb-swim-col={column.status}
             key={column.status}
           >
-            <Tooltip
-              label={
-                empty
-                  ? '无此状态任务'
-                  : `${TASK_STATUS_LABELS[column.status].zh}（${TASK_STATUS_LABELS[column.status].en}）`
-              }
-              portal
+            <div
+              className="dswf-wb-swimcolsticky"
+              data-dswf-wb-swim-colsticky=""
             >
-              <div
-                className="dswf-wb-swimcolhead"
-                data-dswf-wb-swim-col-head={column.status}
+              <Tooltip
+                label={
+                  empty
+                    ? '无此状态任务'
+                    : `${TASK_STATUS_LABELS[column.status].zh}（${TASK_STATUS_LABELS[column.status].en}）`
+                }
+                portal
               >
-                <StateDot
-                  state={dotStateOf(taskDotStateOf(column.status))}
-                  size={8}
-                />
-                <span>{TASK_STATUS_LABELS[column.status].zh}</span>
-                <span className="dswf-wb-swimcolcount">
-                  {column.cards.length}
-                </span>
-              </div>
-            </Tooltip>
+                <div
+                  className="dswf-wb-swimcolhead"
+                  data-dswf-wb-swim-col-head={column.status}
+                >
+                  <StateDot
+                    state={dotStateOf(taskDotStateOf(column.status))}
+                    size={8}
+                  />
+                  <span>{TASK_STATUS_LABELS[column.status].zh}</span>
+                  <span className="dswf-wb-swimcolcount">
+                    {column.cards.length}
+                  </span>
+                </div>
+              </Tooltip>
+            </div>
             {empty
               ? null
               : column.cards.map((card) => (
