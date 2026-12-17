@@ -135,6 +135,7 @@ export interface WorkbenchSpecDetailDto {
     readonly title: string
     readonly brief?: string
     readonly acs: readonly { readonly criterion: string }[]
+    readonly defaultCollapsed?: boolean
   }[]
 }
 

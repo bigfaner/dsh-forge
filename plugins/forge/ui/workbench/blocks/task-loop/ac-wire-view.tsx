@@ -58,6 +58,16 @@ function sameEndpoint(
   return a?.kind === b?.kind && a?.key === b?.key
 }
 
+function initiallyCollapsedGoalKeys(
+  goals: readonly AcWireGoalView[],
+): ReadonlySet<string> {
+  return new Set(
+    goals
+      .filter((goal) => goal.defaultCollapsed === true || goal.acs.length === 0)
+      .map((goal) => goal.goalKey),
+  )
+}
+
 export function AcWireView(props: AcWireViewProps): ReactElement {
   const {
     goals,
@@ -69,7 +79,9 @@ export function AcWireView(props: AcWireViewProps): ReactElement {
   ensureAcWireStyles()
   ensureAcWireLinkStyles()
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() =>
+    initiallyCollapsedGoalKeys(goals),
+  )
   const [links, setLinks] = useState<readonly WireLink[]>([])
   const [narrow, setNarrow] = useState(false)
   const [hovered, setHovered] = useState<AcWireEndpoint | null>(null)

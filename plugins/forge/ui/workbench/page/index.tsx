@@ -74,6 +74,7 @@ function goalsViewsOf(
   goals: readonly {
     readonly title: string
     readonly acs: readonly { readonly criterion: string }[]
+    readonly defaultCollapsed?: boolean
   }[],
 ): readonly AcWireGoalView[] {
   return goals.map((goal, goalIndex) => ({
@@ -84,6 +85,7 @@ function goalsViewsOf(
       acKey: `g${goalIndex}-a${acIndex}`,
       criterion: ac.criterion,
     })),
+    defaultCollapsed: goal.defaultCollapsed,
   }))
 }
 

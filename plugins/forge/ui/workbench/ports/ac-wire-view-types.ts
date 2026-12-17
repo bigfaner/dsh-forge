@@ -11,6 +11,7 @@ export interface AcWireGoalView {
     readonly acKey: string
     readonly criterion: string
   }[]
+  readonly defaultCollapsed?: boolean
 }
 
 export interface AcWireTaskView {

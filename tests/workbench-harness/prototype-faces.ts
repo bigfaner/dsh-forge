@@ -653,9 +653,13 @@ export function prototypeHandles(): WorkbenchHandles {
             })),
           }
         }
-        const detailGoals = GOALS.filter((goal) =>
-          (SHOW_GOALS as readonly string[]).includes(goal.id),
-        )
+        const detailGoals = GOALS.map((goal) => ({
+          goal,
+          // 原型 SHOW_GOALS 语义：连线视图只展开开放 Goal，其余 Goal 折叠成卡头（G6 有 AC 但未开放同折叠）
+          defaultCollapsed: !(SHOW_GOALS as readonly string[]).includes(
+            goal.id,
+          ),
+        }))
         const acsTotal = GOALS.reduce(
           (n, goal) =>
             n + (goal.acs.length > 0 ? goal.acs.length : (goal.count ?? 0)),
@@ -675,9 +679,10 @@ export function prototypeHandles(): WorkbenchHandles {
             seq: 1,
             roadmapTitle: SPEC_META.roadmap,
           },
-          goals: detailGoals.map((goal) => ({
+          goals: detailGoals.map(({ goal, defaultCollapsed }) => ({
             title: `${goal.id} ${goal.name}`,
             acs: goal.acs.map((ac) => ({ criterion: ac.text })),
+            defaultCollapsed,
           })),
         }
       },
