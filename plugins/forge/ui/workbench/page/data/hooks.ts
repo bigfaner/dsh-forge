@@ -509,14 +509,7 @@ async function loadSpecTasks(
               taskId: task.taskId,
             }),
         )
-        const criteria: string[] = []
-        for (const record of [...detail.records].reverse()) {
-          for (const ac of record.acceptanceCriteria ?? []) {
-            if (!criteria.includes(ac.criterion)) criteria.push(ac.criterion)
-          }
-          if (criteria.length > 0) break
-        }
-        criteriaByTask.set(task.taskId, criteria)
+        criteriaByTask.set(task.taskId, detail.acceptanceCriteria ?? [])
         sessionsByTask.set(
           task.taskId,
           detail.sessions.map((session) => session.sessionId),

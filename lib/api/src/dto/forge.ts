@@ -364,6 +364,7 @@ export interface TaskDetail extends TaskCard {
   complexity: TaskComplexity
   blockedReason?: string
   breaking: boolean
+  acceptanceCriteria?: string[]
   /** ISO-8601 */
   createdAt: string
   /** ISO-8601 */

@@ -5,6 +5,12 @@
 // 供 Playwright 验「切换期间既有展示面冻结不闪空 + 迟到的过时响应被请求序号作废」。
 import type { WorkbenchHandles } from '../../plugins/forge/ui/workbench/page/data/faces.js'
 import type { WorkbenchSpecCardDto } from '../../plugins/forge/ui/workbench/ports/workbench-faces.js'
+import type {
+  SessionTaskLinkCard,
+  TaskCard,
+  TaskDetail,
+  TaskRecordEntry,
+} from '@dsh-forge/lib-api/dto/forge'
 
 const SPEC_CARDS: readonly WorkbenchSpecCardDto[] = [
   {
@@ -204,6 +210,79 @@ if (typeof window !== 'undefined') {
   }
 }
 
+// ── 真实 wire 形态夹具（disc-26）：宿主 forgeTasks.detail 的 records 不带 acceptanceCriteria，
+// 判据在 detail 出参顶层（lib-api dto/forge 契约类型同形，satisfies 不手写镜像）。
+// ?wire-shape=real 开启；?delayed=1 时读面延迟 400ms 到达，复现「挂载时无数据、随后到达」时序。
+const harnessParams =
+  typeof globalThis.location === 'object' && globalThis.location !== null
+    ? new URLSearchParams(globalThis.location.search)
+    : new URLSearchParams()
+const WIRE_REAL_SHAPE = harnessParams.get('wire-shape') === 'real'
+const WIRE_ARRIVAL_DELAY_MS = 400
+
+const WIRE_TASK: TaskCard = {
+  taskId: 'wire-t1',
+  slug: 'forge-workbench-panorama',
+  localId: '3.1',
+  title: '页面装配（真实 wire 形态夹具）',
+  taskType: 'feature',
+  taskStatus: 'in_progress',
+  prerequisites: [],
+  sessionCount: 1,
+}
+
+// 宿主 submit 记录行同形（TaskRecordEntry 无 acceptanceCriteria 键——判据不在 records 列面）
+const WIRE_RECORD: TaskRecordEntry = {
+  verb: 'submit',
+  actor: 'plugin-tool',
+  summary: '真实 wire 形态：records 不携带判据',
+  createdAt: '2026-12-19T09:00:00+08:00',
+}
+
+const WIRE_SESSION: SessionTaskLinkCard = {
+  taskId: 'wire-t1',
+  slug: 'forge-workbench-panorama',
+  localId: '3.1',
+  title: '页面装配（真实 wire 形态夹具）',
+  taskStatus: 'in_progress',
+  sessionId: 's-wire-fx',
+  source: 'record',
+}
+
+function wireTaskDetail(): TaskDetail {
+  return {
+    ...WIRE_TASK,
+    container: {
+      kind: 'feature',
+      slug: 'forge-workbench-panorama',
+      title: '工作台 M2：概览与 Spec 详情（夹具）',
+    },
+    breaking: false,
+    complexity: 'medium',
+    createdAt: '2026-12-18T09:00:00+08:00',
+    updatedAt: '2026-12-19T09:00:00+08:00',
+    records: [WIRE_RECORD],
+    waitingOnMe: [],
+    sessions: [WIRE_SESSION],
+    actualFiles: [],
+    allowedTransitions: [],
+    refs: [],
+    acceptanceCriteria: ['四块区位排布（夹具）'],
+  }
+}
+
+async function wireArrivalDelay(): Promise<void> {
+  if (harnessParams.get('delayed') !== '1') return
+  await sleep(WIRE_ARRIVAL_DELAY_MS)
+}
+
+function markWireRealLoaded(): void {
+  if (typeof document === 'undefined') return
+  const anchor = document.createElement('div')
+  anchor.setAttribute('data-dswf-wire-real-loaded', '')
+  document.body.append(anchor)
+}
+
 export function fixtureHandles(): WorkbenchHandles {
   return {
     diag: (payload) => {
@@ -339,7 +418,12 @@ export function fixtureHandles(): WorkbenchHandles {
       follow: followFrames,
     },
     tasks: {
-      list: async () => [],
+      list: async () => {
+        if (!WIRE_REAL_SHAPE) return []
+        await wireArrivalDelay()
+        markWireRealLoaded()
+        return [WIRE_TASK]
+      },
       graph: async () => [],
       reviewTimeline: async () => ({ entries: [] }),
       checkpointRead: async () => ({
@@ -352,8 +436,10 @@ export function fixtureHandles(): WorkbenchHandles {
         },
         counts: { tasks: 0, settled: 0, blocked: 0, bugs: 0 },
       }),
-      detail: async () => {
-        throw new Error('not used')
+      detail: async (_q) => {
+        if (!WIRE_REAL_SHAPE) throw new Error('not used')
+        await wireArrivalDelay()
+        return wireTaskDetail()
       },
       follow: followFrames,
     },

@@ -54,6 +54,21 @@ test('Roadmap 详情浮层：数据异步到达后左列 AC 与右列里程碑�
   )
 })
 
+test('Spec 详情（真实 wire 形态）：records 不带判据、判据在 detail 顶层——异步到数后连线出现', async ({
+  page,
+}) => {
+  await page.goto('/?delayed=1&wire-shape=real')
+  await page.locator(`[data-dswf-spec-row='forge-workbench-panorama']`).click()
+  // 到货锚：夹具 tasks.list 延迟 400ms 后打点（所见即所得——不靠超时猜）
+  await expect(page.locator('[data-dswf-wire-real-loaded]')).toHaveCount(1, {
+    timeout: 20_000,
+  })
+  // 判据 '四块区位排布（夹具）' 精确对齐 Goal AC → 1 条连线；修前 records 读不到判据 = 零连线
+  await expect(
+    page.locator('[data-dswf-ac-wire] .dswf-acw-wires path'),
+  ).toHaveCount(1)
+})
+
 test('窗口（容器宽度）尺寸变化时连线重画', async ({ page }) => {
   await page.goto('/?delayed=1')
   await control(page, 'blocks', 'detail-links').click()
