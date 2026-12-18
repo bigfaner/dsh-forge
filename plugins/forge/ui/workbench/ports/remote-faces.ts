@@ -49,6 +49,18 @@ interface FollowFrame {
   readonly seq?: number
 }
 
+function tasksListQueryOf(q: { projectId: string; slug?: string }): {
+  projectId: string
+  source?: { kind: 'feature'; slug: string }
+} {
+  return q.slug === undefined
+    ? { projectId: q.projectId }
+    : {
+        projectId: q.projectId,
+        source: { kind: 'feature', slug: q.slug },
+      }
+}
+
 export type WorkbenchRemoteFace = {
   readonly forgeSpecs?: ForgeNamespaceFaceLike
   readonly forgeTasks?: ForgeNamespaceFaceLike
@@ -225,7 +237,7 @@ export function createWorkbenchReadFaces(): {
   const tasks: TasksReadFace = {
     list: (q) =>
       workbenchRpcCore.invokeRemote<readonly TaskCard[]>('forgeTasks', 'list', [
-        q,
+        tasksListQueryOf(q),
       ]),
     graph: async (q) =>
       (

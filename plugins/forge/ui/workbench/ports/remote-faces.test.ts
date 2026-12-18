@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { TaskCard } from '@dsh-forge/lib-api/dto/forge'
 import type {
   ForgeNamespaceFaceLike,
   ForgeRemoteMethodFn,
@@ -104,6 +105,43 @@ describe('createWorkbenchReadFaces（信封解包 + 映射）', () => {
       projectId: 'p1',
       source: { kind: 'feature', slug: 'my-spec' },
     })
+  })
+  it('tasks.list 入参按宿主 wire 形态映射 slug → source{kind:feature,slug}（slug 直投被宿主边界剥离——真实登记册 1053 任务全量回，详情装配逐任务 detail 风暴致详情页整页空白）', async () => {
+    interface ListWireQuery {
+      projectId: string
+      source?: { kind: 'feature'; slug: string }
+    }
+    const realCard: TaskCard = {
+      taskId: 't1',
+      slug: 'code-clean-m10-spec',
+      localId: '1',
+      title: '规格任务',
+      taskType: 'impl',
+      taskStatus: 'pending',
+      prerequisites: [],
+      sessionCount: 0,
+    }
+    let captured: ListWireQuery | undefined
+    installFace({
+      forgeTasks: nsFace({
+        list: async (q: ListWireQuery): Promise<Envelope> => {
+          captured = q
+          return envelopeOk(
+            q.source === undefined ? [realCard, realCard] : [realCard],
+          )
+        },
+      }),
+    })
+    const faces = createWorkbenchReadFaces()
+    const rows = await faces.tasks.list({
+      projectId: 'p1',
+      slug: 'code-clean-m10-spec',
+    })
+    expect(captured).toEqual({
+      projectId: 'p1',
+      source: { kind: 'feature', slug: 'code-clean-m10-spec' },
+    })
+    expect(rows).toHaveLength(1)
   })
   it('follow 流逐帧透传（tick 形态——宿主半 Envelope 帧 seq 直投）', async () => {
     installFace({
