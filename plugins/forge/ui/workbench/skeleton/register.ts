@@ -23,6 +23,10 @@ import {
   type WorkbenchSessionsFace,
 } from '../ports/project-anchor.js'
 import { officialProjectFollow } from '../ports/project-follow.js'
+import {
+  isDuplicateProviderError,
+  scheduleTakeoverRetries,
+} from '../ports/registration-retry.js'
 import { createElement } from 'react'
 
 declare module '@deepseek-ai/cordis' {
@@ -51,6 +55,60 @@ function diagEmitOf(
 }
 
 let disposerOfPreviousApply: (() => void) | undefined
+let cancelPendingTakeover: (() => void) | undefined
+
+function registerAndAdopt(
+  ctx: Context,
+  service: ForgeWorkbenchServiceFace,
+  registration: ForgeWorkbenchRegistration,
+  entry: ComponentType<ForgeWorkbenchProps>,
+): void {
+  const disposer = service.register(registration, entry)
+  disposerOfPreviousApply = disposer
+  try {
+    ctx.effect(() => {
+      disposerOfPreviousApply = undefined
+      return disposer
+    }, 'forge: workbench panel')
+  } catch (error) {
+    disposer()
+    disposerOfPreviousApply = undefined
+    throw error
+  }
+}
+
+function scheduleTakeoverRetriesFor(
+  ctx: Context,
+  service: ForgeWorkbenchServiceFace,
+  registration: ForgeWorkbenchRegistration,
+  entry: ComponentType<ForgeWorkbenchProps>,
+  emit: (payload: Omit<DiagEventPayload, 'process'>) => void,
+): void {
+  cancelPendingTakeover = scheduleTakeoverRetries({
+    tryRegister: (): void => {
+      registerAndAdopt(ctx, service, registration, entry)
+    },
+    hasLiveRegistration: (): boolean => disposerOfPreviousApply !== undefined,
+    isRetryable: (error): boolean => isDuplicateProviderError(error),
+    onRegistered: (): void => {
+      cancelPendingTakeover = undefined
+      emit({
+        event: 'forge-workbench.registered',
+        level: 'info',
+        message: `工作台面板经重试接管注册成功（旧 generation 登记撤销后补位）：${FORGE_WORKBENCH_TITLE}`,
+      })
+    },
+    onExhausted: (): void => {
+      cancelPendingTakeover = undefined
+      emit({
+        event: 'forge-workbench.register-retry-exhausted',
+        level: 'warn',
+        message:
+          '工作台面板接管重试窗口耗尽（旧登记未撤销）——待下次 apply 或宿主重载',
+      })
+    },
+  })
+}
 
 export function registerForgeWorkbench(
   ctx: Context,
@@ -81,14 +139,11 @@ export function registerForgeWorkbench(
     headerLayout: 'compact',
   } satisfies ForgeWorkbenchRegistration
   try {
+    cancelPendingTakeover?.()
+    cancelPendingTakeover = undefined
     disposerOfPreviousApply?.()
     disposerOfPreviousApply = undefined
-    const disposer = service.register(registration, InjectedEntry)
-    disposerOfPreviousApply = disposer
-    ctx.effect(() => {
-      disposerOfPreviousApply = undefined
-      return disposer
-    }, 'forge: workbench panel')
+    registerAndAdopt(ctx, service, registration, InjectedEntry)
     emit({
       event: 'forge-workbench.registered',
       level: 'info',
@@ -102,6 +157,15 @@ export function registerForgeWorkbench(
         error instanceof Error ? error.message : String(error)
       }`,
     })
+    if (error instanceof Error && isDuplicateProviderError(error)) {
+      scheduleTakeoverRetriesFor(
+        ctx,
+        service,
+        registration,
+        InjectedEntry,
+        emit,
+      )
+    }
   }
 }
 

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ComponentType } from 'react'
 import { Context } from '@deepseek-ai/cordis'
 import forgeClient from '../../index.js'
@@ -222,6 +222,100 @@ describe('registerForgeWorkbench（服务缺席——诚实降级）', () => {
     })
     await consumer
     expect(diag.map((row) => row.event)).toEqual([])
+  })
+})
+
+describe('registerForgeWorkbench（换代重载窗口——bug f6d0cc4d 家族）', () => {
+  function liveSetService(): {
+    register: ReturnType<typeof vi.fn<RegisterSpy>>
+    live: Set<string>
+  } {
+    const live = new Set<string>()
+    const register = vi.fn<RegisterSpy>((registration) => {
+      if (live.has(registration.title))
+        throw new Error(`Duplicate workbench provider: ${registration.title}`)
+      live.add(registration.title)
+      return () => {
+        live.delete(registration.title)
+      }
+    })
+    return { register, live }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('新代 apply 撞旧 generation 登记后不放弃：旧登记撤销即重试接管，最终恰一份登记', async () => {
+    const { register, live } = liveSetService()
+    const staleRegistration = { title: FORGE_WORKBENCH_TITLE }
+    live.add(staleRegistration.title)
+    const second = makeCtx(register)
+    registerForgeWorkbench(second.ctx, component)
+    expect(register).toHaveBeenCalledTimes(1)
+    expect(second.diag[0]!.event).toBe('forge-workbench.register-failed')
+    expect(second.diag[0]!.level).toBe('error')
+    live.delete(staleRegistration.title)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(register).toHaveBeenCalledTimes(2)
+    expect([...live]).toEqual([FORGE_WORKBENCH_TITLE])
+    expect(
+      second.diag.some(
+        (row) =>
+          row.event === 'forge-workbench.registered' && row.level === 'info',
+      ),
+    ).toBe(true)
+    expect(second.effects).toHaveLength(1)
+    const effectDisposer = second.effects[0]!()
+    effectDisposer()
+    expect([...live]).toEqual([])
+  })
+
+  it('重试窗口内同实例再次 apply：撤销挂起重试链，不再叠发重试', async () => {
+    const { register, live } = liveSetService()
+    const fixture = makeCtx(register)
+    live.add(FORGE_WORKBENCH_TITLE)
+    registerForgeWorkbench(fixture.ctx, component)
+    registerForgeWorkbench(fixture.ctx, component)
+    live.delete(FORGE_WORKBENCH_TITLE)
+    await vi.advanceTimersByTimeAsync(1500)
+    const failures = fixture.diag.filter(
+      (row) => row.event === 'forge-workbench.register-failed',
+    ).length
+    expect(failures).toBe(2)
+    expect(register).toHaveBeenCalledTimes(3)
+    expect([...live]).toEqual([FORGE_WORKBENCH_TITLE])
+  })
+
+  it('旧登记迟迟不撤销：重试有界收敛并以 warn 留痕，不无限叠试', async () => {
+    const { register, live } = liveSetService()
+    const fixture = makeCtx(register)
+    live.add(FORGE_WORKBENCH_TITLE)
+    registerForgeWorkbench(fixture.ctx, component)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect([...live]).toEqual([FORGE_WORKBENCH_TITLE])
+    expect(
+      fixture.diag.some(
+        (row) =>
+          row.event === 'forge-workbench.register-retry-exhausted' &&
+          row.level === 'warn',
+      ),
+    ).toBe(true)
+  })
+
+  it('非 Duplicate 失败（如注册形状不合法）：不进入重试链', async () => {
+    const register = vi.fn<RegisterSpy>(() => {
+      throw new Error('Invalid workbench registration')
+    })
+    const fixture = makeCtx(register)
+    registerForgeWorkbench(fixture.ctx, component)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(register).toHaveBeenCalledTimes(1)
+    expect(fixture.diag[0]!.event).toBe('forge-workbench.register-failed')
+    expect(fixture.diag[1]).toBeUndefined()
   })
 })
 
