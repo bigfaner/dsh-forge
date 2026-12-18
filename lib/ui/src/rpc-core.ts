@@ -4,7 +4,9 @@ import type { ForgeNamespace } from './forge-remote-namespaces.js'
 import {
   typedNamespaceFaceOf,
   type ForgeNamespaceFaceLike,
+  type ForgeRemoteMethodArgs,
   type ForgeRemoteMethodFn,
+  type ForgeRemoteMethodOk,
   type ForgeRemoteRaw,
   type ForgeTypedRemoteFace,
 } from './forge-remote-namespaces.js'
@@ -165,16 +167,30 @@ export interface ForgeRpcCore<
   readonly waitForForgeRemoteMountSettled: () => Promise<void>
   readonly waitForNextForgeRemoteMountSettled: () => Promise<void>
   readonly forgeRemoteDiagOf: () => ((line: string) => void) | undefined
-  readonly invokeRemote: <T>(
-    namespace: keyof Face & ForgeNamespace,
-    method: string,
-    args: readonly ForgeRemoteRaw[],
-  ) => Promise<T>
-  readonly streamRemote: <T>(
-    namespace: keyof Face & ForgeNamespace,
-    method: string,
-    args: readonly ForgeRemoteRaw[],
-  ) => AsyncIterable<T>
+  readonly invokeRemote: {
+    <Ns extends keyof Face & ForgeNamespace, M extends string>(
+      namespace: Ns,
+      method: M,
+      args: ForgeRemoteMethodArgs<Ns, M>,
+    ): Promise<ForgeRemoteMethodOk<Ns, M>> // 契约推导形态：args/返回值由官方 TypertRemoteNamespaceMap 增广推导；未增广族回退机械宽面——wire 钉住由调用点 satisfies 宿主契约类型承担
+    <T>(
+      namespace: keyof Face & ForgeNamespace,
+      method: string,
+      args: readonly ForgeRemoteRaw[],
+    ): Promise<T> // 显式供型形态（既有调用方兼容）
+  }
+  readonly streamRemote: {
+    <Ns extends keyof Face & ForgeNamespace, M extends string>(
+      namespace: Ns,
+      method: M,
+      args: ForgeRemoteMethodArgs<Ns, M>,
+    ): AsyncIterable<ForgeRemoteMethodOk<Ns, M>> // 同 invokeRemote 契约推导形态——返回流帧迭代器
+    <T>(
+      namespace: keyof Face & ForgeNamespace,
+      method: string,
+      args: readonly ForgeRemoteRaw[],
+    ): AsyncIterable<T>
+  }
 }
 
 async function invokeEnvelopeOf<T>(

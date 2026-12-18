@@ -1,16 +1,27 @@
-import type { BugCard, BugWorkbenchPage } from '@dsh-forge/lib-api/dto/bugs'
+﻿import type {
+  BugWorkbenchQuery,
+  ListBugsQuery,
+} from '@dsh-forge/lib-api/dto/bugs'
 import type {
-  CheckpointReadDto,
-  ReviewTimelineEntry,
-  TaskCard,
-  TaskGraphEdge,
-  TaskDetail,
+  ReviewReadQuery,
+  TasksChannelRequests,
+  TasksFollowQuery,
 } from '@dsh-forge/lib-api/dto/forge'
-import type { DirFactRow, ProjectSummary } from '@dsh-forge/lib-api/dto/project'
 import type {
-  WorktreeResolveRequest,
-  WorktreeResolveResult,
-} from '@dsh-forge/lib-api/dto/worktree'
+  DirFactsQuery,
+  ProjectSummary,
+} from '@dsh-forge/lib-api/dto/project'
+import type {
+  SpecDetailQuery,
+  SpecDocTreeQuery,
+  SpecFollowQuery,
+  SpecListQuery,
+  SpecMilestoneDetailQuery,
+  SpecPendingDecisionsQuery,
+  SpecRoadmapDetailQuery,
+  SpecRoadmapsQuery,
+} from '@dsh-forge/lib-api/dto/spec-remote'
+import type { WorktreeResolveRequest } from '@dsh-forge/lib-api/dto/worktree'
 import {
   FORGE_REMOTE_NAMESPACES as FORGE_REMOTE_ALL_NAMESPACES,
   typedNamespaceFaceOf,
@@ -20,6 +31,7 @@ import {
 } from '@dsh-forge/lib-ui/forge-remote-namespaces'
 import type { TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-typert-protocol'
 import { createForgeRpcCore } from '@dsh-forge/lib-ui/rpc-core'
+import type {} from '../../typert-remote-contracts.js' // forge 鍏棌 wire 濂戠害澧炲箍锛氭硾鍨?invokeRemote/streamRemote 鐨?args/杩斿洖鍊兼帹瀵兼簮锛涜皟鐢ㄧ偣浠嶄互 satisfies 瀹夸富濂戠害绫诲瀷鍙岄噸閽変綇
 import type {
   BugsReadFace,
   DirsReadFace,
@@ -27,32 +39,17 @@ import type {
   SpecsReadFace,
   TasksReadFace,
   WorkbenchDirFactRow,
-  WorkbenchDocTreeDto,
   WorkbenchFollowTick,
-  WorkbenchMilestoneDetailDto,
-  WorkbenchPendingDecisionDto,
-  WorkbenchRoadmapDetailDto,
-  WorkbenchRoadmapRowDto,
-  WorkbenchSpecCardDto,
-  WorkbenchSpecDetailDto,
 } from './workbench-faces.js'
-
-interface TaskGraphHostDto {
-  readonly edges: readonly TaskGraphEdge[]
-}
-
-interface ReviewTimelineHostDto {
-  readonly entries: ReviewTimelineEntry[]
-}
 
 interface FollowFrame {
   readonly seq?: number
 }
 
-function tasksListQueryOf(q: { projectId: string; slug?: string }): {
+function tasksListQueryOf(q: {
   projectId: string
-  source?: { kind: 'feature'; slug: string }
-} {
+  slug?: string
+}): TasksChannelRequests['list'] {
   return q.slug === undefined
     ? { projectId: q.projectId }
     : {
@@ -141,32 +138,27 @@ export function resolveProjectByPath(
   path: string,
 ): Promise<string | undefined> {
   return workbenchRpcCore
-    .invokeRemote<WorktreeResolveResult>('forgeWorktree', 'resolve', [
+    .invokeRemote('forgeWorktree', 'resolve', [
       { paths: [path] } satisfies WorktreeResolveRequest,
     ])
     .then((result) => result.resolved[0]?.projectId)
 }
 
 export function listRegisteredProjects(): Promise<readonly ProjectSummary[]> {
-  return workbenchRpcCore.invokeRemote<readonly ProjectSummary[]>(
-    'forgeProjects',
-    'list',
-    [],
-  )
+  return workbenchRpcCore.invokeRemote('forgeProjects', 'list', [])
 }
 
-export function dirFacts(
+export async function dirFacts(
   projectId: string,
 ): Promise<readonly WorkbenchDirFactRow[]> {
-  return workbenchRpcCore
-    .invokeRemote<readonly DirFactRow[]>('forgeDirs', 'facts', [{ projectId }])
-    .then((rows) =>
-      rows.map((row) => ({
-        label: row.description,
-        path: row.dir ?? '',
-        reachable: row.dir !== null,
-      })),
-    )
+  const rows = await workbenchRpcCore.invokeRemote('forgeDirs', 'facts', [
+    { projectId } satisfies DirFactsQuery,
+  ])
+  return rows.map((row) => ({
+    label: row.description,
+    path: row.dir ?? '',
+    reachable: row.dir !== null,
+  }))
 }
 
 function followTicksOf(
@@ -188,107 +180,97 @@ export function createWorkbenchReadFaces(): {
 } {
   const specs: SpecsReadFace = {
     list: (q) =>
-      workbenchRpcCore.invokeRemote<readonly WorkbenchSpecCardDto[]>(
-        'forgeSpecs',
-        'list',
-        [q],
-      ),
+      workbenchRpcCore.invokeRemote('forgeSpecs', 'list', [
+        q satisfies SpecListQuery,
+      ]),
     roadmaps: (q) =>
-      workbenchRpcCore.invokeRemote<readonly WorkbenchRoadmapRowDto[]>(
-        'forgeSpecs',
-        'roadmaps',
-        [q],
-      ),
+      workbenchRpcCore.invokeRemote('forgeSpecs', 'roadmaps', [
+        q satisfies SpecRoadmapsQuery,
+      ]),
     roadmapDetail: (q) =>
-      workbenchRpcCore.invokeRemote<WorkbenchRoadmapDetailDto>(
-        'forgeSpecs',
-        'roadmapDetail',
-        [q],
-      ),
+      workbenchRpcCore.invokeRemote('forgeSpecs', 'roadmapDetail', [
+        q satisfies SpecRoadmapDetailQuery,
+      ]),
     milestoneDetail: (q) =>
-      workbenchRpcCore.invokeRemote<WorkbenchMilestoneDetailDto>(
-        'forgeSpecs',
-        'milestoneDetail',
-        [q],
-      ),
+      workbenchRpcCore.invokeRemote('forgeSpecs', 'milestoneDetail', [
+        q satisfies SpecMilestoneDetailQuery,
+      ]),
     pendingDecisions: (q) =>
-      workbenchRpcCore.invokeRemote<readonly WorkbenchPendingDecisionDto[]>(
-        'forgeSpecs',
-        'pendingDecisions',
-        [q],
-      ),
+      workbenchRpcCore.invokeRemote('forgeSpecs', 'pendingDecisions', [
+        q satisfies SpecPendingDecisionsQuery,
+      ]),
     docTree: (q) =>
-      workbenchRpcCore.invokeRemote<WorkbenchDocTreeDto>(
-        'forgeSpecs',
-        'docTree',
-        [q],
-      ),
+      workbenchRpcCore.invokeRemote('forgeSpecs', 'docTree', [
+        q satisfies SpecDocTreeQuery,
+      ]),
     detail: (q) =>
-      workbenchRpcCore.invokeRemote<WorkbenchSpecDetailDto>(
-        'forgeSpecs',
-        'detail',
-        [q],
-      ),
+      workbenchRpcCore.invokeRemote('forgeSpecs', 'detail', [
+        q satisfies SpecDetailQuery,
+      ]),
     follow: (q) =>
       followTicksOf(
-        workbenchRpcCore.streamRemote<FollowFrame>('forgeSpecs', 'follow', [q]),
+        workbenchRpcCore.streamRemote('forgeSpecs', 'follow', [
+          q satisfies SpecFollowQuery,
+        ]),
       ),
   }
   const tasks: TasksReadFace = {
     list: (q) =>
-      workbenchRpcCore.invokeRemote<readonly TaskCard[]>('forgeTasks', 'list', [
-        tasksListQueryOf(q),
+      workbenchRpcCore.invokeRemote('forgeTasks', 'list', [
+        tasksListQueryOf(q) satisfies TasksChannelRequests['list'],
       ]),
-    graph: async (q) =>
-      (
-        await workbenchRpcCore.invokeRemote<TaskGraphHostDto>(
-          'forgeTasks',
-          'graph',
-          [
-            {
-              projectId: q.projectId,
-              source: { kind: 'feature', slug: q.slug ?? '' },
-            },
-          ],
+    graph: async (q) => {
+      if (q.slug === undefined)
+        throw new Error(
+          'forgeTasks/graph: 容器 slug 缺席——宿主 TaskGraphQuery.source 为必填 ContainerRef（fail-loud，不以空串静默空图）',
         )
-      ).edges,
-    reviewTimeline: async (q) => ({
-      entries: (
-        await workbenchRpcCore.invokeRemote<ReviewTimelineHostDto>(
-          'forgeTasks',
-          'reviewTimeline',
-          [q],
-        )
-      ).entries,
-    }),
-    checkpointRead: (q) =>
-      workbenchRpcCore.invokeRemote<CheckpointReadDto>(
+      const wire = {
+        projectId: q.projectId,
+        source: { kind: 'feature', slug: q.slug },
+      } satisfies TasksChannelRequests['graph']
+      const graph = await workbenchRpcCore.invokeRemote('forgeTasks', 'graph', [
+        wire,
+      ])
+      return graph.edges
+    },
+    reviewTimeline: async (q) => {
+      const timeline = await workbenchRpcCore.invokeRemote(
         'forgeTasks',
-        'checkpointRead',
-        [q],
-      ),
+        'reviewTimeline',
+        [q satisfies ReviewReadQuery],
+      )
+      return { entries: timeline.entries }
+    },
+    checkpointRead: (q) =>
+      workbenchRpcCore.invokeRemote('forgeTasks', 'checkpointRead', [
+        q satisfies ReviewReadQuery,
+      ]),
     detail: (q) =>
-      workbenchRpcCore.invokeRemote<TaskDetail>('forgeTasks', 'detail', [q]),
+      workbenchRpcCore.invokeRemote('forgeTasks', 'detail', [
+        {
+          projectId: q.projectId,
+          taskId: q.taskId,
+        } satisfies TasksChannelRequests['detail'],
+      ]),
     follow: (q) =>
       followTicksOf(
-        workbenchRpcCore.streamRemote<FollowFrame>('forgeTasks', 'follow', [q]),
+        workbenchRpcCore.streamRemote('forgeTasks', 'follow', [
+          q satisfies TasksFollowQuery,
+        ]),
       ),
   }
   const bugs: BugsReadFace = {
     workbenchPage: (q) =>
-      workbenchRpcCore.invokeRemote<BugWorkbenchPage>(
-        'forgeBugs',
-        'workbenchPage',
-        [q],
-      ),
+      workbenchRpcCore.invokeRemote('forgeBugs', 'workbenchPage', [
+        q satisfies BugWorkbenchQuery,
+      ]),
     list: (q) =>
-      workbenchRpcCore.invokeRemote<BugCard[]>('forgeBugs', 'list', [q]),
+      workbenchRpcCore.invokeRemote('forgeBugs', 'list', [
+        q satisfies ListBugsQuery,
+      ]),
   }
   const projects: ProjectsReadFace = {
-    list: () =>
-      workbenchRpcCore.invokeRemote<
-        readonly { readonly id: string; readonly name: string }[]
-      >('forgeProjects', 'list', []),
+    list: () => workbenchRpcCore.invokeRemote('forgeProjects', 'list', []),
   }
   const dirs: DirsReadFace = {
     facts: (projectId) => dirFacts(projectId),

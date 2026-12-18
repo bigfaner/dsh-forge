@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { TaskCard } from '@dsh-forge/lib-api/dto/forge'
+import type {
+  TaskCard,
+  TasksChannelRequests,
+} from '@dsh-forge/lib-api/dto/forge'
+import type { ListBugsQuery } from '@dsh-forge/lib-api/dto/bugs'
+import type { DirFactsQuery } from '@dsh-forge/lib-api/dto/project'
+import type { SpecDetailQuery } from '@dsh-forge/lib-api/dto/spec-remote'
+import type { WorktreeResolveRequest } from '@dsh-forge/lib-api/dto/worktree'
 import type {
   ForgeNamespaceFaceLike,
   ForgeRemoteMethodFn,
@@ -10,6 +17,7 @@ import {
   WORKBENCH_REMOTE_FACE_ANCHOR_KEY,
   createWorkbenchReadFaces,
   installWorkbenchRemoteFace,
+  resolveProjectByPath,
   workbenchFaceOf,
   type WorkbenchRemoteFace,
 } from './remote-faces.js'
@@ -183,5 +191,127 @@ describe('createWorkbenchReadFaces（信封解包 + 映射）', () => {
     const faces = createWorkbenchReadFaces()
     await expect(faces.specs.list({ projectId: 'p1' })).rejects.toThrow()
     await expect(faces.projects.list()).rejects.toThrow()
+  })
+})
+
+describe('wire 入参契约镜像（客户端映射产出 ↔ 宿主 @Remote 入参类型同源钉住）', () => {
+  it('forgeTasks.list wire = TasksChannelRequests[list] 契约逐字段（source{kind:feature,slug}——bug 家族 553ec45a 客户端对端）', async () => {
+    const contract: TasksChannelRequests['list'] = {
+      projectId: 'p1',
+      source: { kind: 'feature', slug: 'spec-a' },
+    }
+    let captured: TasksChannelRequests['list'] | undefined
+    installFace({
+      forgeTasks: nsFace({
+        list: async (q: TasksChannelRequests['list']): Promise<Envelope> => {
+          captured = q
+          return envelopeOk([])
+        },
+      }),
+    })
+    const faces = createWorkbenchReadFaces()
+    await faces.tasks.list({ projectId: 'p1', slug: 'spec-a' })
+    expect(captured?.projectId).toBe(contract.projectId)
+    expect(captured?.source?.kind).toBe(contract.source?.kind)
+    expect(captured?.source?.slug).toBe(contract.source?.slug)
+    expect(captured).toEqual(contract)
+  })
+
+  it('forgeTasks.graph wire satisfies TaskGraphQuery（source 必填 ContainerRef）；slug 缺席 fail-loud 不再传空串', async () => {
+    let captured: TasksChannelRequests['graph'] | undefined
+    installFace({
+      forgeTasks: nsFace({
+        graph: async (q: TasksChannelRequests['graph']): Promise<Envelope> => {
+          captured = q
+          return envelopeOk({ tasks: [], edges: [] })
+        },
+      }),
+    })
+    const faces = createWorkbenchReadFaces()
+    await faces.tasks.graph({ projectId: 'p1', slug: 'spec-a' })
+    expect(captured).toEqual({
+      projectId: 'p1',
+      source: { kind: 'feature', slug: 'spec-a' },
+    })
+    await expect(faces.tasks.graph({ projectId: 'p1' })).rejects.toThrow(
+      '容器 slug 缺席',
+    )
+  })
+
+  it('forgeTasks.detail wire = TaskDetailQuery {projectId, taskId}——冗余 slug 键去除（dto/forge.ts TaskDetailQuery 对照）', async () => {
+    let captured: TasksChannelRequests['detail'] | undefined
+    installFace({
+      forgeTasks: nsFace({
+        detail: async (
+          q: TasksChannelRequests['detail'],
+        ): Promise<Envelope> => {
+          captured = q
+          return envelopeOk({ taskId: 't1', slug: 'spec-a' })
+        },
+      }),
+    })
+    const faces = createWorkbenchReadFaces()
+    await faces.tasks.detail({ projectId: 'p1', slug: 'spec-a', taskId: 't1' })
+    expect(captured).toEqual({ projectId: 'p1', taskId: 't1' })
+    expect('slug' in (captured ?? {})).toBe(false)
+  })
+
+  it('forgeSpecs.detail wire satisfies SpecDetailQuery（契约单源 = lib-api dto/spec-remote）', async () => {
+    let captured: SpecDetailQuery | undefined
+    installFace({
+      forgeSpecs: nsFace({
+        detail: async (q: SpecDetailQuery): Promise<Envelope> => {
+          captured = q
+          return envelopeOk({ slug: 'spec-a' })
+        },
+      }),
+    })
+    const faces = createWorkbenchReadFaces()
+    await faces.specs.detail({ projectId: 'p1', slug: 'spec-a' })
+    expect(captured).toEqual({ projectId: 'p1', slug: 'spec-a' })
+  })
+
+  it('forgeBugs.list wire satisfies ListBugsQuery', async () => {
+    let captured: ListBugsQuery | undefined
+    installFace({
+      forgeBugs: nsFace({
+        list: async (q: ListBugsQuery): Promise<Envelope> => {
+          captured = q
+          return envelopeOk([])
+        },
+      }),
+    })
+    const faces = createWorkbenchReadFaces()
+    await faces.bugs.list({ projectId: 'p1' })
+    expect(captured).toEqual({ projectId: 'p1' })
+  })
+
+  it('forgeDirs.facts wire satisfies DirFactsQuery', async () => {
+    let captured: DirFactsQuery | undefined
+    installFace({
+      forgeDirs: nsFace({
+        facts: async (q: DirFactsQuery): Promise<Envelope> => {
+          captured = q
+          return envelopeOk([])
+        },
+      }),
+    })
+    const faces = createWorkbenchReadFaces()
+    await faces.dirs.facts('p1')
+    expect(captured).toEqual({ projectId: 'p1' })
+  })
+
+  it('forgeWorktree.resolve wire satisfies WorktreeResolveRequest', async () => {
+    let captured: WorktreeResolveRequest | undefined
+    installFace({
+      forgeWorktree: nsFace({
+        resolve: async (q: WorktreeResolveRequest): Promise<Envelope> => {
+          captured = q
+          return envelopeOk({ resolved: [] })
+        },
+      }),
+    })
+    await expect(resolveProjectByPath('C:\\w')).resolves.toBeUndefined()
+    expect(captured).toEqual({ paths: ['C:\\w'] })
   })
 })

@@ -45,6 +45,7 @@ import type {
   ReviewReadQuery,
   ReviewTimelineDto,
   TasksChannelRequests,
+  TasksFollowQuery as TasksWireFollowQuery,
 } from '@dsh-forge/lib-api/dto/forge'
 import type { Envelope } from '@dsh-forge/lib-util/result'
 import type {
@@ -173,11 +174,8 @@ export type TasksRemoteValidateInput =
 /** remote 面入参（transition 同形——wire 契约 = lib/api TransitionTaskInput） */
 export type TasksRemoteTransitionInput = TasksChannelRequests['transition']
 
-/** remote 面查询（follow 同形——身份换 projectId） */
-export interface TasksRemoteFollowQuery
-  extends Omit<TasksFollowQuery, 'projectKey'> {
-  readonly projectId: string
-}
+/** remote 面查询（follow 同形身份换 projectId——wire 契约单源 = lib/api TasksFollowQuery，workbench 客户端 satisfies 同源消费） */
+export type TasksRemoteFollowQuery = TasksWireFollowQuery
 
 /** remote 面入参（acSettlements 同形——身份换 projectId） */
 export interface TasksRemoteAcSettlementsRequest

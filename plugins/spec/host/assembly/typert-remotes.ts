@@ -84,6 +84,16 @@ import {
 // forge.projects/forge.worktrees 服务键读取已移除，
 // 改经 forge/project-ports-query 查询事件现取端口快照（serial 异步——await 后再判定）。
 import { queryForgeProjectPorts } from '@dsh-forge/lib-api/plugin-events'
+import type {
+  SpecDetailQuery,
+  SpecDocTreeQuery,
+  SpecFollowQuery,
+  SpecListQuery,
+  SpecMilestoneDetailQuery,
+  SpecPendingDecisionsQuery,
+  SpecRoadmapDetailQuery,
+  SpecRoadmapsQuery,
+} from '@dsh-forge/lib-api/dto/spec-remote'
 import type { Envelope } from '@dsh-forge/lib-util/result'
 
 /** 封存 follow 流重估间隔 ms（盘面/db 无跨进程事件源，轮询收敛为快照推送） */
@@ -650,11 +660,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
    *  键逐键取卡合并，slug 去重保首见序主根先行，合并后统一排序） */
   @Remote
   async list(
-    q: {
-      readonly projectId: string
-      readonly statusFilter?: SpecStatus
-      readonly search?: string
-    },
+    q: SpecListQuery,
     signal?: AbortSignal,
   ): Promise<readonly SpecCardDto[]> {
     signal?.throwIfAborted()
@@ -699,7 +705,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
    *  悬空判定锚 wsPath，存量 worktree 文档对 worktree 键不恒 dangling） */
   @Remote
   async detail(
-    q: { readonly projectId: string; readonly slug: string },
+    q: SpecDetailQuery,
     signal?: AbortSignal,
   ): Promise<SpecDetailDto> {
     signal?.throwIfAborted()
@@ -909,7 +915,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
   /** roadmap 清单（listing 索引序——身份未解析 = 空集诚实降级，清单族同 list 判型） */
   @Remote
   async roadmaps(
-    q: { readonly projectId: string },
+    q: SpecRoadmapsQuery,
     signal?: AbortSignal,
   ): Promise<readonly RoadmapRow[]> {
     signal?.throwIfAborted()
@@ -927,7 +933,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
   /** roadmap 详情（queryRoadmap 动词直投——milestones 下钻 + 达成派生 + warns） */
   @Remote
   async roadmapDetail(
-    q: { readonly projectId: string; readonly slug: string },
+    q: SpecRoadmapDetailQuery,
     signal?: AbortSignal,
   ): Promise<RoadmapDetailDto> {
     signal?.throwIfAborted()
@@ -968,11 +974,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
    */
   @Remote
   async milestoneDetail(
-    q: {
-      readonly projectId: string
-      readonly roadmapSlug: string
-      readonly milestoneId: string
-    },
+    q: SpecMilestoneDetailQuery,
     signal?: AbortSignal,
   ): Promise<MilestoneDetailDto> {
     signal?.throwIfAborted()
@@ -1031,7 +1033,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
    */
   @Remote
   async pendingDecisions(
-    q: { readonly projectId: string },
+    q: SpecPendingDecisionsQuery,
     signal?: AbortSignal,
   ): Promise<readonly PendingDecisionDto[]> {
     signal?.throwIfAborted()
@@ -1089,7 +1091,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
    */
   @Remote
   async docTree(
-    q: { readonly projectId: string; readonly specSlug?: string },
+    q: SpecDocTreeQuery,
     signal?: AbortSignal,
   ): Promise<DocTreeDto> {
     signal?.throwIfAborted()
@@ -1356,7 +1358,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
    */
   @Remote({ mode: 'stream' })
   async *follow(
-    q: { readonly projectId: string },
+    q: SpecFollowQuery,
     signal?: AbortSignal,
   ): AsyncIterable<Envelope<SpecBoardDto>> {
     const svc = this.specsOf() === undefined ? undefined : this.specsOf()

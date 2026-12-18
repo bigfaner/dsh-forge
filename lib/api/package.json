@@ -134,6 +134,10 @@
     "./plugin-contracts": {
       "types": "./dist/plugin-contracts.d.ts",
       "import": "./dist/plugin-contracts.js"
+    },
+    "./dto/spec-remote": {
+      "types": "./dist/dto/spec-remote.d.ts",
+      "import": "./dist/dto/spec-remote.js"
     }
   },
   "files": [

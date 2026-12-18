@@ -2,6 +2,10 @@
 // 通道段映射的唯一正本；消费方 = project 与 task-loop 两插件的 ui 半，门控策略（缺任一
 // vs 缺全部必选族）留在各插件 forgeFaceOf。纯常量与纯函数模块：零 IO，取法可脱离宿主直接单测。
 import { z } from 'zod'
+import type {
+  RemoteResult,
+  TypertRemoteNamespaceMap,
+} from '@deepseek-ai/dsh-typert-protocol'
 
 /** 官方 Typert Remote namespace 全集（forge:* 各族——有提供方的存活契约键） */
 export const FORGE_REMOTE_NAMESPACES = [
@@ -121,4 +125,45 @@ export function typedNamespaceFaceOf<
 >(face: Face, namespace: Ns): Face[Ns] | undefined {
   const nsFace = namespaceFaceOf(face as ForgeGatewayRemoteFace, namespace)
   return nsFace === undefined ? undefined : (nsFace as Face[Ns])
-}
+} // 以下为官方契约方法签名/入参/出参推导：泛型 invokeRemote/streamRemote 的 args 与返回类型单源
+type ForgeOfficialNamespaceFace<Ns extends ForgeNamespace> =
+  Ns extends keyof TypertRemoteNamespaceMap
+    ? TypertRemoteNamespaceMap[Ns]
+    : never
+
+export type ForgeRemoteContractFn<
+  Ns extends ForgeNamespace,
+  M extends string,
+> = [ForgeOfficialNamespaceFace<Ns>] extends [never]
+  ? ForgeRemoteMethodFn
+  : M extends keyof ForgeOfficialNamespaceFace<Ns>
+    ? ForgeOfficialNamespaceFace<Ns>[M] extends (...args: never[]) => infer _R
+      ? ForgeOfficialNamespaceFace<Ns>[M]
+      : ForgeRemoteMethodFn
+    : ForgeRemoteMethodFn // 已增广 = @Remote wire 签名（宿主同源）；未增广 = 冻结面机械签名回退——wire 钉住由调用点 satisfies 宿主契约类型承担
+
+export type ForgeRemoteMethodArgs<
+  Ns extends ForgeNamespace,
+  M extends string,
+> = [ForgeOfficialNamespaceFace<Ns>] extends [never]
+  ? readonly ForgeRemoteRaw[]
+  : M extends keyof ForgeOfficialNamespaceFace<Ns>
+    ? ForgeOfficialNamespaceFace<Ns>[M] extends (...args: never[]) => infer _A
+      ? Parameters<ForgeOfficialNamespaceFace<Ns>[M]>
+      : readonly ForgeRemoteRaw[]
+    : readonly ForgeRemoteRaw[] // 形参清单（signal 尾参可选）；未增广回退机械宽面
+
+export type ForgeRemoteMethodValue<Fn> = Fn extends (
+  ...args: never[]
+) => infer R
+  ? R extends Promise<RemoteResult<infer V>>
+    ? V
+    : R extends AsyncIterable<infer F>
+      ? F
+      : ForgeRemoteRaw
+  : ForgeRemoteRaw // 信封解包出参：unary = RemoteResult<T> 的 T；stream = 流帧；不可判定回退机械宽面
+
+export type ForgeRemoteMethodOk<
+  Ns extends ForgeNamespace,
+  M extends string,
+> = ForgeRemoteMethodValue<ForgeRemoteContractFn<Ns, M>>

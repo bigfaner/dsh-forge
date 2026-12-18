@@ -862,6 +862,11 @@ export interface TaskDetailQuery {
   taskId: string
 }
 
+export interface TasksFollowQuery {
+  projectId: string
+  slug?: string
+}
+
 /** sessionLinks 查询（挂接 pill——sessionId → 单库解析：sessions → workspaces → path） */
 export interface SessionLinksQuery {
   projectId: string
@@ -916,10 +921,10 @@ export interface ForgeTasksService {
    */
   recordSpawn(input: RecordSpawnInput): Promise<void>
   /**
-   * E2E 归因卡生成侧标记（loop-phase-gate §2.9——CE-6 方案 A 写入径）：归因卡生成点
-   * （plugin-forge issueAttributionCard）addTask 返回后调用——后置 UPDATE tasks.e2e_attribution = 1
-   * （单点写；标记不经 addTask 参数暴露——硬约束见 AddTaskInput）。未命中 fail-loud
-   * （ERR_TASK_NOT_FOUND——归因卡无标记等于无豁免）；幂等重写无害。必选面：生成侧调用零可选链——面缺席 fail-loud（TypeError），不做形态兼容跳过。
+   * E2E 归因卡生成侧标记（loop-phase-gate §2.9——CE-6 方案 A 写入径）：生成点 addTask
+   * 返回后调用（后置 UPDATE tasks.e2e_attribution = 1；标记不经 addTask 参数暴露——
+   * 硬约束见 AddTaskInput）。未命中 fail-loud（ERR_TASK_NOT_FOUND）；幂等重写无害。
+   * 必选面：生成侧调用零可选链——面缺席 fail-loud（TypeError），不做形态兼容跳过。
    */
   markE2eAttribution(input: MarkE2eAttributionInput): Promise<void>
   /**
