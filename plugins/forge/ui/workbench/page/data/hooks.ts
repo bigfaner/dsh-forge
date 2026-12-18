@@ -19,6 +19,12 @@ import { PROJECT_ANCHOR_ABSENT_EVENT, readViaFace } from './presence.js'
 
 export type BlockPhase = 'loading' | 'ready' | 'unavailable'
 
+export function normalizeProjectId(
+  value: string | null | undefined,
+): string | null {
+  return value === undefined || value === '' ? null : value
+}
+
 export interface BlockRead<T> {
   readonly phase: BlockPhase
   readonly data: T | null
@@ -39,7 +45,8 @@ interface BlockReadOptions<T> {
 }
 
 export function useBlockRead<T>(options: BlockReadOptions<T>): BlockRead<T> {
-  const { service, projectId, active, handles, load, followKey } = options
+  const { service, active, handles, load, followKey } = options
+  const projectId = normalizeProjectId(options.projectId)
   const guard = useRef<RequestGuard | undefined>(undefined)
   if (guard.current === undefined) guard.current = createRequestGuard()
   const loadRef = useRef(load)
@@ -151,7 +158,7 @@ export function useProjectFollow(
     let disposed = false
     const converge = (): void => {
       const snapshot = follow.current()
-      if (!disposed) setProjectId(snapshot?.projectId ?? null)
+      if (!disposed) setProjectId(normalizeProjectId(snapshot?.projectId))
     }
     converge()
     const unsubscribe = follow.subscribe(converge)
@@ -168,9 +175,10 @@ export function useProjectName(
   projectId: string | null,
   active: boolean,
 ): string | null {
+  const pid = normalizeProjectId(projectId)
   const [name, setName] = useState<string | null>(null)
   useEffect(() => {
-    if (!active || projectId === null) {
+    if (!active || pid === null) {
       setName(null)
       return
     }
@@ -179,12 +187,12 @@ export function useProjectName(
       handles?.projects,
       'forgeProjects',
       handles?.diag,
-      projectId,
+      pid,
       (projects) => projects.list(),
     )
       .then((rows) => {
         if (disposed) return
-        setName(rows.find((row) => row.id === projectId)?.name ?? null)
+        setName(rows.find((row) => row.id === pid)?.name ?? null)
       })
       .catch(() => {
         if (!disposed) setName(null)
@@ -192,7 +200,7 @@ export function useProjectName(
     return () => {
       disposed = true
     }
-  }, [handles, projectId, active])
+  }, [handles, pid, active])
   return name
 }
 
@@ -257,7 +265,8 @@ export function linkedSpecsHandleOf(
 ):
   | ((milestoneId: string) => Promise<readonly RoadmapLinkedSpec[]>)
   | undefined {
-  if (handles?.specs === undefined || projectId === null) return undefined
+  const pid = normalizeProjectId(projectId)
+  if (handles?.specs === undefined || pid === null) return undefined
   return (milestoneId: string) => {
     const specs = handles.specs
     if (specs === undefined) return Promise.resolve([])
@@ -265,10 +274,10 @@ export function linkedSpecsHandleOf(
       specs,
       'forgeSpecs.milestoneDetail',
       handles.diag,
-      projectId,
+      pid,
       (face) =>
         face.milestoneDetail({
-          projectId,
+          projectId: pid,
           roadmapSlug: slugByMilestone.get(milestoneId) ?? '',
           milestoneId,
         }),

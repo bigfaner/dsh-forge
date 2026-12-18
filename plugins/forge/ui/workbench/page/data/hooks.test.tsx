@@ -8,7 +8,12 @@ declare global {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 import { describe, expect, it, vi } from 'vitest'
 import type { WorkbenchDiagPayload, WorkbenchHandles } from './faces.js'
-import { useRoadmapItems, useBlockRead, useAttentionDomains } from './hooks.js'
+import {
+  useRoadmapItems,
+  useBlockRead,
+  useAttentionDomains,
+  normalizeProjectId,
+} from './hooks.js'
 import { createRequestGuard } from './race-guard.js'
 import { createProjectFilterStore } from './filter-store.js'
 import {
@@ -382,6 +387,69 @@ describe('useBlockRead（项目锚缺席——空 vs 不可用区分）', () => 
     expect(probe.text()).toBe('ready')
     expect(load).toHaveBeenCalledTimes(1)
     probe.unmount()
+  })
+})
+
+describe('useBlockRead（空串 projectId 归一为未就绪）', () => {
+  it("projectId '' = 归一为 null：unavailable 相位，零取数", async () => {
+    diagLog.length = 0
+    const load = vi.fn(async () => ['x'])
+    const probe = mountProbe(() => {
+      const state = useBlockRead({
+        service: 'forgeBugs.workbenchPage',
+        projectId: '',
+        active: true,
+        handles: BASE_HANDLES,
+        load,
+      })
+      return state.phase
+    })
+    await act(async () => {})
+    expect(probe.text()).toBe('unavailable')
+    expect(load).not.toHaveBeenCalled()
+    probe.unmount()
+  })
+
+  it("projectId '' → 解析落位 'p1' = 重拉取回到 ready（解析后再读）", async () => {
+    let projectId: string | null = ''
+    const load = vi.fn(async () => ['data'])
+    const probe = mountProbe(() => {
+      const state = useBlockRead({
+        service: 'forgeSpecs.list',
+        projectId,
+        active: true,
+        handles: BASE_HANDLES,
+        load,
+      })
+      return state.phase
+    })
+    await act(async () => {})
+    expect(probe.text()).toBe('unavailable')
+    expect(load).not.toHaveBeenCalled()
+    projectId = 'p1'
+    probe.notify()
+    await act(async () => {})
+    expect(probe.text()).toBe('ready')
+    expect(load).toHaveBeenCalledTimes(1)
+    probe.unmount()
+  })
+
+  it('useAttentionDomains 空串 projectId：tasks/bugs 缺陷读零调用', async () => {
+    diagLog.length = 0
+    const probe = mountProbe(() => {
+      const domains = useAttentionDomains(BASE_HANDLES, '', true)
+      return `${domains.tasks.phase}|${domains.bugs.phase}|${domains.flows.phase}`
+    })
+    await act(async () => {})
+    expect(probe.text()).toBe('unavailable|unavailable|unavailable')
+    probe.unmount()
+  })
+
+  it('normalizeProjectId：空串与 null/undefined 归一为 null，非空串保留', () => {
+    expect(normalizeProjectId('')).toBe(null)
+    expect(normalizeProjectId(null)).toBe(null)
+    expect(normalizeProjectId(undefined)).toBe(null)
+    expect(normalizeProjectId('p1')).toBe('p1')
   })
 })
 

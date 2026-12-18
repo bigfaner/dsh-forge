@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import type { BugCard } from '@dsh-forge/lib-api/dto/bugs'
+import type { BugCard, BugWorkbenchPage } from '@dsh-forge/lib-api/dto/bugs'
 import type {
   AcWireGoalView,
   AcWireTaskView,
@@ -39,6 +39,7 @@ import type {
 } from './data/faces.js'
 import {
   linkedSpecsHandleOf,
+  normalizeProjectId,
   useAttentionDomains,
   useBlockRead,
   useProjectFollow,
@@ -142,11 +143,12 @@ function useDirectories(
   projectId: string | null,
   active: boolean,
 ): readonly WorkbenchDirFactRow[] | undefined {
+  const pid = normalizeProjectId(projectId)
   const [directories, setDirectories] = useState<
     readonly WorkbenchDirFactRow[] | undefined
   >(undefined)
   useEffect(() => {
-    if (!active || projectId === null) {
+    if (!active || pid === null) {
       setDirectories(undefined)
       return
     }
@@ -155,8 +157,8 @@ function useDirectories(
       handles?.dirs,
       'forgeDirs.facts',
       handles?.diag,
-      projectId,
-      (face) => face.facts(projectId),
+      pid,
+      (face) => face.facts(pid),
     )
       .then((rows) => {
         if (!disposed) setDirectories(rows)
@@ -167,7 +169,7 @@ function useDirectories(
     return () => {
       disposed = true
     }
-  }, [handles, projectId, active])
+  }, [handles, pid, active])
   return directories
 }
 
@@ -215,17 +217,18 @@ export function useRoadmapModal(
   handles: WorkbenchHandles | undefined,
   projectId: string | null,
 ): [RoadmapModalState | undefined, (slug: string) => void, () => void] {
+  const pid = normalizeProjectId(projectId)
   const [state, setState] = useState<RoadmapModalState | undefined>(undefined)
   const slug = state?.slug ?? null
   useEffect(() => {
-    if (slug === null || projectId === null) return
+    if (slug === null || pid === null) return
     let disposed = false
     void readViaFace(
       handles?.specs,
       'forgeSpecs.roadmapDetail',
       handles?.diag,
-      projectId,
-      (face) => face.roadmapDetail({ projectId, slug }),
+      pid,
+      (face) => face.roadmapDetail({ projectId: pid, slug }),
     )
       .then((data) => {
         if (!disposed)
@@ -257,20 +260,21 @@ export function useMilestoneModal(
   () => void,
 ] {
   const [state, setState] = useState<MilestoneModalState | undefined>(undefined)
+  const pid = normalizeProjectId(projectId)
   const key =
     state === undefined ? null : `${state.rmSlug}:${state.milestoneId}`
   useEffect(() => {
-    if (key === null || projectId === null) return
+    if (key === null || pid === null) return
     const [rmSlug, milestoneId] = key.split(':') as [string, string]
     let disposed = false
     void readViaFace(
       handles?.specs,
       'forgeSpecs.milestoneDetail',
       handles?.diag,
-      projectId,
+      pid,
       (face) =>
         face.milestoneDetail({
-          projectId,
+          projectId: pid,
           roadmapSlug: rmSlug,
           milestoneId,
         }),
@@ -298,7 +302,7 @@ export function useMilestoneModal(
     return () => {
       disposed = true
     }
-  }, [handles, projectId, key])
+  }, [handles, pid, key])
   return [
     state,
     (rmSlug, milestoneId) => setState({ rmSlug, milestoneId, data: null }),
@@ -312,8 +316,9 @@ function useBugModal(
 ): [BugModalState | undefined, (bugId: string) => void, () => void] {
   const [bugId, setBugId] = useState<string | undefined>(undefined)
   const [state, setState] = useState<BugModalState | undefined>(undefined)
+  const pid = normalizeProjectId(projectId)
   useEffect(() => {
-    if (bugId === undefined || projectId === null) {
+    if (bugId === undefined || pid === null) {
       setState(undefined)
       return
     }
@@ -322,8 +327,8 @@ function useBugModal(
       handles?.bugs,
       'forgeBugs.workbenchPage',
       handles?.diag,
-      projectId,
-      (face) => face.workbenchPage({ projectId, limit: 200 }),
+      pid,
+      (face) => face.workbenchPage({ projectId: pid, limit: 200 }),
     )
       .then((page) => {
         if (disposed) return
@@ -345,7 +350,7 @@ function useBugModal(
     return () => {
       disposed = true
     }
-  }, [handles, projectId, bugId])
+  }, [handles, pid, bugId])
   return [state, (id) => setBugId(id), () => setBugId(undefined)]
 }
 
@@ -715,12 +720,16 @@ function attentionBugsNodes(props: OverviewBlockProps): {
           active={props.active}
           readPage={(query) => {
             const bugs = props.handles?.bugs
+            const pid = normalizeProjectId(props.projectId)
+            if (pid === null) {
+              return new Promise<BugWorkbenchPage>(() => undefined)
+            }
             return readViaFace(
               bugs,
               'forgeBugs.workbenchPage',
               props.handles?.diag,
-              props.projectId,
-              (face) => face.workbenchPage(query),
+              pid,
+              (face) => face.workbenchPage({ ...query, projectId: pid }),
             )
           }}
           onOpenBug={props.openBug}
