@@ -370,20 +370,55 @@ export function fixtureHandles(): WorkbenchHandles {
           },
         ],
       }),
+      // 真实形态回归锚（bug 3fa59572 ④ / b3074655）：真实登记册副本 M2 实测 DTO 形态——
+      // UUID 里程碑、判据文本直出（无 address）、对齐判定全 uncovered、所挂 Spec 带
+      // Goals/AC 全文。真实取证 .forge/tmp/m2-evidence/disc-27/rpc-milestoneDetail.json。
       milestoneDetail: async () => ({
-        milestoneId: 'fm-2',
+        milestoneId: '192a1bc6-f729-40f0-b8e0-b85f7ca47a67',
         roadmapSlug: 'forge-workbench',
         milestone: {
           seq: 2,
-          title: 'M2 概览与 Spec 详情',
+          title: 'M2 全景与下钻',
           milestoneStatus: 'in_progress',
         },
-        specs: [],
+        specs: [
+          {
+            slug: 'forge-workbench-panorama',
+            title: 'Forge 工作台 M2：全景与下钻',
+            specStatus: 'awaiting_acceptance',
+            goals: [
+              {
+                acs: [
+                  { criterion: '顶栏为面包屑 Forge › 项目名称 › Spec slug' },
+                  { criterion: '点「Forge」或项目名称回到项目概览' },
+                ],
+              },
+              {
+                acs: [
+                  {
+                    criterion:
+                      '主区自上而下为三行：Roadmap 全景、Spec 列表与需关注、缺陷',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
         acAlignment: [
           {
-            criterion: '整页承载骨架（夹具）',
-            status: 'covered' as const,
-            specSlug: 'forge-workbench-panorama',
+            criterion:
+              '窗口不小于 1440 宽且侧栏展开时，Roadmap 全景与需关注同屏可见。',
+            status: 'uncovered' as const,
+          },
+          {
+            criterion:
+              '工作台跟随项目列表当前绑定的项目，项目概览展示 Roadmap 与里程碑的简介状态和 AC、Spec 列表、需关注与缺陷列表。',
+            status: 'uncovered' as const,
+          },
+          {
+            criterion:
+              '可深入查看任一 Spec 的基本信息与关联文档、Goal、任务执行态与 Spec 级复盘，全程不触发页面级切换。',
+            status: 'uncovered' as const,
           },
         ],
       }),
