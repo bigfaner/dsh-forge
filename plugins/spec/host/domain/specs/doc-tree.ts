@@ -29,10 +29,19 @@ interface DirLevel {
 
 export function aggregateDocTree(
   entries: readonly DocTreeEntry[],
+  baseDir?: string,
 ): DocTreeAggregate {
+  const scoped =
+    baseDir === undefined
+      ? entries
+      : entries.flatMap((entry) => {
+          const prefix = `${baseDir}/`
+          if (!entry.relPath.startsWith(prefix)) return []
+          return [{ ...entry, relPath: entry.relPath.slice(prefix.length) }]
+        })
   const root: DirLevel = { dirs: new Map(), files: new Map() }
   let dangling = 0
-  for (const entry of entries) {
+  for (const entry of scoped) {
     const segments = entry.relPath.split('/').filter((s) => s !== '')
     if (segments.length === 0) continue
     const leaf: DocTreeNode = {
@@ -71,11 +80,16 @@ export function aggregateDocTree(
     )
     return [...fileNodes, ...dirNodes]
   }
-  const registered = entries.length
+  const registered = scoped.length
   return {
     root: build(root),
     registered,
     dangling,
     countLabel: `${registered - dangling} 篇在册 · ${dangling} 篇悬空`,
   }
+}
+
+export function docTreeBaseDirOf(relPath: string): string | undefined {
+  const cut = relPath.lastIndexOf('/')
+  return cut <= 0 ? undefined : relPath.slice(0, cut)
 }

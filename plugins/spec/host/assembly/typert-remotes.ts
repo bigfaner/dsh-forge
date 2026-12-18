@@ -70,7 +70,11 @@ import {
 import type { RoadmapAchievementDto } from '../domain/specs/roadmap-service.js'
 import type { MoveMilestoneResult } from '../domain/specs/milestone-service.js'
 import { alignMilestoneAcs } from '../domain/specs/milestone-ac-alignment.js'
-import { aggregateDocTree, type DocTreeNode } from '../domain/specs/doc-tree.js'
+import {
+  aggregateDocTree,
+  docTreeBaseDirOf,
+  type DocTreeNode,
+} from '../domain/specs/doc-tree.js'
 import {
   projectAcsStates,
   type AcProjectionRow,
@@ -1087,7 +1091,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
    * 关联文档目录树读面（D11 多文档清单）：项目域登记文档按相对路径聚合目录树
    * （每层文件在前、子目录在后——aggregateDocTree 单源），磁盘存在性逐条现查标悬空，
    * 出参带「N 篇在册 · M 篇悬空」计数。specSlug 可选收窄单 Spec（未命中 typed
-   * NOT_FOUND）；projectId 未解析 = 空树诚实降级（清单族同 list 判型）。
+   * NOT_FOUND，收窄时以登记文档所在目录为树根裁根；projectId 未解析 = 空树诚实降级。
    */
   @Remote
   async docTree(
@@ -1101,6 +1105,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
       if (ws === null) return aggregateDocTree([])
       const allDocs = repos.docs.listByProject(ws.projectKey)
       let docs = allDocs
+      let baseDir: string | undefined
       if (q.specSlug !== undefined) {
         const spec = repos.specs.getBySlug(ws.projectKey, q.specSlug)
         if (spec === undefined)
@@ -1108,6 +1113,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
             slug: q.specSlug,
           })
         docs = allDocs.filter((d) => d.specId === spec.id)
+        baseDir = docTreeBaseDirOf(repos.docs.getBySpec(spec.id)?.relPath ?? '')
       }
       return aggregateDocTree(
         docs.map((d) => ({
@@ -1115,6 +1121,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
           specSlug: d.specSlug,
           exists: existsSync(join(ws.wsPath, d.relPath)),
         })),
+        baseDir,
       )
     } catch (cause) {
       if (this.reposOf() === undefined) this.unavailableFailure('docTree')

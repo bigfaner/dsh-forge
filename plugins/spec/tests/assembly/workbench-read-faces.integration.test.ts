@@ -302,7 +302,7 @@ describe('docTree（D11 关联文档目录树读面）', () => {
     })
   })
 
-  it('specSlug 收窄单 Spec；未命中 typed NOT_FOUND', async () => {
+  it('specSlug 收窄单 Spec：以登记文档所在目录为树根（spec.md 落根级）；未命中 typed NOT_FOUND', async () => {
     const tree = await remote().docTree({
       projectId: 'proj-1',
       specSlug: 'alpha',
@@ -310,6 +310,9 @@ describe('docTree（D11 关联文档目录树读面）', () => {
     expect(tree.registered).toBe(1)
     expect(tree.dangling).toBe(0)
     expect(tree.countLabel).toBe('1 篇在册 · 0 篇悬空')
+    expect(tree.root.map((n) => `${n.kind}:${n.name}`)).toEqual([
+      'file:spec.md',
+    ])
     await expect(
       remote().docTree({ projectId: 'proj-1', specSlug: 'nope' }),
     ).rejects.toMatchObject({ code: 'ERR_SPEC_NOT_FOUND' })

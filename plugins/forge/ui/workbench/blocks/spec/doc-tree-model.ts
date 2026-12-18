@@ -25,7 +25,12 @@ export function joinDocPath(parent: string, name: string): string {
 }
 
 export function docDirFileCount(node: DocTreeNodeDto): number {
-  return (node.children ?? []).filter((child) => child.kind === 'file').length
+  let count = 0
+  for (const child of node.children ?? []) {
+    if (child.kind === 'file') count += 1
+    else count += docDirFileCount(child)
+  }
+  return count
 }
 
 export function allDocDirKeys(

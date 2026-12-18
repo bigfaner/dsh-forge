@@ -42,9 +42,9 @@ describe('joinDocPath', () => {
 })
 
 describe('docDirFileCount', () => {
-  it('目录行「N 篇」= 直接子文件数（原型 dir.files.length 同构，含悬空）', () => {
+  it('目录行「N 篇」= 递归子孙文件数（含悬空；根目录计数 = 全部在册数）', () => {
     const docs = TREE[1]!
-    expect(docDirFileCount(docs)).toBe(2)
+    expect(docDirFileCount(docs)).toBe(3)
     expect(docDirFileCount(docs.children![2]!)).toBe(1)
     expect(docDirFileCount({ name: 'x', kind: 'file' })).toBe(0)
   })

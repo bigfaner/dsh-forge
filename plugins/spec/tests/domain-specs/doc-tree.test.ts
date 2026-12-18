@@ -23,6 +23,44 @@ describe('aggregateDocTree（D11 关联文档目录树聚合）', () => {
     ).toEqual(['file:spec.md'])
   })
 
+  it('baseDir 裁根：真实形态路径以 Spec 登记文档所在目录为根——spec.md 落根级不缩进，同级目录/子文档逐层落位，目录外文档不入树', () => {
+    const tree = aggregateDocTree(
+      [
+        {
+          relPath: '.forge/specs/demo/spec.md',
+          specSlug: 'demo',
+          exists: true,
+        },
+        {
+          relPath: '.forge/specs/demo/design/arch.md',
+          specSlug: 'demo',
+          exists: true,
+        },
+        {
+          relPath: '.forge/specs/demo/design/deep/note.md',
+          specSlug: 'demo',
+          exists: false,
+        },
+        { relPath: '.forge/docs/guide.md', specSlug: 'demo', exists: true },
+      ],
+      '.forge/specs/demo',
+    )
+    expect(tree.root.map((n) => `${n.kind}:${n.name}`)).toEqual([
+      'file:spec.md',
+      'dir:design',
+    ])
+    const design = tree.root.find((n) => n.name === 'design')!
+    expect(design.children!.map((n) => `${n.kind}:${n.name}`)).toEqual([
+      'file:arch.md',
+      'dir:deep',
+    ])
+    const note = design.children![1]!.children![0]!
+    expect(note).toMatchObject({ name: 'note.md', dangling: true })
+    expect(tree.registered).toBe(3)
+    expect(tree.dangling).toBe(1)
+    expect(tree.countLabel).toBe('2 篇在册 · 1 篇悬空')
+  })
+
   it('深层嵌套逐层落位（多段路径共享中间目录不重复建层）', () => {
     const tree = aggregateDocTree([
       { relPath: 'a/b/one.md', specSlug: 'alpha', exists: true },

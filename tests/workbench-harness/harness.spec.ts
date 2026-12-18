@@ -2629,7 +2629,7 @@ test('关联文档树行几何：缩进 14+16×层、行高 32、行间零分隔
   }
 })
 
-test('关联文档树展开/收起：点目录行切换子树、回车同等、目录计数「N 篇」为直接子文件数（原型 dir.files.length 同构）', async ({
+test('关联文档树展开/收起：点目录行切换子树、回车同等、目录计数「N 篇」为递归子孙文件数（根目录计数 = 全部在册数）', async ({
   page,
 }) => {
   await openDocTree(page)
@@ -2638,7 +2638,8 @@ test('关联文档树展开/收起：点目录行切换子树、回车同等、�
   await expect(
     page.locator("[data-dswf-doc-row='design/design.md']"),
   ).toBeVisible()
-  await expect(design.locator('.dswf-dt-count')).toHaveText('2 篇')
+  // design 递归子文件 = design.md、ui-usage.md、arch/architecture.md、arch/missing.md = 4
+  await expect(design.locator('.dswf-dt-count')).toHaveText('4 篇')
   await expect(
     page.locator("[data-dswf-doc-row='design/arch'] .dswf-dt-count"),
   ).toHaveText('2 篇')
