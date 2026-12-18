@@ -2,6 +2,8 @@ import type { WorkbenchDiagEmit } from './faces.js'
 
 export const SERVICE_UNAVAILABLE_EVENT = 'forge-workbench.service-unavailable'
 export const READ_FAILED_EVENT = 'forge-workbench.read-failed'
+export const PROJECT_ANCHOR_ABSENT_EVENT =
+  'forge-workbench.project-anchor-absent'
 
 export class WorkbenchUnavailableError extends Error {
   readonly service: string

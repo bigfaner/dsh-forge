@@ -12,6 +12,7 @@ import { useRoadmapItems, useBlockRead, useAttentionDomains } from './hooks.js'
 import { createRequestGuard } from './race-guard.js'
 import { createProjectFilterStore } from './filter-store.js'
 import {
+  PROJECT_ANCHOR_ABSENT_EVENT,
   READ_FAILED_EVENT,
   SERVICE_UNAVAILABLE_EVENT,
   WorkbenchUnavailableError,
@@ -286,6 +287,52 @@ describe('useBlockRead（块级四态状态机）', () => {
     expect(probe.text()).toContain('loading=true')
     expect(probe.text()).toContain('phase=ready')
     expect(probe.text()).toContain('data=["first"]')
+    probe.unmount()
+  })
+})
+
+describe('useBlockRead（项目锚缺席——空 vs 不可用区分）', () => {
+  it('active 且 projectId null = unavailable 相位 + project-anchor-absent 诊断，零取数', async () => {
+    diagLog.length = 0
+    const load = vi.fn(async () => ['x'])
+    const probe = mountProbe(() => {
+      const state = useBlockRead({
+        service: 'forgeSpecs.list',
+        projectId: null,
+        active: true,
+        handles: { diag: (p) => diagLog.push(p.event) },
+        load,
+      })
+      return state.phase
+    })
+    await act(async () => {})
+    expect(probe.text()).toBe('unavailable')
+    expect(load).not.toHaveBeenCalled()
+    expect(diagLog).toContain(PROJECT_ANCHOR_ABSENT_EVENT)
+    probe.unmount()
+  })
+
+  it('锚缺席后锚解析落位 = 重拉取并回到 ready（retry 经锚订阅同径）', async () => {
+    diagLog.length = 0
+    let projectId: string | null = null
+    const load = vi.fn(async () => ['data'])
+    const probe = mountProbe(() => {
+      const state = useBlockRead({
+        service: 'forgeSpecs.list',
+        projectId,
+        active: true,
+        handles: BASE_HANDLES,
+        load,
+      })
+      return state.phase
+    })
+    await act(async () => {})
+    expect(probe.text()).toBe('unavailable')
+    projectId = 'p1'
+    probe.notify()
+    await act(async () => {})
+    expect(probe.text()).toBe('ready')
+    expect(load).toHaveBeenCalledTimes(1)
     probe.unmount()
   })
 })

@@ -15,7 +15,7 @@ import type { WorkbenchDocTreeDto, WorkbenchSpecDetailDto } from './faces.js'
 import type { ProjectFollowFace, WorkbenchHandles } from './faces.js'
 import { createRequestGuard } from './race-guard.js'
 import type { RequestGuard } from './race-guard.js'
-import { readViaFace } from './presence.js'
+import { PROJECT_ANCHOR_ABSENT_EVENT, readViaFace } from './presence.js'
 
 export type BlockPhase = 'loading' | 'ready' | 'unavailable'
 
@@ -58,8 +58,18 @@ export function useBlockRead<T>(options: BlockReadOptions<T>): BlockRead<T> {
         : undefined
 
   useEffect(() => {
-    if (!active || projectId === null) {
+    if (!active) {
       setLoading(false)
+      return
+    }
+    if (projectId === null) {
+      setLoading(false)
+      setUnavailable(true)
+      handles?.diag?.({
+        event: PROJECT_ANCHOR_ABSENT_EVENT,
+        level: 'warn',
+        message: '项目锚缺席——桥锚 null 且自解析未命中，块降级为暂不可用',
+      })
       return
     }
     const seq = guard.current!.claim(key)

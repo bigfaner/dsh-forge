@@ -225,6 +225,55 @@ describe('registerForgeWorkbench（服务缺席——诚实降级）', () => {
   })
 })
 
+describe('读面句柄接线（真机数据通道——bug 6577c509 面一）', () => {
+  const fakeProps = (): ForgeWorkbenchProps => ({
+    service: { register: (): (() => void) => (): void => undefined },
+    entry: { id: 'forge-workbench' },
+    active: true,
+    conversation: null,
+  })
+
+  function ctxWithSidebar(register: RegisterSpy): ReturnType<typeof makeCtx> {
+    const fixture = makeCtx(register)
+    fixture.ctx.provide('sidebarRight')
+    fixture.ctx.set('sidebarRight', { openResource: (): void => undefined })
+    return fixture
+  }
+
+  it('注入组件的 handles 携带全部读面（specs/tasks/bugs/projects/dirs/projectFollow/sessionSummary/openDocument）', () => {
+    const register = registerSpyOf()
+    const { ctx } = ctxWithSidebar(register)
+    registerForgeWorkbench(ctx, component)
+    const registered = register.mock.calls[0]![1]!
+    const element = registered(fakeProps())
+    const handles = element.props.handles
+    expect(typeof handles === 'object' && handles !== null).toBe(true)
+    for (const key of [
+      'specs',
+      'tasks',
+      'bugs',
+      'projects',
+      'dirs',
+      'projectFollow',
+      'sessionSummary',
+      'openDocument',
+    ] as const) {
+      expect(key in handles, key).toBe(true)
+    }
+  })
+
+  it('diag 读面透传装配诊断缝（emit 面）', () => {
+    const register = registerSpyOf()
+    const { ctx, diag } = makeCtx(register)
+    registerForgeWorkbench(ctx, component)
+    const registered = register.mock.calls[0]![1]!
+    const element = registered(fakeProps())
+    element.props.handles?.diag?.({ event: 'probe' })
+    expect(diag).toHaveLength(2)
+    expect(diag[1]!.event).toBe('probe')
+  })
+})
+
 describe('正式装配不读测试开关（AC 6——结构 pin）', () => {
   const entrySource = readFileSync(
     join(process.cwd(), 'plugins/forge/ui/index.ts'),

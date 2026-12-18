@@ -10,7 +10,18 @@ import {
   type ForgeWorkbenchRegistration,
   type ForgeWorkbenchServiceFace,
 } from './slots.js'
-import type { WorkbenchHandles } from '../ports/workbench-faces.js'
+import type {
+  SessionSummaryPort,
+  WorkbenchHandles,
+} from '../ports/workbench-faces.js'
+import { officialOpenDocument } from '../ports/open-document.js'
+import { officialSessionSummary } from '../ports/session-summary.js'
+import { createWorkbenchReadFaces } from '../ports/remote-faces.js'
+import {
+  anchorSourceOf,
+  workbenchAnchorServices,
+  type WorkbenchSessionsFace,
+} from '../ports/project-anchor.js'
 import { officialProjectFollow } from '../ports/project-follow.js'
 import { createElement } from 'react'
 
@@ -20,7 +31,7 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-/** 页面装配注入面（diagnostics + 读面句柄束——骨架层装配期注入，业务组件零装配语义） */
+// 页面装配注入面（diagnostics + 读面句柄束——骨架层装配期注入，业务组件零装配语义）
 export type ForgeWorkbenchInjectedProps = ForgeWorkbenchProps & {
   readonly handles?: WorkbenchHandles
 }
@@ -57,7 +68,10 @@ export function registerForgeWorkbench(
   }
   const handles: WorkbenchHandles = {
     diag: emit,
-    projectFollow: officialProjectFollow(ctx),
+    ...createWorkbenchReadFaces(),
+    sessionSummary: lazySessionSummaryOf(),
+    openDocument: officialOpenDocument(ctx.get('sidebarRight')),
+    projectFollow: officialProjectFollow(ctx, workbenchAnchorServices()),
   }
   const InjectedEntry = (props: ForgeWorkbenchProps): ReactElement =>
     createElement(component, { ...props, handles })
@@ -88,5 +102,14 @@ export function registerForgeWorkbench(
         error instanceof Error ? error.message : String(error)
       }`,
     })
+  }
+}
+
+function lazySessionSummaryOf(): SessionSummaryPort {
+  return {
+    summaryOf: (sessionId) =>
+      officialSessionSummary(
+        anchorSourceOf('sessions') as WorkbenchSessionsFace | undefined,
+      )?.summaryOf(sessionId),
   }
 }
