@@ -2194,12 +2194,14 @@ test('复盘卡布局（AC-1）：左右两栏 58/42、卡体高上限 560px、�
     const l = left.getBoundingClientRect()
     const r = right.getBoundingClientRect()
     const before = getComputedStyle(tl, '::before')
+    const t = tl.getBoundingClientRect()
     return {
       splitH: s.height,
       splitMaxH: getComputedStyle(split).maxHeight,
       leftRatio: l.width / (l.width + r.width),
-      rightBorder: getComputedStyle(right).borderLeftWidth,
+      leftBorderRight: getComputedStyle(left).borderRightWidth,
       lineHeight: before.height,
+      tlH: t.height,
       linePos: before.position,
     }
   })
@@ -2216,10 +2218,10 @@ test('复盘卡布局（AC-1）：左右两栏 58/42、卡体高上限 560px、�
     geo.leftRatio,
     `左栏占比 ${geo.leftRatio.toFixed(3)} 应为 58%（原型 .rt-left flex 58%）`,
   ).toBeCloseTo(0.58, 2)
-  const rightBorder = Number.parseFloat(geo.rightBorder)
+  const leftBorderRight = Number.parseFloat(geo.leftBorderRight)
   expect(
-    rightBorder,
-    `右栏左分隔线 ${geo.rightBorder} 应为可见竖线（0.5px 刻度）`,
+    leftBorderRight,
+    `分隔线应在左栏右缘：.dswf-retro-left border-right ${geo.leftBorderRight} 应为可见竖线（0.5px 刻度）`,
   ).toBeGreaterThan(0)
   expect(
     geo.linePos,
@@ -2227,8 +2229,8 @@ test('复盘卡布局（AC-1）：左右两栏 58/42、卡体高上限 560px、�
   ).toBe('absolute')
   expect(
     Number.parseFloat(geo.lineHeight),
-    `竖线高度 ${geo.lineHeight} 应为时间线容器全高（贯通）`,
-  ).toBeGreaterThan(0)
+    `竖线高度 ${geo.lineHeight} 应贯通时间线容器全高 ${Math.round(geo.tlH)}px`,
+  ).toBeCloseTo(geo.tlH, 0)
 })
 
 test('时间线标签与展开（AC-2/AC-3）：阻塞处置红点标签 + 行内原因/根因两行、缺陷标「缺陷」、原地展开且同一时刻一条、Esc/↑/↓ 键盘', async ({
