@@ -37,8 +37,11 @@ import {
   type ReactNode,
 } from 'react'
 import type { TaskStatus } from '@dsh-forge/lib-api/labels'
-import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import { DSWF_OVERVIEW_TAB_KEY } from '@dsh-forge/lib-ui'
+import {
+  forgeDocFileAddress,
+  joinForgeDocPath,
+} from '@dsh-forge/lib-ui/forge-doc-address'
 import {
   KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT,
   KNOWLEDGE_DIR_SECTION_KEY,
@@ -114,22 +117,7 @@ export interface DockSidebarRightMirror {
   readonly mounted?: { readonly getSnapshot: () => string | undefined }
 }
 
-/** forge 目录 × 文档相对键 → 绝对路径（docRel 相对 forge_dir；win 反斜杠归一、尾分隔符收口） */
-export function joinForgeDocPath(forgeDir: string, docRel: string): string {
-  const base = forgeDir.replaceAll('\\', '/').replace(/\/+$/, '')
-  const rel = docRel.replaceAll('\\', '/').replace(/^\/+/, '')
-  return rel === '' ? base : `${base}/${rel}`
-}
-
-/** 官方文档资源地址（sessionFileAddress 官方构造器单源——禁手拼字符串；查看器只认
- *  session 作用域地址，故 sessionId 内嵌于地址） */
-export function forgeDocFileAddress(
-  sessionId: string,
-  forgeDir: string,
-  docRel: string,
-): string {
-  return sessionFileAddress(sessionId, joinForgeDocPath(forgeDir, docRel))
-}
+export { forgeDocFileAddress, joinForgeDocPath }
 
 /**
  * 文档开出动作推导（官方渠道缝）：右栏导航服务与项目锚齐备 → `(docRel) => openResource(

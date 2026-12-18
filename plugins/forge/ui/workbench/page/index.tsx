@@ -6,6 +6,7 @@ import type {
   AcWireTaskView,
   GoalTaskView,
 } from '../ports/ac-wire-view-types.js'
+import { joinForgeDocPath } from '@dsh-forge/lib-ui/forge-doc-address'
 import { WorkbenchFrame } from '../layout/index.js'
 import type { ForgeWorkbenchProps } from '../skeleton/slots.js'
 import type {
@@ -500,70 +501,117 @@ function BugModal(props: {
 
 function onOpenDocOf(
   handles: WorkbenchHandles | undefined,
+  projectId: string | null,
+  onError: (message: string | undefined) => void,
 ): ((relPath: string) => void) | undefined {
-  const openDocument = handles?.openDocument
-  if (openDocument === undefined) return undefined
+  if (handles === undefined || handles.openDocument === undefined) {
+    return undefined
+  }
+  const pid = normalizeProjectId(projectId)
+  if (pid === null) return undefined
+  const { openDocument } = handles
   return (relPath) => {
-    openDocument.openDocument({ sessionId: '', path: relPath })
+    onError(undefined)
+    void (async (): Promise<void> => {
+      const sessionId = handles.onScreenSessionId?.() ?? ''
+      const rows = await readViaFace(
+        handles.dirs,
+        'forgeDirs.facts',
+        handles.diag,
+        pid,
+        (face) => face.facts(pid),
+      )
+      const forgeDir = rows.find((row) => row.dirKey === 'forgeDir')?.path ?? ''
+      if (forgeDir === '')
+        throw new Error(`forgeDirs facts forgeDir 行缺席（projectId=${pid}）`)
+      openDocument.openDocument({
+        sessionId,
+        path: joinForgeDocPath(forgeDir, relPath),
+      })
+    })().catch((error) => {
+      const reason = error instanceof Error ? error.message : String(error)
+      handles.diag({
+        event: 'forge-workbench.open-doc-failed',
+        level: 'warn',
+        message: `关联文档打开失败：${reason}`,
+        projectId: pid,
+      })
+      onError(`文档打开失败：${reason}`)
+    })
   }
 }
 
 function DetailViewContent(props: {
   readonly handles: WorkbenchHandles | undefined
+  readonly projectId: string | null
   readonly slug: string
   readonly bundle: SpecDetailBundle | null
   readonly unavailable: boolean
 }): ReactElement | null {
   const bundle = props.bundle
+  const [docOpenError, setDocOpenError] = useState<string | undefined>(
+    undefined,
+  )
   if (props.unavailable || bundle === null) return null
   return (
-    <SpecDetail
-      basic={{
-        title: bundle.spec.title,
-        slug: bundle.spec.slug,
-        roadmap: bundle.spec.milestone?.roadmapTitle,
-        milestone: bundle.spec.milestone?.title,
-        status: bundle.spec.specStatus as SpecStatusValue,
-        tiers: bundle.spec.tiers,
-        acCount: bundle.spec.acCount,
-        createdAt: bundle.spec.createdAt,
-        updatedAt: bundle.spec.updatedAt,
-        docs: bundle.docs ?? undefined,
-        onOpenDoc: onOpenDocOf(props.handles),
-      }}
-      goalsTasks={
-        <GoalTaskCard
-          goals={goalsViewsOf(bundle.spec.goals)}
-          tasks={tasksViewsOf(
-            bundle.tasks,
-            bundle.criteriaByTask,
-            bundle.sessionsByTask,
-          )}
-          sessionSummary={props.handles?.sessionSummary}
-          variant="detail"
-          renderDagView={(openTask) => (
-            <DagView
-              cards={bundle.tasks}
-              edges={bundle.edges}
-              onOpenTask={openTask}
-            />
-          )}
-          renderSwimlaneView={(openTask) => (
-            <SwimlaneView cards={bundle.tasks} onOpenTask={openTask} />
-          )}
-        />
-      }
-      review={
-        bundle.checkpointRead === undefined ||
-        bundle.checkpointRead === null ? undefined : (
-          <RetroCard
-            slug={props.slug}
-            timeline={bundle.timeline}
-            read={bundle.checkpointRead}
+    <>
+      {docOpenError === undefined ? null : (
+        <div role="alert" data-dswf-doc-open-error="">
+          {docOpenError}
+        </div>
+      )}
+      <SpecDetail
+        basic={{
+          title: bundle.spec.title,
+          slug: bundle.spec.slug,
+          roadmap: bundle.spec.milestone?.roadmapTitle,
+          milestone: bundle.spec.milestone?.title,
+          status: bundle.spec.specStatus as SpecStatusValue,
+          tiers: bundle.spec.tiers,
+          acCount: bundle.spec.acCount,
+          createdAt: bundle.spec.createdAt,
+          updatedAt: bundle.spec.updatedAt,
+          docs: bundle.docs ?? undefined,
+          onOpenDoc: onOpenDocOf(
+            props.handles,
+            props.projectId,
+            setDocOpenError,
+          ),
+        }}
+        goalsTasks={
+          <GoalTaskCard
+            goals={goalsViewsOf(bundle.spec.goals)}
+            tasks={tasksViewsOf(
+              bundle.tasks,
+              bundle.criteriaByTask,
+              bundle.sessionsByTask,
+            )}
+            sessionSummary={props.handles?.sessionSummary}
+            variant="detail"
+            renderDagView={(openTask) => (
+              <DagView
+                cards={bundle.tasks}
+                edges={bundle.edges}
+                onOpenTask={openTask}
+              />
+            )}
+            renderSwimlaneView={(openTask) => (
+              <SwimlaneView cards={bundle.tasks} onOpenTask={openTask} />
+            )}
           />
-        )
-      }
-    />
+        }
+        review={
+          bundle.checkpointRead === undefined ||
+          bundle.checkpointRead === null ? undefined : (
+            <RetroCard
+              slug={props.slug}
+              timeline={bundle.timeline}
+              read={bundle.checkpointRead}
+            />
+          )
+        }
+      />
+    </>
   )
 }
 
@@ -961,6 +1009,7 @@ export function ForgeWorkbenchPage(
         view.kind === 'detail' && detailSlug !== undefined ? (
           <DetailViewContent
             handles={handles}
+            projectId={page.projectId}
             slug={detailSlug}
             bundle={detail.data}
             unavailable={detail.phase === 'unavailable'}

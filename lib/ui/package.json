@@ -70,6 +70,10 @@
     "./forge-globals": {
       "types": "./dist/forge-globals.d.ts",
       "import": "./dist/forge-globals.js"
+    },
+    "./forge-doc-address": {
+      "types": "./dist/forge-doc-address.d.ts",
+      "import": "./dist/forge-doc-address.js"
     }
   },
   "files": [
@@ -91,6 +95,7 @@
     "react-dom": "18.3.1"
   },
   "dependencies": {
+    "@deepseek-ai/dsh-util-workspace-path": "0.2.2-rc.5",
     "@dsh-forge/lib-api": "workspace:*",
     "zod": "4.6.6"
   }

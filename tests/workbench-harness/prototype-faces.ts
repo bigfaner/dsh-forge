@@ -608,6 +608,7 @@ export function prototypeHandles(): WorkbenchHandles {
     dirs: {
       facts: async () =>
         project.info.map((row) => ({
+          dirKey: row.label,
           label: row.label,
           path: row.value,
           reachable: !row.bad,

@@ -216,6 +216,9 @@ importers:
 
   lib/ui:
     dependencies:
+      '@deepseek-ai/dsh-util-workspace-path':
+        specifier: 0.2.2-rc.5
+        version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
       '@dsh-forge/lib-api':
         specifier: workspace:*
         version: link:../api

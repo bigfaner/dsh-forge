@@ -1,4 +1,4 @@
-﻿import type {
+import type {
   BugWorkbenchQuery,
   ListBugsQuery,
 } from '@dsh-forge/lib-api/dto/bugs'
@@ -155,6 +155,7 @@ export async function dirFacts(
     { projectId } satisfies DirFactsQuery,
   ])
   return rows.map((row) => ({
+    dirKey: row.dirKey,
     label: row.description,
     path: row.dir ?? '',
     reachable: row.dir !== null,

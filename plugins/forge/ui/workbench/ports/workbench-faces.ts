@@ -209,6 +209,7 @@ export interface ProjectsReadFace {
 }
 
 export interface WorkbenchDirFactRow {
+  readonly dirKey: string
   readonly label: string
   readonly path: string
   readonly reachable: boolean
@@ -233,4 +234,5 @@ export interface WorkbenchHandles {
   readonly dirs: DirsReadFace
   readonly sessionSummary: SessionSummaryPort
   readonly openDocument: OpenDocumentPort
+  readonly onScreenSessionId?: () => string
 }

@@ -324,10 +324,30 @@ export function fixtureHandles(): WorkbenchHandles {
     },
     dirs: {
       facts: async () => [
-        { label: '文档位置', path: 'Z:\\fixture\\.forge', reachable: true },
-        { label: 'Worktree根目录', path: 'Z:\\fixture\\wt', reachable: true },
-        { label: 'forge 根', path: 'Z:\\fixture\\forge', reachable: true },
-        { label: '知识库根', path: 'Z:\\missing\\kb', reachable: false },
+        {
+          dirKey: 'forgeDir',
+          label: '文档位置',
+          path: 'Z:\\fixture\\.forge',
+          reachable: true,
+        },
+        {
+          dirKey: 'worktrees',
+          label: 'Worktree根目录',
+          path: 'Z:\\fixture\\wt',
+          reachable: true,
+        },
+        {
+          dirKey: 'workspaceRoot',
+          label: 'forge 根',
+          path: 'Z:\\fixture\\forge',
+          reachable: true,
+        },
+        {
+          dirKey: 'knowledge.root',
+          label: '知识库根',
+          path: 'Z:\\missing\\kb',
+          reachable: false,
+        },
       ],
     },
     specs: {
@@ -515,7 +535,27 @@ export function fixtureHandles(): WorkbenchHandles {
       summaryOf: (sessionId) => ({ title: sessionId, ended: false }),
     },
     openDocument: {
-      openDocument: () => undefined,
+      openDocument: (request) => {
+        if (typeof document !== 'undefined') {
+          let anchor = document.querySelector('[data-dswf-fixture-open-doc]')
+          if (anchor === null) {
+            anchor = document.createElement('div')
+            anchor.setAttribute('data-dswf-fixture-open-doc', '')
+            document.body.append(anchor)
+          }
+          anchor.setAttribute(
+            'data-dswf-fixture-open-doc-request',
+            JSON.stringify(request),
+          )
+        }
+        if (request.sessionId === '')
+          throw new Error('在屏会话缺席——文档不打开')
+        if (
+          !/^[a-zA-Z]:[\\/]/.test(request.path) &&
+          !/^[/\\]/.test(request.path)
+        )
+          throw new Error('文档路径未解析为绝对路径——文档不打开')
+      },
     },
   }
 }
