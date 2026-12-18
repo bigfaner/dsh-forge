@@ -1,5 +1,6 @@
 // Roadmap 动词族（tool-service 拆分——create/update/transition/query/list Roadmap）。
 import * as milestones from '../milestone-service.js'
+import { hydrateMilestoneAcAddresses } from '../milestone-ac-alignment.js'
 import { specProjectKeyOf } from '../project-key.js'
 import * as roadmaps from '../roadmap-service.js'
 import { SpecError } from '../errors.js'
@@ -73,7 +74,12 @@ export function roadmapVerbs(deps: ToolVerbDeps): RoadmapVerbs {
           { slug: i.slug },
         )
       }
-      const milestoneRows = milestones.listMilestones(deps, roadmap.id)
+      const milestoneRows = milestones
+        .listMilestones(deps, roadmap.id)
+        .map((row) => ({
+          ...row,
+          acJson: hydrateMilestoneAcAddresses(row.acJson, roadmap.acJson),
+        }))
       const achievement =
         include?.includes('achievement') === true
           ? roadmaps.queryRoadmapAchievement(deps, { projectKey, slug: i.slug })

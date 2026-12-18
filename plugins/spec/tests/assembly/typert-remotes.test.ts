@@ -1178,6 +1178,40 @@ describe('M4a 目标域五端点契约快照（真服务 + 工具面动词复用
     expect(failure.code).toBe('ERR_SPEC_ROADMAP_UNKNOWN')
   })
 
+  it('roadmapDetail：真实形态里程碑条目（无 address、判据文本对齐）→ 出参补全承载指向', async () => {
+    const seed = verbs()
+    seed.createRoadmap({
+      cwd: lazy().cwd,
+      slug: 'rm-uuid',
+      title: 'Forge 工作台',
+      acEntries: [
+        {
+          criterion:
+            '窗口不小于 1440 宽且侧栏展开时，Roadmap 全景与需关注同屏可见。',
+        },
+      ],
+    })
+    const rmAcId = seed.queryRoadmap({ cwd: lazy().cwd, slug: 'rm-uuid' })
+      .roadmap.acJson[0]!.id
+    seed.createMilestone({
+      cwd: lazy().cwd,
+      roadmapSlug: 'rm-uuid',
+      title: 'M2 全景与下钻',
+      acEntries: [
+        {
+          id: '09f0c9fa-bfa0-4f4c-888a-65c950ed593d',
+          criterion:
+            '窗口不小于 1440 宽且侧栏展开时，Roadmap 全景与需关注同屏可见。',
+        },
+      ],
+    })
+    const value = await remote().roadmapDetail({
+      projectId: 'proj-1',
+      slug: 'rm-uuid',
+    })
+    expect(value.milestones[0]!.acJson[0]!.address).toBe(rmAcId)
+  })
+
   it('roadmapMutate create/update：快照直投——形状契约快照', async () => {
     const created = await remote().roadmapMutate({
       projectId: 'proj-1',

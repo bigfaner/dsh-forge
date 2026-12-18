@@ -315,4 +315,51 @@ describe('queryRoadmapAchievement（读面装配——聚合派生五分支 + wa
       allCompleted: false,
     })
   })
+
+  it('真实形态 UUID 数据（里程碑条目无 address、判据文本对齐）→ 不误报零承载 warn', () => {
+    const h = harness()
+    const rmAcIds = [
+      'f110ece2-7fa2-4f3d-a87b-808af8f444f6',
+      'fe5f9983-5b03-4508-b3bc-5c8618fd1b57',
+    ]
+    const rm = createRoadmap(h.deps, {
+      projectKey: 'demo',
+      slug: `rm-uuid-${++n}`,
+      title: 'Forge 工作台',
+      acEntries: [
+        {
+          id: rmAcIds[0]!,
+          criterion:
+            '工作台「Forge」在没有任何会话、没有任何工作区时即可打开并使用。',
+        },
+        {
+          id: rmAcIds[1]!,
+          criterion:
+            '窗口不小于 1440 宽且侧栏展开时，Roadmap 全景与需关注同屏可见。',
+        },
+      ],
+    })
+    const m1 = createMilestone(h.milestoneDeps, {
+      roadmapId: rm.id,
+      title: 'M1 整页承载：骨架与布局样式',
+      acEntries: [
+        {
+          id: 'cd53e464-7b1f-4086-b38d-b113f40750d8',
+          criterion:
+            '工作台「Forge」可向 Desktop 注册并打开，骨架层与布局样式层可独立替换。',
+        },
+        {
+          id: '09f0c9fa-bfa0-4f4c-888a-65c950ed593d',
+          criterion:
+            '窗口不小于 1440 宽且侧栏展开时，Roadmap 全景与需关注同屏可见。',
+        },
+      ],
+    }).id
+    h.insertSpec(m1, 'spec-a', 'completed')
+    const dto = queryRoadmapAchievement(h.deps, {
+      projectKey: 'demo',
+      slug: rm.slug,
+    })
+    expect(dto.warns.map((w) => w.acId)).toEqual([rmAcIds[0]])
+  })
 })

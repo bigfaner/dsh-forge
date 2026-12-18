@@ -1,6 +1,9 @@
 // milestone-ac-alignment 分支矩阵单测（D4/D7 读面出参单源）。
 import { describe, expect, it } from 'vitest'
-import { alignMilestoneAcs } from '../../host/domain/specs/milestone-ac-alignment.js'
+import {
+  alignMilestoneAcs,
+  hydrateMilestoneAcAddresses,
+} from '../../host/domain/specs/milestone-ac-alignment.js'
 import type { AlignmentTargetSpec } from '../../host/domain/specs/milestone-ac-alignment.js'
 
 function spec(
@@ -131,5 +134,62 @@ describe('alignMilestoneAcs（D4 判据对齐读面）', () => {
         [spec('alpha', [{ title: 'G1', acs: ['AC one'] }])],
       ),
     ).toEqual([])
+  })
+})
+
+describe('hydrateMilestoneAcAddresses（真实数据承载指向补全）', () => {
+  const RM_ACS = [
+    {
+      id: 'f110ece2-7fa2-4f3d-a87b-808af8f444f6',
+      criterion:
+        '工作台「Forge」在没有任何会话、没有任何工作区时即可打开并使用。',
+    },
+    {
+      id: 'fe5f9983-5b03-4508-b3bc-5c8618fd1b57',
+      criterion:
+        '窗口不小于 1440 宽且侧栏展开时，Roadmap 全景与需关注同屏可见。',
+    },
+    {
+      id: 'c22b6c75-2ee2-4a4c-bb20-21d44e849ac3',
+      criterion:
+        '工作台跟随项目列表当前绑定的项目，项目概览展示 Roadmap 与里程碑的简介状态和 AC、Spec 列表、需关注与缺陷列表。',
+    },
+  ]
+
+  it('无 address 条目按判据文本（归一化）补 address 指向 roadmap AC id', () => {
+    const hydrated = hydrateMilestoneAcAddresses(
+      [
+        {
+          id: '09f0c9fa-bfa0-4f4c-888a-65c950ed593d',
+          criterion:
+            '窗口不小于 1440 宽且侧栏展开时，Roadmap 全景与需关注同屏可见。',
+        },
+      ],
+      RM_ACS,
+    )
+    expect(hydrated[0]!.address).toBe(RM_ACS[1]!.id)
+    expect(hydrated[0]!.criterion).toBe(
+      '窗口不小于 1440 宽且侧栏展开时，Roadmap 全景与需关注同屏可见。',
+    )
+  })
+
+  it('显式 address 原样保留；无命中条目不动', () => {
+    const hydrated = hydrateMilestoneAcAddresses(
+      [
+        {
+          id: 'cd53e464-7b1f-4086-b38d-b113f40750d8',
+          criterion:
+            '工作台「Forge」可向 Desktop 注册并打开，骨架层与布局样式层可独立替换。',
+          address: RM_ACS[0]!.id,
+        },
+        {
+          id: '85ca7e25-cc53-41b9-a5eb-7dd81b907067',
+          criterion: '在选中的 worktree 上新建会话，会话一出生就归属该树。',
+        },
+      ],
+      RM_ACS,
+    )
+    expect(hydrated[0]!.address).toBe(RM_ACS[0]!.id)
+    expect(hydrated[1]!.address).toBeUndefined()
   })
 })

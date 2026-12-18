@@ -20,6 +20,25 @@ export interface AlignmentTargetSpec {
   }[]
 }
 
+export interface AcEntryLike {
+  readonly id: string
+  readonly criterion: string
+  readonly address?: string
+}
+
+export function hydrateMilestoneAcAddresses(
+  milestoneAcs: readonly AcEntryLike[],
+  roadmapAcs: readonly AcEntryLike[],
+): AcEntryLike[] {
+  const criteria = roadmapAcs.map((ac) => ac.criterion)
+  return milestoneAcs.map((entry, index) => {
+    if (entry.address !== undefined) return entry
+    const aligned = alignCriterionAgainstSet(entry.criterion, criteria, index)
+    if (aligned === null) return entry
+    return { ...entry, address: roadmapAcs[aligned]!.id }
+  })
+}
+
 export function alignMilestoneAcs(
   milestoneAcs: readonly { readonly criterion: string }[],
   linkedSpecs: readonly AlignmentTargetSpec[],

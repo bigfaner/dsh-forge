@@ -1,0 +1,205 @@
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+import { afterEach, describe, expect, it } from 'vitest'
+import type { ReactNode } from 'react'
+import { act, useEffect, useRef } from 'react'
+import { createRoot } from 'react-dom/client'
+import { useMilestoneModal, useRoadmapModal } from './index.js'
+import type {
+  WorkbenchHandles,
+  WorkbenchMilestoneDetailDto,
+  WorkbenchRoadmapDetailDto,
+} from './data/faces.js'
+
+let root: ReturnType<typeof createRoot> | undefined
+let container: HTMLElement | undefined
+
+function mount(ui: ReactNode): void {
+  container = document.createElement('div')
+  document.body.append(container)
+  root = createRoot(container)
+  act(() => root.render(ui))
+}
+
+afterEach(async () => {
+  if (root !== undefined && container !== undefined) {
+    await act(async () => root.unmount())
+    container.remove()
+    root = undefined
+    container = undefined
+  }
+})
+
+function handlesWithCallCounter(
+  roadmapDetail: WorkbenchHandles['specs']['roadmapDetail'],
+  milestoneDetail: WorkbenchHandles['specs']['milestoneDetail'],
+): WorkbenchHandles {
+  return {
+    diag: () => undefined,
+    projectFollow: {
+      current: () => ({ projectId: 'proj-1' }),
+      subscribe: () => () => undefined,
+    },
+    projects: { list: async () => [] },
+    dirs: { facts: async () => [] },
+    tasks: {
+      list: async () => [],
+      graph: async () => [],
+      reviewTimeline: async () => ({ entries: [] }),
+      checkpointRead: async () => ({
+        marks: [],
+        metrics: {
+          firstPassRate: 0,
+          reworkRatio: 0,
+          reviewWaves: 0,
+          fixDensity: 0,
+        },
+        counts: { tasks: 0, settled: 0, blocked: 0, bugs: 0 },
+      }),
+      detail: async () => {
+        throw new Error('not used')
+      },
+      follow: async function* (): AsyncGenerator<{ seq?: number }> {
+        yield {}
+      },
+    },
+    bugs: {
+      workbenchPage: async () => ({
+        total: 0,
+        unfilteredTotal: 0,
+        rows: [],
+        sourceOptions: [],
+        stats: {
+          recurrenceChains: [],
+          pending: {
+            unclosed: 0,
+            open: 0,
+            unresolved: 0,
+            recurrenceUnclosed: 0,
+          },
+          errorTypes: [],
+        },
+      }),
+      list: async () => [],
+    },
+    specs: {
+      list: async () => [],
+      roadmaps: async () => [],
+      roadmapDetail,
+      milestoneDetail,
+      pendingDecisions: async () => [],
+      docTree: async () => ({
+        root: [],
+        registered: 0,
+        dangling: 0,
+        countLabel: '0 篇在册 · 0 篇悬空',
+      }),
+      detail: async () => {
+        throw new Error('not used')
+      },
+      follow: async function* (): AsyncGenerator<{ seq?: number }> {
+        yield {}
+      },
+    },
+    sessionSummary: { summaryOf: () => undefined },
+    openDocument: { openDocument: () => undefined },
+  }
+}
+
+function countingRoadmapDetail(
+  calls: string[],
+  limit: number,
+  value: WorkbenchRoadmapDetailDto,
+): WorkbenchHandles['specs']['roadmapDetail'] {
+  return async (q) => {
+    calls.push(q.slug)
+    if (calls.length >= limit) await new Promise<void>(() => {})
+    return value
+  }
+}
+
+function countingMilestoneDetail(
+  calls: string[],
+  limit: number,
+  value: WorkbenchMilestoneDetailDto,
+): WorkbenchHandles['specs']['milestoneDetail'] {
+  return async (q) => {
+    calls.push(q.milestoneId)
+    if (calls.length >= limit) await new Promise<void>(() => {})
+    return value
+  }
+}
+
+describe('详情浮层读径（真实数据形态）', () => {
+  const ROADMAP_DETAIL_VALUE: WorkbenchRoadmapDetailDto = {
+    roadmap: {
+      slug: 'forge-workbench',
+      title: 'Forge 工作台',
+      roadmapStatus: 'in_progress',
+    },
+    milestones: [],
+  }
+
+  it('Roadmap 详情取数一次到位：数据返回后不因 state 身份变化反复重取', async () => {
+    const calls: string[] = []
+    const handles = handlesWithCallCounter(
+      countingRoadmapDetail(calls, 40, ROADMAP_DETAIL_VALUE),
+      async () => {
+        throw new Error('not used')
+      },
+    )
+    function Consumer(): ReactNode {
+      const [, open] = useRoadmapModal(handles, 'proj-1')
+      const opened = useRef(false)
+      useEffect(() => {
+        if (opened.current) return
+        opened.current = true
+        open('forge-workbench')
+      }, [open])
+      return null
+    }
+    mount(<Consumer />)
+    for (let i = 0; i < 10; i++) {
+      await act(async () => {
+        await Promise.resolve()
+      })
+    }
+    expect(calls).toEqual(['forge-workbench'])
+  })
+
+  it('里程碑详情取数同径：一次取数即收敛', async () => {
+    const calls: string[] = []
+    const MILESTONE_DETAIL_VALUE: WorkbenchMilestoneDetailDto = {
+      milestoneId: 'm1-uuid',
+      roadmapSlug: 'forge-workbench',
+      milestone: { seq: 1, title: 'M1', milestoneStatus: 'completed' },
+      specs: [],
+      acAlignment: [],
+    }
+    const handles = handlesWithCallCounter(
+      async () => {
+        throw new Error('not used')
+      },
+      countingMilestoneDetail(calls, 40, MILESTONE_DETAIL_VALUE),
+    )
+    function Consumer(): ReactNode {
+      const [, open] = useMilestoneModal(handles, 'proj-1')
+      const opened = useRef(false)
+      useEffect(() => {
+        if (opened.current) return
+        opened.current = true
+        open('forge-workbench', 'm1-uuid')
+      }, [open])
+      return null
+    }
+    mount(<Consumer />)
+    for (let i = 0; i < 10; i++) {
+      await act(async () => {
+        await Promise.resolve()
+      })
+    }
+    expect(calls).toEqual(['m1-uuid'])
+  })
+})

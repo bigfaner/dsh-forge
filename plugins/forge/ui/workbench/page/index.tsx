@@ -211,15 +211,15 @@ interface BugModalState {
   readonly chain: readonly BugCard[]
 }
 
-function useRoadmapModal(
+export function useRoadmapModal(
   handles: WorkbenchHandles | undefined,
   projectId: string | null,
 ): [RoadmapModalState | undefined, (slug: string) => void, () => void] {
   const [state, setState] = useState<RoadmapModalState | undefined>(undefined)
+  const slug = state?.slug ?? null
   useEffect(() => {
-    if (state === undefined || projectId === null) return
+    if (slug === null || projectId === null) return
     let disposed = false
-    const slug = state.slug
     void readViaFace(
       handles?.specs,
       'forgeSpecs.roadmapDetail',
@@ -228,23 +228,27 @@ function useRoadmapModal(
       (face) => face.roadmapDetail({ projectId, slug }),
     )
       .then((data) => {
-        if (!disposed) setState({ slug, data })
+        if (!disposed)
+          setState((prev) => (prev?.slug === slug ? { slug, data } : prev))
       })
       .catch(() => {
-        if (!disposed) setState({ slug, data: null })
+        if (!disposed)
+          setState((prev) =>
+            prev?.slug === slug ? { slug, data: null } : prev,
+          )
       })
     return () => {
       disposed = true
     }
-  }, [handles, projectId, state])
+  }, [handles, projectId, slug])
   return [
     state,
-    (slug) => setState({ slug, data: null }),
+    (nextSlug) => setState({ slug: nextSlug, data: null }),
     () => setState(undefined),
   ]
 }
 
-function useMilestoneModal(
+export function useMilestoneModal(
   handles: WorkbenchHandles | undefined,
   projectId: string | null,
 ): [
@@ -253,10 +257,12 @@ function useMilestoneModal(
   () => void,
 ] {
   const [state, setState] = useState<MilestoneModalState | undefined>(undefined)
+  const key =
+    state === undefined ? null : `${state.rmSlug}:${state.milestoneId}`
   useEffect(() => {
-    if (state === undefined || projectId === null) return
+    if (key === null || projectId === null) return
+    const [rmSlug, milestoneId] = key.split(':') as [string, string]
     let disposed = false
-    const target = state
     void readViaFace(
       handles?.specs,
       'forgeSpecs.milestoneDetail',
@@ -265,20 +271,34 @@ function useMilestoneModal(
       (face) =>
         face.milestoneDetail({
           projectId,
-          roadmapSlug: target.rmSlug,
-          milestoneId: target.milestoneId,
+          roadmapSlug: rmSlug,
+          milestoneId,
         }),
     )
       .then((data) => {
-        if (!disposed) setState({ ...target, data })
+        if (!disposed)
+          setState((prev) =>
+            prev !== undefined &&
+            prev.rmSlug === rmSlug &&
+            prev.milestoneId === milestoneId
+              ? { rmSlug, milestoneId, data }
+              : prev,
+          )
       })
       .catch(() => {
-        if (!disposed) setState({ ...target, data: null })
+        if (!disposed)
+          setState((prev) =>
+            prev !== undefined &&
+            prev.rmSlug === rmSlug &&
+            prev.milestoneId === milestoneId
+              ? { rmSlug, milestoneId, data: null }
+              : prev,
+          )
       })
     return () => {
       disposed = true
     }
-  }, [handles, projectId, state])
+  }, [handles, projectId, key])
   return [
     state,
     (rmSlug, milestoneId) => setState({ rmSlug, milestoneId, data: null }),

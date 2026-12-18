@@ -70,11 +70,12 @@ export function RoadmapDetail(props: RoadmapDetailProps): ReactElement {
     props
   const edges = carriedEdgesOf(milestones)
   const carried = new Set(edges.map((edge) => edge.leftKey))
-  const leftRows: readonly LinkColumnRow[] = acs.map((ac) => ({
+  const leftRows: readonly LinkColumnRow[] = acs.map((ac, index) => ({
     key: ac.acKey,
     content: (
       <>
-        <span className="dswf-lc-aid">{ac.acKey}</span>
+        {/* 展示位用短序号标签，内部 acKey（UUID 形态）不直出给用户 */}
+        <span className="dswf-lc-aid">{`AC ${String(index + 1)}`}</span>
         <span className="dswf-lc-tail">{ac.criterion}</span>
         {carried.has(ac.acKey) ? null : (
           <span data-dswf-rmd-un-carried="">

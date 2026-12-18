@@ -24,6 +24,7 @@ import {
   type ZeroCarrierWarn,
 } from './completed-derivation.js'
 import { SpecError } from './errors.js'
+import { hydrateMilestoneAcAddresses } from './milestone-ac-alignment.js'
 
 type RoadmapDiagPayload = Omit<DiagEventPayload, 'process'>
 
@@ -150,13 +151,22 @@ function assertNoteSatisfied(
 function readMilestoneAggregates(
   deps: RoadmapVerbDeps,
   roadmapId: string,
-): Array<{ row: MilestoneRow; specCount: number; allCompleted: boolean }> {
+  roadmapAcs: readonly AcEntry[] = [],
+): Array<{
+  row: MilestoneRow
+  specCount: number
+  allCompleted: boolean
+  addresses: readonly string[]
+}> {
   return deps.repos.milestones.listByRoadmap(roadmapId).map((row) => {
     const specs = deps.repos.specs.specsByMilestone(row.id)
     return {
       row,
       specCount: specs.length,
       allCompleted: deriveMilestoneAchieved(specs),
+      addresses: hydrateMilestoneAcAddresses(row.acJson, roadmapAcs)
+        .map((entry) => entry.address)
+        .filter((address): address is string => address !== undefined),
     }
   })
 }
@@ -180,17 +190,15 @@ function toPerMilestone(
 
 function toAggregateValueObjects(
   aggregates: ReadonlyArray<{
-    row: MilestoneRow
     specCount: number
     allCompleted: boolean
+    addresses: readonly string[]
   }>,
 ): MilestoneAggregate[] {
   return aggregates.map((a) => ({
     specCount: a.specCount,
     allCompleted: a.allCompleted,
-    addresses: a.row.acJson
-      .map((e) => e.address)
-      .filter((ad): ad is string => ad !== undefined),
+    addresses: a.addresses,
   }))
 }
 
@@ -308,7 +316,7 @@ export function confirmRoadmapAchieved(
     roadmapMachine.canTransition(roadmap.roadmapStatus, 'completed').ok &&
     roadmapMachine.edgeMeta(roadmap.roadmapStatus, 'completed')?.humanOnly ===
       true
-  const aggregates = readMilestoneAggregates(deps, roadmap.id)
+  const aggregates = readMilestoneAggregates(deps, roadmap.id, roadmap.acJson)
   const { completed } = deriveRoadmapAchievement(
     toAggregateValueObjects(aggregates),
     roadmap.acJson,
@@ -370,7 +378,7 @@ export function queryRoadmapAchievement(
       slug: q.slug,
     })
   }
-  const aggregates = readMilestoneAggregates(deps, roadmap.id)
+  const aggregates = readMilestoneAggregates(deps, roadmap.id, roadmap.acJson)
   const { completed, warns } = deriveRoadmapAchievement(
     toAggregateValueObjects(aggregates),
     roadmap.acJson,
