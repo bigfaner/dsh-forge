@@ -70,6 +70,7 @@ const BUG_ALL_VALUE = '__all__'
 export interface BugsBlockProps {
   readonly loading?: boolean
   readonly projectId: string
+  readonly active?: boolean
   readonly readPage: (query: BugWorkbenchQuery) => Promise<BugWorkbenchPage>
   readonly onOpenBug?: (bugId: string) => void
   readonly onClearFilters?: () => void
@@ -260,6 +261,12 @@ function BugsList(props: {
   )
 }
 
+interface BugWorkbenchPageRead {
+  readonly page: BugWorkbenchPage | null
+  readonly unavailable: boolean
+  readonly retryPage: () => void
+}
+
 function useBugWorkbenchPage(
   projectId: string,
   readPage: BugsBlockProps['readPage'],
@@ -268,10 +275,16 @@ function useBugWorkbenchPage(
   source: string,
   errorType: string,
   limit: number,
-): BugWorkbenchPage | null {
+  active: boolean,
+): BugWorkbenchPageRead {
   const [page, setPage] = useState<BugWorkbenchPage | null>(null)
+  const [unavailable, setUnavailable] = useState(false)
+  const [retrySeq, setRetrySeq] = useState(0)
   const seqRef = useRef(0)
+  const readPageRef = useRef(readPage)
+  readPageRef.current = readPage
   useEffect(() => {
+    if (!active) return
     const seq = seqRef.current + 1
     seqRef.current = seq
     const query: BugWorkbenchQuery = {
@@ -285,15 +298,35 @@ function useBugWorkbenchPage(
       limit,
     }
     let cancelled = false
-    void readPage(query).then((next) => {
-      if (cancelled || seqRef.current !== seq) return
-      setPage(next)
-    })
+    void readPageRef
+      .current(query)
+      .then((next) => {
+        if (cancelled || seqRef.current !== seq) return
+        setPage(next)
+        setUnavailable(false)
+      })
+      .catch(() => {
+        if (cancelled || seqRef.current !== seq) return
+        setUnavailable(true)
+      })
     return () => {
       cancelled = true
     }
-  }, [projectId, readPage, keyword, statusValues, source, errorType, limit])
-  return page
+  }, [
+    active,
+    projectId,
+    keyword,
+    statusValues,
+    source,
+    errorType,
+    limit,
+    retrySeq,
+  ])
+  return {
+    page,
+    unavailable,
+    retryPage: () => setRetrySeq((seq) => seq + 1),
+  }
 }
 
 function BugFilterTools(props: {
@@ -386,6 +419,8 @@ function BugSplitBody(props: {
 
 interface BugBlockState {
   readonly page: BugWorkbenchPage | null
+  readonly unavailable: boolean
+  readonly retryPage: () => void
   readonly statusValues: readonly string[]
   readonly setStatusValues: (values: readonly string[]) => void
   readonly keyword: string
@@ -413,7 +448,7 @@ function useBugBlockState(
   const [errorType, setErrorType] = useState('')
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const pendingScrollRef = useRef<string | null>(null)
-  const page = useBugWorkbenchPage(
+  const read = useBugWorkbenchPage(
     props.projectId,
     props.readPage,
     statusValues,
@@ -421,7 +456,9 @@ function useBugBlockState(
     source,
     errorType,
     limit,
+    props.active ?? true,
   )
+  const page = read.page
 
   useEffect(() => {
     const rootBugId = pendingScrollRef.current
@@ -443,6 +480,8 @@ function useBugBlockState(
 
   return {
     page,
+    unavailable: read.unavailable,
+    retryPage: read.retryPage,
     statusValues,
     setStatusValues,
     keyword,
@@ -530,21 +569,39 @@ export function BugsBlock(props: BugsBlockProps): ReactNode {
         }
       />
       <div className="dswf-wb-block-body" data-dswf-bug-body="">
-        <BugSplitBody
-          rows={rows}
-          total={total}
-          expanded={state.expanded}
-          stats={page?.stats ?? null}
-          selectedStatuses={selectedStatusesOf(state.statusValues)}
-          selectedErrorType={state.errorType === '' ? null : state.errorType}
-          onToggleChain={state.toggleChain}
-          onMore={() => setLimit(limit + PAGE_LIMIT_STEP)}
-          onToggleStatus={state.toggleStatusFilter}
-          onToggleErrorType={state.toggleErrorTypeFilter}
-          onOpenChain={state.openChainFromStats}
-          onOpenBug={props.onOpenBug}
-          onClearFilters={state.clearFilters}
-        />
+        {state.unavailable ? (
+          <div className="dswf-bg-empty" data-dswf-bug-unavailable="">
+            <EmptyState
+              title="缺陷读面暂不可用"
+              action={
+                <button
+                  type="button"
+                  className="dswf-scroll-list-clear"
+                  data-dswf-bug-retry=""
+                  onClick={state.retryPage}
+                >
+                  重试
+                </button>
+              }
+            />
+          </div>
+        ) : (
+          <BugSplitBody
+            rows={rows}
+            total={total}
+            expanded={state.expanded}
+            stats={page?.stats ?? null}
+            selectedStatuses={selectedStatusesOf(state.statusValues)}
+            selectedErrorType={state.errorType === '' ? null : state.errorType}
+            onToggleChain={state.toggleChain}
+            onMore={() => setLimit(limit + PAGE_LIMIT_STEP)}
+            onToggleStatus={state.toggleStatusFilter}
+            onToggleErrorType={state.toggleErrorTypeFilter}
+            onOpenChain={state.openChainFromStats}
+            onOpenBug={props.onOpenBug}
+            onClearFilters={state.clearFilters}
+          />
+        )}
       </div>
     </section>
   )

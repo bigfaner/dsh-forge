@@ -137,6 +137,7 @@ interface FixtureRpcRow {
 interface FixturePerfHooks {
   pushFrames(count: number): void
   setReadDelay(ns: string, ms: number): void
+  setBugsFailure(fail: boolean): void
   rpcLog(): readonly FixtureRpcRow[]
   resetRpcLog(): void
   framesConsumed(): number
@@ -150,6 +151,12 @@ declare global {
 
 const rpcRows: FixtureRpcRow[] = []
 const readDelayOverride = new Map<string, number>()
+// ?bugs-fail=1：夹具 bugs 读面自挂载起持续失败（请求风暴取证——disc-30）
+const BUGS_FAIL_QUERY =
+  typeof globalThis.location === 'object' && globalThis.location !== null
+    ? new URLSearchParams(globalThis.location.search).get('bugs-fail') === '1'
+    : false
+let bugsFailureOn = BUGS_FAIL_QUERY
 let framesConsumed = 0
 const frameWaiters = new Set<(frames: number) => void>()
 
@@ -201,6 +208,9 @@ if (typeof window !== 'undefined') {
     pushFrames: (count) => pushFixtureFrames(count),
     setReadDelay: (ns, ms) => {
       readDelayOverride.set(ns, ms)
+    },
+    setBugsFailure: (fail) => {
+      bugsFailureOn = fail
     },
     rpcLog: () => [...rpcRows],
     resetRpcLog: () => {
@@ -444,22 +454,26 @@ export function fixtureHandles(): WorkbenchHandles {
       follow: followFrames,
     },
     bugs: {
-      workbenchPage: async () => ({
-        total: 0,
-        unfilteredTotal: 0,
-        rows: [],
-        sourceOptions: [],
-        stats: {
-          recurrenceChains: [],
-          pending: {
-            unclosed: 0,
-            open: 0,
-            unresolved: 0,
-            recurrenceUnclosed: 0,
-          },
-          errorTypes: [],
-        },
-      }),
+      workbenchPage: (_query) =>
+        countRpc('forgeBugs', 'workbenchPage', async () => {
+          if (bugsFailureOn) throw new Error('fixture bugs read failure')
+          return {
+            total: 0,
+            unfilteredTotal: 0,
+            rows: [],
+            sourceOptions: [],
+            stats: {
+              recurrenceChains: [],
+              pending: {
+                unclosed: 0,
+                open: 0,
+                unresolved: 0,
+                recurrenceUnclosed: 0,
+              },
+              errorTypes: [],
+            },
+          }
+        }),
       list: async () => [],
     },
     sessionSummary: {

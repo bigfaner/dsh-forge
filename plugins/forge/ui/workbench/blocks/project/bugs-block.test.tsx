@@ -1,10 +1,77 @@
-import { createElement } from 'react'
+import { act } from 'react'
+import { createElement, useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import type { BugWorkbenchPage } from '@dsh-forge/lib-api/dto/bugs'
 import { BugChainItem, BugsBlock } from './bugs-block.js'
 
 function render(props: Parameters<typeof BugsBlock>[0]): string {
   return renderToStaticMarkup(createElement(BugsBlock, props))
+}
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+function mountBugsBlock(renderBlock: () => Parameters<typeof BugsBlock>[0]): {
+  html: () => string
+  notify: () => void
+  unmount: () => void
+} {
+  const container = document.createElement('div')
+  document.body.append(container)
+  const listeners = new Set<() => void>()
+  const root = createRoot(container)
+  const Root = (): React.JSX.Element => {
+    const [, tick] = useState(0)
+    useEffect(() => {
+      const listener = (): void => tick((value) => value + 1)
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    }, [])
+    return createElement(BugsBlock, renderBlock())
+  }
+  const notify = (): void => {
+    act(() => {
+      for (const listener of listeners) listener()
+    })
+  }
+  act(() => {
+    root.render(createElement(Root))
+  })
+  return {
+    html: () => container.innerHTML,
+    notify,
+    unmount: () => {
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    },
+  }
+}
+
+function emptyPage(): BugWorkbenchPage {
+  return {
+    total: 0,
+    unfilteredTotal: 0,
+    rows: [],
+    sourceOptions: [],
+    stats: {
+      recurrenceChains: [],
+      pending: {
+        unclosed: 0,
+        open: 0,
+        unresolved: 0,
+        recurrenceUnclosed: 0,
+      },
+      errorTypes: [],
+    },
+  }
 }
 
 const READ_PAGE = (): Promise<never> => new Promise(() => {})
@@ -37,6 +104,75 @@ describe('缺陷块渲染面', () => {
     expect(html).toContain('状态：')
     expect(html).toContain('来源：')
     expect(html).toContain('关键词：摘要 / 错误类型')
+  })
+})
+
+describe('缺陷块读失败不循环（请求风暴回归钉）', () => {
+  it('读面持续失败：父组件多次重渲染（每次传新 readPage 闭包）调用次数有界，无未捕获 rejection', async () => {
+    let calls = 0
+    const probe = mountBugsBlock(() => ({
+      projectId: 'p1',
+      readPage: async () => {
+        calls += 1
+        throw new Error('rpc storm probe failure')
+      },
+    }))
+    await act(async () => {})
+    const before = calls
+    for (let i = 0; i < 5; i++) probe.notify()
+    await act(async () => {})
+    expect(calls).toBe(before)
+    expect(calls).toBeGreaterThan(0)
+    probe.unmount()
+  })
+
+  it('失败落「暂不可用 + 重试」态；点重试恰好再读一次，成功即恢复数据', async () => {
+    let calls = 0
+    let fail = true
+    const readPage = vi.fn(async (): Promise<BugWorkbenchPage> => {
+      calls += 1
+      if (fail) throw new Error('down')
+      return { ...emptyPage(), total: 3, unfilteredTotal: 3 }
+    })
+    const probe = mountBugsBlock(() => ({ projectId: 'p1', readPage }))
+    await act(async () => {})
+    expect(calls).toBe(1)
+    expect(probe.html()).toContain('data-dswf-bug-unavailable=""')
+    const retryButton = document.querySelector(
+      '[data-dswf-bug-retry]',
+    ) as HTMLButtonElement | null
+    expect(retryButton).not.toBeNull()
+    fail = false
+    await act(async () => {
+      retryButton!.click()
+    })
+    await act(async () => {})
+    expect(calls).toBe(2)
+    expect(probe.html()).not.toContain('data-dswf-bug-unavailable=""')
+    probe.unmount()
+  })
+
+  it('整页非激活期间零拉取；激活后恰好一次', async () => {
+    let active = false
+    let calls = 0
+    const probe = mountBugsBlock(() => ({
+      projectId: 'p1',
+      active,
+      readPage: async () => {
+        calls += 1
+        return emptyPage()
+      },
+    }))
+    await act(async () => {})
+    expect(calls).toBe(0)
+    active = true
+    probe.notify()
+    await act(async () => {})
+    expect(calls).toBe(1)
+    probe.notify()
+    await act(async () => {})
+    expect(calls).toBe(1)
+    probe.unmount()
   })
 })
 

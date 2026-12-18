@@ -565,6 +565,7 @@ function DetailViewContent(props: {
 interface OverviewBlockProps {
   readonly handles: WorkbenchHandles | undefined
   readonly projectId: string | null
+  readonly active: boolean
   readonly roadmaps: ReturnType<typeof useRoadmapItems>
   readonly specs: ReturnType<typeof useSpecItems>
   readonly attention: ReturnType<typeof useAttentionDomains>
@@ -711,6 +712,7 @@ function attentionBugsNodes(props: OverviewBlockProps): {
         <BugsBlock
           loading={props.bugs.loading}
           projectId={props.projectId ?? ''}
+          active={props.active}
           readPage={(query) => {
             const bugs = props.handles?.bugs
             return readViaFace(
@@ -899,6 +901,7 @@ export function ForgeWorkbenchPage(
   const overviewProps: OverviewBlockProps = {
     handles,
     projectId: page.projectId,
+    active,
     roadmaps: page.roadmaps,
     specs: page.specs,
     attention: page.attention,

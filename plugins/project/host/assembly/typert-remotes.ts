@@ -235,10 +235,12 @@ export class ForgeProjectsRemote extends TypertRemoteService {
 
 export class ForgeBugsRemote extends TypertRemoteService {
   private readonly port: () => BugsServicePort | undefined
+  private readonly diagEmit: ForgeTypertDeps['diagEmit']
 
   constructor(ctx: Context, deps: ForgeTypertDeps) {
     super(ctx, 'forgeBugsController', { namespace: 'forgeBugs' })
     this.port = deps.bugs ?? (() => undefined)
+    this.diagEmit = deps.diagEmit
   }
 
   /** Bug 台账清单（Bug 面板/tab 现查读面） */
@@ -258,7 +260,16 @@ export class ForgeBugsRemote extends TypertRemoteService {
     signal?.throwIfAborted()
     const port = this.port()
     if (port === undefined) throw unavailable('workbenchPage', 'bugs')
-    return await port.bugWorkbenchPage(query)
+    try {
+      return await port.bugWorkbenchPage(query)
+    } catch (cause) {
+      this.diagEmit?.({
+        level: 'warn',
+        event: 'project-bugs-workbench-page',
+        message: `workbenchPage 读失败（projectId=${query.projectId} limit=${query.limit ?? ''}）：${messageOf(cause)}`,
+      })
+      throw cause
+    }
   }
 }
 

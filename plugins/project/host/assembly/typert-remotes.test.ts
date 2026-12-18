@@ -9,7 +9,7 @@ import {
   type TypertRemoteService,
 } from '@deepseek-ai/dsh-typert-protocol'
 import { unavailableMessage } from './typert-remotes.js'
-import { stubProjectsService } from './seams.js'
+import { stubBugsService, stubProjectsService } from './seams.js'
 import { Context } from '@deepseek-ai/cordis'
 import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -112,6 +112,64 @@ describe('端点面 pin（gateway SRC 端点真源——strict 生成贡献锁�
   it('forgeBugs：list + workbenchPage 双端点（workbenchPage = D3/D9 工作台读面单端点）', () => {
     const svc = new ForgeBugsRemote(fakeCtx(), {})
     expect(endpointsOf(svc)).toEqual(['list', 'workbenchPage'])
+  })
+
+  it('workbenchPage 读失败：diagEmit event=project-bugs-workbench-page 留痕（携带 projectId 与失败因）+ 原错上抛（稳态失败零静默——disc-30）', async () => {
+    const diagEmit =
+      vi.fn<(p: { level: string; event: string; message: string }) => void>()
+    const svc = new ForgeBugsRemote(fakeCtx(), {
+      bugs: () => ({
+        ...stubBugsService(),
+        bugWorkbenchPage: async () => {
+          throw new Error('登记册读失败（注入）')
+        },
+      }),
+      diagEmit,
+    })
+    await expect(
+      svc.workbenchPage({ projectId: 'p-diag-probe', limit: 10 }),
+    ).rejects.toThrow('登记册读失败（注入）')
+    expect(diagEmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        level: 'warn',
+        event: 'project-bugs-workbench-page',
+      }),
+    )
+    expect(diagEmit.mock.calls[0]?.[0]?.message).toContain('p-diag-probe')
+    expect(diagEmit.mock.calls[0]?.[0]?.message).toContain(
+      '登记册读失败（注入）',
+    )
+  })
+
+  it('workbenchPage 成功路径零 diagEmit 发射（不噪声化）', async () => {
+    const diagEmit =
+      vi.fn<(p: { level: string; event: string; message: string }) => void>()
+    const svc = new ForgeBugsRemote(fakeCtx(), {
+      bugs: () => ({
+        ...stubBugsService(),
+        bugWorkbenchPage: async () => ({
+          total: 0,
+          unfilteredTotal: 0,
+          rows: [],
+          sourceOptions: [],
+          stats: {
+            recurrenceChains: [],
+            pending: {
+              unclosed: 0,
+              open: 0,
+              unresolved: 0,
+              recurrenceUnclosed: 0,
+            },
+            errorTypes: [],
+          },
+        }),
+      }),
+      diagEmit,
+    })
+    await expect(
+      svc.workbenchPage({ projectId: 'p-ok', limit: 10 }),
+    ).resolves.toHaveProperty('total', 0)
+    expect(diagEmit).not.toHaveBeenCalled()
   })
 
   it('forgeFs：listDir/canonicalize 双端点（canonicalize = bug 9d2905a4 落地判据对账通道）', () => {

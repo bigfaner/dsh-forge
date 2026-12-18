@@ -13,6 +13,7 @@ interface FixtureRpcRow {
 interface FixturePerfHooks {
   pushFrames(count: number): void
   setReadDelay(ns: string, ms: number): void
+  setBugsFailure(fail: boolean): void
   rpcLog(): readonly FixtureRpcRow[]
   resetRpcLog(): void
   framesConsumed(): number
