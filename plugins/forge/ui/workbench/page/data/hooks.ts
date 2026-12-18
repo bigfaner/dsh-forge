@@ -77,7 +77,14 @@ export function useBlockRead<T>(options: BlockReadOptions<T>): BlockRead<T> {
     let iterator: AsyncIterator<{ seq?: number }> | undefined
     const isCurrent = (): boolean =>
       guard.current!.settle(key, seq) && !disposed
+    let fetchInFlight = false
+    let framePending = false
     const fetchSnapshot = async (): Promise<void> => {
+      if (fetchInFlight) {
+        framePending = true
+        return
+      }
+      fetchInFlight = true
       setLoading(true)
       try {
         const next = await loadRef.current(projectId)
@@ -88,7 +95,14 @@ export function useBlockRead<T>(options: BlockReadOptions<T>): BlockRead<T> {
         if (!isCurrent()) return
         setUnavailable(true)
       } finally {
+        fetchInFlight = false
         if (isCurrent()) setLoading(false)
+        if (framePending && isCurrent()) {
+          framePending = false
+          void fetchSnapshot()
+        } else {
+          framePending = false
+        }
       }
     }
     void fetchSnapshot()

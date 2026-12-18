@@ -118,6 +118,92 @@ function sleep(ms: number): Promise<void> {
   })
 }
 
+// ── follow 帧风暴与 RPC 计数夹具（disc-22 性能取证——替身只落测试目录）────────────────
+// 帧推送：pendingFrames 计数 + 单 waiter——pushFixtureFrames(n) 把 n 帧排入两个 follow 流
+//（specs/tasks 同队列）；RPC 计数：包一层计时读面；延迟覆盖：setFixtureReadDelay 供测试
+// 制造「帧在在途读未返回时到达」的密集场景。
+interface FixtureRpcRow {
+  readonly ns: string
+  readonly method: string
+  readonly ms: number
+}
+
+interface FixturePerfHooks {
+  pushFrames(count: number): void
+  setReadDelay(ns: string, ms: number): void
+  rpcLog(): readonly FixtureRpcRow[]
+  resetRpcLog(): void
+  framesConsumed(): number
+}
+
+declare global {
+  interface Window {
+    __fixturePerf?: FixturePerfHooks
+  }
+}
+
+const rpcRows: FixtureRpcRow[] = []
+const readDelayOverride = new Map<string, number>()
+let framesConsumed = 0
+const frameWaiters = new Set<(frames: number) => void>()
+
+export function pushFixtureFrames(count: number): void {
+  for (const waiter of frameWaiters) waiter(count)
+}
+
+function readDelay(ns: string, projectId: string): number {
+  return readDelayOverride.get(ns) ?? delayOf(projectId)
+}
+
+async function countRpc<T>(
+  ns: string,
+  method: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  const t0 = Date.now()
+  try {
+    return await run()
+  } finally {
+    rpcRows.push({ ns, method, ms: Date.now() - t0 })
+  }
+}
+
+function followFrames(): AsyncGenerator<{ seq?: number }> {
+  return (async function* (): AsyncGenerator<{ seq?: number }> {
+    let seq = 0
+    let localPending = 0
+    yield { seq: seq++ }
+    for (;;) {
+      if (localPending === 0) {
+        await new Promise<void>((resolve) => {
+          frameWaiters.add((frames) => {
+            localPending += frames
+            resolve()
+          })
+        })
+      } else {
+        localPending -= 1
+        framesConsumed += 1
+        yield { seq: seq++ }
+      }
+    }
+  })()
+}
+
+if (typeof window !== 'undefined') {
+  window.__fixturePerf = {
+    pushFrames: (count) => pushFixtureFrames(count),
+    setReadDelay: (ns, ms) => {
+      readDelayOverride.set(ns, ms)
+    },
+    rpcLog: () => [...rpcRows],
+    resetRpcLog: () => {
+      rpcRows.length = 0
+    },
+    framesConsumed: () => framesConsumed,
+  }
+}
+
 export function fixtureHandles(): WorkbenchHandles {
   return {
     diag: (payload) => {
@@ -156,17 +242,19 @@ export function fixtureHandles(): WorkbenchHandles {
       ],
     },
     specs: {
-      list: async ({ projectId }) => {
-        await sleep(delayOf(projectId))
-        return cardsOf(projectId)
-      },
-      roadmaps: async () => [
-        {
-          slug: 'forge-workbench',
-          title: 'Forge 工作台（夹具）',
-          roadmapStatus: 'in_progress',
-        },
-      ],
+      list: async ({ projectId }) =>
+        countRpc('forgeSpecs', 'list', async () => {
+          await sleep(readDelay('forgeSpecs.list', projectId))
+          return cardsOf(projectId)
+        }),
+      roadmaps: async () =>
+        countRpc('forgeSpecs', 'roadmaps', async () => [
+          {
+            slug: 'forge-workbench',
+            title: 'Forge 工作台（夹具）',
+            roadmapStatus: 'in_progress',
+          },
+        ]),
       roadmapDetail: async (q) => ({
         roadmap: {
           slug: q.slug,
@@ -248,9 +336,7 @@ export function fixtureHandles(): WorkbenchHandles {
           ],
         }
       },
-      follow: async function* (): AsyncGenerator<{ seq?: number }> {
-        yield { seq: 0 }
-      },
+      follow: followFrames,
     },
     tasks: {
       list: async () => [],
@@ -269,9 +355,7 @@ export function fixtureHandles(): WorkbenchHandles {
       detail: async () => {
         throw new Error('not used')
       },
-      follow: async function* (): AsyncGenerator<{ seq?: number }> {
-        yield { seq: 0 }
-      },
+      follow: followFrames,
     },
     bugs: {
       workbenchPage: async () => ({

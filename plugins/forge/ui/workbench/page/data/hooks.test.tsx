@@ -435,6 +435,151 @@ describe('useAttentionDomains（三域独立降级）', () => {
   })
 })
 
+describe('useBlockRead（follow 帧合并与在途抑制）', () => {
+  const makeHandles = (
+    follow: () => AsyncGenerator<{ seq?: number }>,
+  ): WorkbenchHandles => ({
+    ...BASE_HANDLES,
+    specs: {
+      ...BASE_HANDLES.specs,
+      follow,
+    },
+  })
+  const infiniteFrames = async function* (): AsyncGenerator<{ seq?: number }> {
+    for (;;) {
+      await new Promise<void>((res) => {
+        pushFrame = res
+      })
+      yield {}
+    }
+  }
+  let pushFrame: (() => void) | undefined
+  let release: (() => void) | undefined
+
+  it('在途未返回时到达的密集帧合并为一次尾随补读——N 帧至多多读一次', async () => {
+    let loadCalls = 0
+    let concurrent = 0
+    let maxConcurrent = 0
+    const gate = deferred<readonly string[]>()
+    const load = vi.fn(async (): Promise<readonly string[]> => {
+      loadCalls += 1
+      concurrent += 1
+      maxConcurrent = Math.max(maxConcurrent, concurrent)
+      try {
+        if (loadCalls === 1) return await gate.promise
+        return ['fresh']
+      } finally {
+        concurrent -= 1
+      }
+    })
+    const burstFrames = async function* (): AsyncGenerator<{ seq?: number }> {
+      for (let i = 0; i < 8; i++) yield {}
+      for (;;) {
+        await new Promise<void>((res) => {
+          pushFrame = res
+        })
+        yield {}
+      }
+    }
+    const handles = makeHandles(burstFrames)
+    const probe = mountProbe(() => {
+      const state = useBlockRead({
+        service: 'forgeSpecs.list',
+        projectId: 'p1',
+        active: true,
+        handles,
+        load,
+        followKey: 'specs',
+      })
+      return state.phase
+    })
+    await act(async () => {})
+    expect(loadCalls).toBe(1)
+    await act(async () => {
+      gate.resolve(['first'])
+      await gate.promise
+    })
+    await act(async () => {})
+    expect(loadCalls).toBe(2)
+    expect(maxConcurrent).toBe(1)
+    expect(probe.text()).toBe('ready')
+    probe.unmount()
+  })
+
+  it('帧在无在途读时仍即时触发读——合并不丢新鲜度', async () => {
+    let loadCalls = 0
+    const load = vi.fn(async (): Promise<readonly string[]> => {
+      loadCalls += 1
+      await new Promise<void>((res) => {
+        release = res
+      })
+      return ['data-' + String(loadCalls)]
+    })
+    const handles = makeHandles(infiniteFrames)
+    const probe = mountProbe(() => {
+      const state = useBlockRead({
+        service: 'forgeSpecs.list',
+        projectId: 'p1',
+        active: true,
+        handles,
+        load,
+        followKey: 'specs',
+      })
+      return state.phase + ':' + JSON.stringify(state.data)
+    })
+    await act(async () => {})
+    expect(loadCalls).toBe(1)
+    await act(async () => {
+      release?.()
+    })
+    await act(async () => {})
+    expect(probe.text()).toContain('data-1')
+    await act(async () => {
+      pushFrame?.()
+    })
+    await act(async () => {})
+    expect(loadCalls).toBe(2)
+    await act(async () => {
+      release?.()
+    })
+    await act(async () => {})
+    expect(probe.text()).toContain('data-2')
+    probe.unmount()
+  })
+
+  it('卸载后残余帧不触发读', async () => {
+    let loadCalls = 0
+    const load = vi.fn(async (): Promise<readonly string[]> => {
+      loadCalls += 1
+      await new Promise<void>((res) => {
+        release = res
+      })
+      return ['data']
+    })
+    const handles = makeHandles(infiniteFrames)
+    const probe = mountProbe(() => {
+      const state = useBlockRead({
+        service: 'forgeSpecs.list',
+        projectId: 'p1',
+        active: true,
+        handles,
+        load,
+        followKey: 'specs',
+      })
+      return state.phase
+    })
+    await act(async () => {})
+    probe.unmount()
+    const before = loadCalls
+    await act(async () => {
+      release?.()
+      pushFrame?.()
+    })
+    await act(async () => {})
+    expect(loadCalls).toBe(before)
+  })
+})
+
 describe('useRoadmapItems（Roadmap 清单 + 详情下钻装配）', () => {
   it('roadmapDetail 单条失败不拖垮整块——该行空里程碑呈现', async () => {
     const handles: WorkbenchHandles = {

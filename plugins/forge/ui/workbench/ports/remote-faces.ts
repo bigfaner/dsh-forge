@@ -232,7 +232,12 @@ export function createWorkbenchReadFaces(): {
         await workbenchRpcCore.invokeRemote<TaskGraphHostDto>(
           'forgeTasks',
           'graph',
-          [q],
+          [
+            {
+              projectId: q.projectId,
+              source: { kind: 'feature', slug: q.slug ?? '' },
+            },
+          ],
         )
       ).edges,
     reviewTimeline: async (q) => ({

@@ -84,6 +84,27 @@ describe('createWorkbenchReadFaces（信封解包 + 映射）', () => {
     ).resolves.toEqual({ entries: [{ kind: 'task' }] })
   })
 
+  it('tasks.graph 入参按宿主 wire 形态映射 slug → source{kind:feature,slug}（直投 {projectId,slug} 会被 gateway 边界校验拒绝）', async () => {
+    interface GraphWireQuery {
+      projectId: string
+      source: { kind: 'feature'; slug: string }
+    }
+    let captured: GraphWireQuery | undefined
+    installFace({
+      forgeTasks: nsFace({
+        graph: async (q: GraphWireQuery): Promise<Envelope> => {
+          captured = q
+          return envelopeOk({ tasks: [], edges: [] })
+        },
+      }),
+    })
+    const faces = createWorkbenchReadFaces()
+    await faces.tasks.graph({ projectId: 'p1', slug: 'my-spec' })
+    expect(captured).toEqual({
+      projectId: 'p1',
+      source: { kind: 'feature', slug: 'my-spec' },
+    })
+  })
   it('follow 流逐帧透传（tick 形态——宿主半 Envelope 帧 seq 直投）', async () => {
     installFace({
       forgeSpecs: nsFace({
