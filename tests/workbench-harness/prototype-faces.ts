@@ -784,6 +784,10 @@ export function prototypeHandles(): WorkbenchHandles {
         ),
     },
     sessionSummary,
+    diag: () => undefined,
+    openDocument: {
+      openDocument: () => undefined,
+    },
   }
 }
 

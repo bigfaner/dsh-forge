@@ -5,7 +5,10 @@
 // 提供方 fiber 尚未 active，子 fiber 在服务 active 时被重新评估；成员视图装配不进该回调）。
 import type { Context } from '@deepseek-ai/cordis'
 import { ForgeWorkbenchEntry } from './workbench/skeleton/entry.js'
-import { registerForgeWorkbench } from './workbench/skeleton/register.js'
+import {
+  diagEmitOf,
+  registerForgeWorkbench,
+} from './workbench/skeleton/register.js'
 import {
   installWorkbenchRemoteFace,
   workbenchFaceOf,
@@ -13,18 +16,27 @@ import {
 import { installAnchorFiber } from './workbench/ports/project-anchor.js'
 
 function installReadFaceFibers(ctx: Context): void {
+  const emit = diagEmitOf(ctx)
   try {
     const injectFn = ctx.inject
     if (typeof injectFn !== 'function') {
-      console.warn(
-        '[dsh-forge/forge] ctx.inject absent——workbench 读面缝不开（诚实降级）',
-      )
+      emit({
+        event: 'forge-workbench.inject-absent',
+        level: 'warn',
+        message:
+          '[dsh-forge/forge] ctx.inject absent——workbench 读面缝不开（诚实降级）',
+      })
       return
     }
     injectFn.call(ctx, ['remote'], (fiberCtx) => {
       installWorkbenchRemoteFace(
         () => workbenchFaceOf(fiberCtx),
-        (line) => console.warn(`[dsh-forge/forge] ${line}`),
+        (line) =>
+          emit({
+            event: 'forge-workbench.remote-face',
+            level: 'warn',
+            message: `[dsh-forge/forge] ${line}`,
+          }),
       )
       return undefined
     })
@@ -33,10 +45,13 @@ function installReadFaceFibers(ctx: Context): void {
       return undefined
     })
   } catch (error) {
-    console.warn(
-      '[dsh-forge/forge] workbench read face install failed——调用期诚实降级',
-      error,
-    )
+    emit({
+      event: 'forge-workbench.read-face-install-failed',
+      level: 'warn',
+      message: `[dsh-forge/forge] workbench read face install failed——调用期诚实降级：${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    })
   }
 }
 

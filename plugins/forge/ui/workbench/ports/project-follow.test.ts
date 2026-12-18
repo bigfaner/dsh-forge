@@ -12,6 +12,8 @@ import type {
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import { officialProjectFollow } from './project-follow.js'
+import type { WorkbenchAnchorServices } from './project-anchor.js'
+import type { WorkbenchDiagPayload } from './workbench-faces.js'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap {
@@ -158,6 +160,12 @@ function fallbackServicesOf(
   }
 }
 
+function fallbackSourceOf(
+  resolve: (path: string) => Promise<string | undefined>,
+): () => WorkbenchAnchorServices | undefined {
+  return () => fallbackServicesOf(resolve)
+}
+
 const flush = async (): Promise<void> => {
   await Promise.resolve()
   await Promise.resolve()
@@ -170,7 +178,7 @@ describe('officialProjectFollow（桥锚 + 自解析回退）', () => {
     const resolve = vi.fn(async () => 'p-fallback')
     const face = officialProjectFollow(
       ctxFaceOf(bridge),
-      fallbackServicesOf(resolve),
+      fallbackSourceOf(resolve),
     )
     expect(face !== undefined).toBe(true)
     const unsubscribe = face?.subscribe(() => undefined)
@@ -186,7 +194,7 @@ describe('officialProjectFollow（桥锚 + 自解析回退）', () => {
     const updates: Array<string | null | undefined> = []
     const face = officialProjectFollow(
       ctxFaceOf(bridge),
-      fallbackServicesOf(async () => 'p-fallback'),
+      fallbackSourceOf(async () => 'p-fallback'),
     )
     expect(face !== undefined).toBe(true)
     const unsubscribe = face?.subscribe(() => {
@@ -203,7 +211,7 @@ describe('officialProjectFollow（桥锚 + 自解析回退）', () => {
     const { bridge } = bridgeFaceOf()
     const face = officialProjectFollow(
       ctxFaceOf(bridge),
-      fallbackServicesOf(async () => undefined),
+      fallbackSourceOf(async () => undefined),
     )
     expect(face !== undefined).toBe(true)
     const unsubscribe = face?.subscribe(() => undefined)
@@ -216,7 +224,7 @@ describe('officialProjectFollow（桥锚 + 自解析回退）', () => {
     const { bridge, setOverview } = bridgeFaceOf()
     const face = officialProjectFollow(
       ctxFaceOf(bridge),
-      fallbackServicesOf(async () => 'p-fallback'),
+      fallbackSourceOf(async () => 'p-fallback'),
     )
     expect(face !== undefined).toBe(true)
     const unsubscribe = face?.subscribe(() => undefined)
@@ -224,6 +232,71 @@ describe('officialProjectFollow（桥锚 + 自解析回退）', () => {
     expect(face?.current()?.projectId).toBe('p-fallback')
     setOverview({ projectId: 'p-bridge', workspaceId: null })
     expect(face?.current()?.projectId).toBe('p-bridge')
+    unsubscribe?.()
+  })
+})
+
+describe('officialProjectFollow（调用期现查——回退服务注册刻缺席时序）', () => {
+  it('先注册（服务缺席）后到服务：getter 现查后回退仍解析出项目锚', async () => {
+    const { bridge, setOverview } = bridgeFaceOf()
+    let services: WorkbenchAnchorServices | undefined
+    const diag: WorkbenchDiagPayload[] = []
+    const face = officialProjectFollow(
+      ctxFaceOf(bridge),
+      () => services,
+      (payload) => diag.push(payload),
+    )
+    expect(face !== undefined).toBe(true)
+    const updates: Array<string | null | undefined> = []
+    const unsubscribe = face?.subscribe(() => {
+      updates.push(face?.current()?.projectId ?? null)
+    })
+    await flush()
+    expect(face?.current()?.projectId).toBeNull()
+    services = fallbackServicesOf(async () => 'p-late')
+    setOverview({ projectId: null, workspaceId: null })
+    await flush()
+    await flush()
+    expect(face?.current()?.projectId).toBe('p-late')
+    expect(updates).toContain('p-late')
+    unsubscribe?.()
+  })
+
+  it('回退服务走死（sessions/workspaces 缺席）= forge-workbench.* warn 留痕一次', async () => {
+    const { bridge } = bridgeFaceOf()
+    const diag: WorkbenchDiagPayload[] = []
+    const face = officialProjectFollow(
+      ctxFaceOf(bridge),
+      () => undefined,
+      (payload) => diag.push(payload),
+    )
+    expect(face !== undefined).toBe(true)
+    const unsubscribe = face?.subscribe(() => undefined)
+    await flush()
+    const absent = diag.filter(
+      (row) => row.event === 'forge-workbench.project-follow-services-absent',
+    )
+    expect(absent).toHaveLength(1)
+    expect(absent[0]!.level).toBe('warn')
+    unsubscribe?.()
+  })
+
+  it('回退解析走死（锚 null）= forge-workbench.* warn 留痕，不静默', async () => {
+    const { bridge } = bridgeFaceOf()
+    const diag: WorkbenchDiagPayload[] = []
+    const face = officialProjectFollow(
+      ctxFaceOf(bridge),
+      fallbackSourceOf(async () => undefined),
+      (payload) => diag.push(payload),
+    )
+    expect(face !== undefined).toBe(true)
+    const unsubscribe = face?.subscribe(() => undefined)
+    await flush()
+    const unresolved = diag.filter(
+      (row) => row.event === 'forge-workbench.project-follow-anchor-unresolved',
+    )
+    expect(unresolved).toHaveLength(1)
+    expect(unresolved[0]!.level).toBe('warn')
     unsubscribe?.()
   })
 })

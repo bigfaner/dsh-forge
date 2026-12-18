@@ -11,6 +11,8 @@ import {
   type ForgeWorkbenchServiceFace,
 } from './slots.js'
 import type {
+  OpenDocumentPort,
+  ProjectFollowFace,
   SessionSummaryPort,
   WorkbenchHandles,
 } from '../ports/workbench-faces.js'
@@ -40,7 +42,7 @@ export type ForgeWorkbenchInjectedProps = ForgeWorkbenchProps & {
   readonly handles?: WorkbenchHandles
 }
 
-function diagEmitOf(
+export function diagEmitOf(
   ctx: Context,
 ): (payload: Omit<DiagEventPayload, 'process'>) => void {
   const emit =
@@ -128,8 +130,8 @@ export function registerForgeWorkbench(
     diag: emit,
     ...createWorkbenchReadFaces(),
     sessionSummary: lazySessionSummaryOf(),
-    openDocument: officialOpenDocument(ctx.get('sidebarRight')),
-    projectFollow: officialProjectFollow(ctx, workbenchAnchorServices()),
+    openDocument: lazyOpenDocumentOf(ctx, emit),
+    projectFollow: lazyProjectFollowOf(ctx, emit),
   }
   const InjectedEntry = (props: ForgeWorkbenchProps): ReactElement =>
     createElement(component, { ...props, handles })
@@ -175,5 +177,47 @@ function lazySessionSummaryOf(): SessionSummaryPort {
       officialSessionSummary(
         anchorSourceOf('sessions') as WorkbenchSessionsFace | undefined,
       )?.summaryOf(sessionId),
+  }
+}
+
+function lazyOpenDocumentOf(
+  ctx: Context,
+  emit: (payload: Omit<DiagEventPayload, 'process'>) => void,
+): OpenDocumentPort {
+  return {
+    openDocument: (request) => {
+      const port = officialOpenDocument(ctx.get('sidebarRight'))
+      if (port === undefined) {
+        emit({
+          event: 'forge-workbench.open-document-absent',
+          level: 'warn',
+          message: 'sidebarRight 服务缺席——文档打开不可用（诚实降级）',
+        })
+        return
+      }
+      port.openDocument(request)
+    },
+  }
+}
+
+function lazyProjectFollowOf(
+  ctx: Context,
+  emit: (payload: Omit<DiagEventPayload, 'process'>) => void,
+): ProjectFollowFace {
+  const face = officialProjectFollow(
+    ctx,
+    () => {
+      const services = workbenchAnchorServices()
+      return services.sessions === undefined &&
+        services.workspaces === undefined
+        ? undefined
+        : services
+    },
+    emit,
+  )
+  if (face !== undefined) return face
+  return {
+    current: () => ({ projectId: null }),
+    subscribe: () => () => undefined,
   }
 }

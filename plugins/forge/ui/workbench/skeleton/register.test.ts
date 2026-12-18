@@ -3,8 +3,16 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ComponentType } from 'react'
 import { Context } from '@deepseek-ai/cordis'
+import { SessionId } from '@deepseek-ai/dsh-session/types'
+import { WorkspaceId } from '@deepseek-ai/dsh-workspace'
+import type { SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import forgeClient from '../../index.js'
 import { registerForgeWorkbench } from './register.js'
+import {
+  installAnchorFiber,
+  type WorkbenchSessionsFace,
+  type WorkbenchWorkspacesFace,
+} from '../ports/project-anchor.js'
 import {
   FORGE_WORKBENCH_TITLE,
   type ForgeWorkbenchProps,
@@ -366,7 +374,80 @@ describe('读面句柄接线（真机数据通道——bug 6577c509 面一）', 
     expect(diag).toHaveLength(2)
     expect(diag[1]!.event).toBe('probe')
   })
+
+  it('时序（disc-19）：desktopWorkbenches 先注册、sessions/workspaces 后到——projectFollow 回退调用期现查', () => {
+    const register = registerSpyOf()
+    const { ctx, diag } = makeCtx(register)
+    registerForgeWorkbench(ctx, component)
+    const registered = register.mock.calls[0]![1]!
+    const element = registered(fakeProps())
+    const follow = element.props.handles.projectFollow
+    if (follow === undefined) throw new Error('projectFollow 缺席')
+    const absentCount = (): number =>
+      diag.filter(
+        (row) => row.event === 'forge-workbench.project-follow-services-absent',
+      ).length
+    const unsubscribeBefore = follow.subscribe(() => undefined)
+    unsubscribeBefore()
+    expect(absentCount()).toBe(1)
+    installAnchorFiber({
+      sessions: lateSessionsFace(),
+      workspaces: lateWorkspacesFace(),
+    })
+    const unsubscribeAfter = follow.subscribe(() => undefined)
+    unsubscribeAfter()
+    installAnchorFiber(undefined)
+    expect(absentCount()).toBe(1)
+  })
 })
+
+const SESSION_ROW: SessionSummary = {
+  id: SessionId('s-1'),
+  displayTitle: 's-1',
+  running: false,
+  blank: false,
+  updatedAt: 0,
+  retainedBy: { mainView: 1 },
+}
+
+function lateSessionsFace(): WorkbenchSessionsFace {
+  return {
+    list: {
+      getSnapshot: () => ({
+        ids: [SessionId('s-1')],
+        byId: { [SessionId('s-1')]: SESSION_ROW },
+        phase: 'pending',
+        projectionsBySession: {},
+      }),
+      subscribe: () => () => undefined,
+    },
+  }
+}
+
+function lateWorkspacesFace(): WorkbenchWorkspacesFace {
+  return {
+    list: {
+      getSnapshot: () => ({
+        items: [
+          {
+            workspaceId: WorkspaceId('ws-1'),
+            path: 'D:\\ws\\a',
+            title: 'a',
+            sessionIds: [SessionId('s-1')],
+            createdAt: '',
+            updatedAt: '',
+          },
+        ],
+        archivedSessionIds: [],
+        pinnedSessionIds: [],
+        state: 'idle',
+        phase: 'pending',
+        error: null,
+      }),
+      subscribe: () => () => undefined,
+    },
+  }
+}
 
 describe('正式装配不读测试开关（AC 6——结构 pin）', () => {
   const entrySource = readFileSync(

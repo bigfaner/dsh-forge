@@ -224,13 +224,13 @@ export interface ProjectFollowFace {
 }
 
 export interface WorkbenchHandles {
-  readonly diag?: WorkbenchDiagEmit
-  readonly projectFollow?: ProjectFollowFace
-  readonly specs?: SpecsReadFace
-  readonly tasks?: TasksReadFace
-  readonly bugs?: BugsReadFace
-  readonly projects?: ProjectsReadFace
-  readonly dirs?: DirsReadFace
-  readonly sessionSummary?: SessionSummaryPort
-  readonly openDocument?: OpenDocumentPort
+  readonly diag: WorkbenchDiagEmit
+  readonly projectFollow: ProjectFollowFace
+  readonly specs: SpecsReadFace
+  readonly tasks: TasksReadFace
+  readonly bugs: BugsReadFace
+  readonly projects: ProjectsReadFace
+  readonly dirs: DirsReadFace
+  readonly sessionSummary: SessionSummaryPort
+  readonly openDocument: OpenDocumentPort
 }

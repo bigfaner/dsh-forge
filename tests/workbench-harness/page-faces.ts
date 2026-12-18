@@ -292,5 +292,11 @@ export function fixtureHandles(): WorkbenchHandles {
       }),
       list: async () => [],
     },
+    sessionSummary: {
+      summaryOf: (sessionId) => ({ title: sessionId, ended: false }),
+    },
+    openDocument: {
+      openDocument: () => undefined,
+    },
   }
 }

@@ -73,6 +73,52 @@ function deferred<T>(): {
 
 const BASE_HANDLES: WorkbenchHandles = {
   diag: (payload: WorkbenchDiagPayload) => diagLog.push(payload.event),
+  projectFollow: {
+    current: () => ({ projectId: null }),
+    subscribe: () => () => undefined,
+  },
+  projects: { list: async () => [] },
+  dirs: { facts: async () => [] },
+  tasks: {
+    list: async () => [],
+    graph: async () => [],
+    reviewTimeline: async () => ({ entries: [] }),
+    checkpointRead: async () => ({
+      marks: [],
+      metrics: {
+        firstPassRate: 0,
+        reworkRatio: 0,
+        reviewWaves: 0,
+        fixDensity: 0,
+      },
+      counts: { tasks: 0, settled: 0, blocked: 0, bugs: 0 },
+    }),
+    detail: async () => {
+      throw new Error('not used')
+    },
+    follow: async function* (): AsyncGenerator<{ seq?: number }> {
+      yield {}
+    },
+  },
+  bugs: {
+    workbenchPage: async () => ({
+      total: 0,
+      unfilteredTotal: 0,
+      rows: [],
+      sourceOptions: [],
+      stats: {
+        recurrenceChains: [],
+        pending: {
+          unclosed: 0,
+          open: 0,
+          unresolved: 0,
+          recurrenceUnclosed: 0,
+        },
+        errorTypes: [],
+      },
+    }),
+    list: async () => [],
+  },
   specs: {
     list: async () => [],
     roadmaps: async () => [],
@@ -97,6 +143,8 @@ const BASE_HANDLES: WorkbenchHandles = {
       yield {}
     },
   },
+  sessionSummary: { summaryOf: () => undefined },
+  openDocument: { openDocument: () => undefined },
 }
 
 const diagLog: string[] = []
@@ -189,7 +237,7 @@ describe('useBlockRead（块级四态状态机）', () => {
         service: 'forgeSpecs.roadmaps',
         projectId: 'p1',
         active: true,
-        handles: { diag: (p) => diagLog.push(p.event) },
+        handles: { ...BASE_HANDLES, diag: (p) => diagLog.push(p.event) },
         load,
       })
       return state.phase
@@ -300,7 +348,7 @@ describe('useBlockRead（项目锚缺席——空 vs 不可用区分）', () => 
         service: 'forgeSpecs.list',
         projectId: null,
         active: true,
-        handles: { diag: (p) => diagLog.push(p.event) },
+        handles: { ...BASE_HANDLES, diag: (p) => diagLog.push(p.event) },
         load,
       })
       return state.phase
@@ -338,12 +386,13 @@ describe('useBlockRead（项目锚缺席——空 vs 不可用区分）', () => 
 })
 
 describe('useAttentionDomains（三域独立降级）', () => {
-  it('单域缺席只降级该域，其余域照常', async () => {
+  it('单域读面失败只降级该域，其余域照常（handles 键已必需——缺席降级归 presence 层）', async () => {
     diagLog.length = 0
     const handles: WorkbenchHandles = {
+      ...BASE_HANDLES,
       diag: (p) => diagLog.push(`${p.event}:${p.message}`),
       tasks: {
-        ...BASE_HANDLES.specs!,
+        ...BASE_HANDLES.specs,
         list: async () => [
           {
             taskId: 't1',
@@ -368,16 +417,20 @@ describe('useAttentionDomains（三域独立降级）', () => {
           yield {}
         },
       },
+      bugs: {
+        ...BASE_HANDLES.bugs,
+        list: async () => {
+          throw new Error('bugs 读径失败')
+        },
+      },
     }
     const probe = mountProbe(() => {
       const domains = useAttentionDomains(handles, 'p1', true)
       return `${domains.tasks.phase}|${domains.bugs.phase}|${domains.flows.phase}`
     })
     await act(async () => {})
-    expect(probe.text()).toBe('ready|unavailable|unavailable')
-    expect(
-      diagLog.some((line) => line.includes(SERVICE_UNAVAILABLE_EVENT)),
-    ).toBe(true)
+    expect(probe.text()).toBe('ready|unavailable|ready')
+    expect(diagLog.some((line) => line.includes(READ_FAILED_EVENT))).toBe(true)
     probe.unmount()
   })
 })
@@ -385,8 +438,9 @@ describe('useAttentionDomains（三域独立降级）', () => {
 describe('useRoadmapItems（Roadmap 清单 + 详情下钻装配）', () => {
   it('roadmapDetail 单条失败不拖垮整块——该行空里程碑呈现', async () => {
     const handles: WorkbenchHandles = {
+      ...BASE_HANDLES,
       specs: {
-        ...BASE_HANDLES.specs!,
+        ...BASE_HANDLES.specs,
         roadmaps: async () => [
           { slug: 'ok-rm', title: 'ok', roadmapStatus: 'pending' },
           { slug: 'bad-rm', title: 'bad', roadmapStatus: 'pending' },
