@@ -555,19 +555,44 @@ const SWIM_TASKS: readonly TaskCard[] = [
 // 已结束与不可用不可点）；打开会话动作记录到状态条（所见即所得）。DAG/泳道视图 = 任务 18
 // 真实视图（lib layoutDag / swimColumnsOf 布局），消费本卡下发的 openTask 回调 +
 // openTaskFromKeyboard 键序（回车/空格同等触发打开任务详情浮层）。
+// 延迟读面（disc-26）：?delayed=1 时夹具数据挂载后异步到达——复现真机「数据异步到达后连线不出现」
+// 的时序（挂载时无数据，随后到达）。到货状态经 data-dswf-fx-delay-loaded 锚暴露（所见即所得）。
+const DELAYED_QUERY = harnessQuery.get('delayed') === '1'
+const DELAYED_DATA_MS = 400
+
+function useDelayedFixtureData(): boolean {
+  const [loaded, setLoaded] = useState(!DELAYED_QUERY)
+  useEffect(() => {
+    if (loaded) return
+    const timer = setTimeout(() => setLoaded(true), DELAYED_DATA_MS)
+    return () => clearTimeout(timer)
+  }, [loaded])
+  return loaded
+}
+
+function DelayLoadedMarker(props: { readonly loaded: boolean }): ReactElement {
+  return (
+    <div data-dswf-fx-delay-loaded={props.loaded ? '' : undefined}>
+      {props.loaded ? '夹具数据已到达' : '等待夹具数据'}
+    </div>
+  )
+}
+
 function AcWireScenario(): ReactElement {
   const [openedSession, setOpenedSession] = useState<string | undefined>(
     undefined,
   )
+  const loaded = useDelayedFixtureData()
   const openSession = {
     openSession: (sessionId: string): void => setOpenedSession(sessionId),
   }
   return (
     <>
+      <DelayLoadedMarker loaded={loaded} />
       <GoalTaskCard
         anchor="ac-wire"
-        goals={AC_WIRE_GOALS}
-        tasks={AC_WIRE_TASKS}
+        goals={loaded ? AC_WIRE_GOALS : []}
+        tasks={loaded ? AC_WIRE_TASKS : []}
         sessionSummary={AC_WIRE_SESSION_SUMMARY}
         openSession={openSession}
         renderDagView={(openTask) => (
@@ -1610,8 +1635,10 @@ function DetailLinksScenario(): ReactElement {
   const [msOpen, setMsOpen] = useState(false)
   const [noGoalOpen, setNoGoalOpen] = useState(false)
   const [realOpen, setRealOpen] = useState(false)
+  const realLoaded = useDelayedFixtureData()
   return (
     <>
+      <DelayLoadedMarker loaded={realLoaded} />
       <button
         type="button"
         className="dswf-fx-btn"
@@ -1722,8 +1749,8 @@ function DetailLinksScenario(): ReactElement {
         title="Forge 工作台（真实形态）"
         status="in_progress"
         brief={null}
-        acs={RM_REAL_ACS}
-        milestones={RM_REAL_MILESTONES}
+        acs={realLoaded ? RM_REAL_ACS : []}
+        milestones={realLoaded ? RM_REAL_MILESTONES : []}
       />
     </>
   )
