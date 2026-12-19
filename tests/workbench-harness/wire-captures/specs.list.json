@@ -8,6 +8,11 @@
     ],
     "goalCount": "number",
     "acCount": "number",
-    "updatedAt": "string"
+    "updatedAt": "string",
+    "milestone": {
+      "title": "string",
+      "seq": "number",
+      "roadmapTitle": "string"
+    }
   }
 ]

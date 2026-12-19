@@ -16,7 +16,17 @@
         "reportSessionId": "string",
         "reporter": "string",
         "createdAt": "string",
-        "updatedAt": "string"
+        "updatedAt": "string",
+        "unresolvedReason": "string",
+        "commitHash": "string",
+        "worktree": "string",
+        "branch": "string",
+        "fixApproach": "string",
+        "fixSessionId": "string",
+        "fixer": "string",
+        "closeKind": "string",
+        "closeReason": "string",
+        "duplicateOf": "string"
       },
       "chain": [
         {
@@ -32,7 +42,18 @@
           "reportSessionId": "string",
           "reporter": "string",
           "createdAt": "string",
-          "updatedAt": "string"
+          "updatedAt": "string",
+          "commitHash": "string",
+          "branch": "string",
+          "fixApproach": "string",
+          "fixSessionId": "string",
+          "fixer": "string",
+          "recurrenceOf": "string",
+          "closeKind": "string",
+          "closeReason": "string",
+          "duplicateOf": "string",
+          "unresolvedReason": "string",
+          "worktree": "string"
         }
       ],
       "recurrenceCount": "number",

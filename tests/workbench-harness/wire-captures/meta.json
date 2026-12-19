@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-12-19T03:25:02.193Z",
+  "capturedAt": "2026-12-19T04:35:49.399Z",
   "dshForgeVersion": "0.45.1",
   "projectId": "string",
   "anchors": {
@@ -9,5 +9,5 @@
     "firstTaskId": "string",
     "bugRowCount": "number"
   },
-  "notes": "键集投影采集（对象留键、数组留一个元素形态、标量记类型名）；仅 capturedAt 与 dshForgeVersion 保留真值作版本/时间注记。隔离测试宿主（scripts/test-host.mjs up，真实登记册只读副本）端点直调采集；采集键集对账用，不锁值。follow 流（streamRemote）为帧流协议面，不在此逐帧采集。"
+  "notes": "键集投影采集（对象留键、数组跨元素键并集、标量记类型名）；仅 capturedAt 与 dshForgeVersion 保留真值作版本/时间注记。隔离测试宿主（scripts/test-host.mjs up，真实登记册只读副本）端点直调采集；采集键集对账用，不锁值。follow 流（streamRemote）为帧流协议面，不在此逐帧采集。"
 }

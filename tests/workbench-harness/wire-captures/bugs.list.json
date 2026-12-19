@@ -12,6 +12,17 @@
     "reportSessionId": "string",
     "reporter": "string",
     "createdAt": "string",
-    "updatedAt": "string"
+    "updatedAt": "string",
+    "recurrenceOf": "string",
+    "commitHash": "string",
+    "branch": "string",
+    "fixApproach": "string",
+    "fixSessionId": "string",
+    "fixer": "string",
+    "worktree": "string",
+    "closeKind": "string",
+    "closeReason": "string",
+    "duplicateOf": "string",
+    "unresolvedReason": "string"
   }
 ]

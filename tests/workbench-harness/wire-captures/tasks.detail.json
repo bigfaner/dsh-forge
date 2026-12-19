@@ -35,7 +35,12 @@
       "verb": "string",
       "loopSourced": "boolean",
       "actor": "string",
-      "createdAt": "string"
+      "createdAt": "string",
+      "fromStatus": "string",
+      "toStatus": "string",
+      "digest": "string",
+      "sessionId": "string",
+      "note": "string"
     }
   ],
   "waitingOnMe": [],

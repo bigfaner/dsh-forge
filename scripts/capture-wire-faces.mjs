@@ -1,6 +1,6 @@
-// @ts-check
+﻿// @ts-check
 // wire-captures 采集脚本：经测试宿主端点直调，逐面采集真实响应 JSON，
-// 写盘前做键集投影（对象留键、数组留一个元素形态、标量记类型名）——capture 只承担
+// 写盘前做键集投影（对象留键、数组跨元素键并集、标量记类型名）——capture 只承担
 // 键集对账事实源职责，值零贡献；投影后不含真实登记册文本、uuid、会话标识与机器路径。
 // 落 tests/workbench-harness/wire-captures/<face>.json + meta.json（版本/时间注记）。
 // 前置：node scripts/test-host.mjs up（隔离宿主 + 真实登记册只读副本），宿主版本双校验
@@ -19,11 +19,57 @@ if (token === '')
 
 const OUT = join(process.cwd(), 'tests/workbench-harness/wire-captures')
 
-/** 键集投影：剥值留结构（对象留键、数组留首元素形态、标量记类型名、null 记 'null'） */
+/** 键集投影（数组跨元素键并集）：剥值留结构——对象留键、标量记类型名、null 记 'null'。
+ * 数组不再留首元素形态，而是跨全元素做键并集投影（每个键只出现一次）：单元素投影使
+ * 首元素携带的可选键呈「恒出」假象（Rule B 假阳性）、使集合内恒出但首元素不带的键
+ * 进入监测盲区——并集投影同时消除两者。嵌套数组递归展开并入同一对象并集。 */
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+/** 对象键并集合并：新键直接并入；同名键两侧同为对象/数组时递归并集；
+ * 标量类型名冲突（如 'string' vs 'null'）保留先见者——键集投影不锁标量种别。 */
+function mergeProjectedObject(target, source) {
+  for (const [key, sub] of Object.entries(source)) {
+    if (!(key in target)) {
+      target[key] = sub
+      continue
+    }
+    if (isPlainObject(target[key]) && isPlainObject(sub))
+      mergeProjectedObject(target[key], sub)
+    else if (Array.isArray(target[key]) && Array.isArray(sub))
+      target[key] = projectArrayElements([...target[key], ...sub])
+  }
+  return target
+}
+
+function flattenProjectedArrays(elements) {
+  const out = []
+  for (const element of elements) {
+    if (Array.isArray(element)) out.push(...flattenProjectedArrays(element))
+    else out.push(element)
+  }
+  return out
+}
+
+/** 投影后数组元素的键并集：对象元素并成一个对象（每键一次）；纯标量数组收敛为
+ * 单标量（全部同型取该型名，混型取 'string'——不锁标量种别）；空数组记 []。 */
+function projectArrayElements(projectedElements) {
+  const elements = flattenProjectedArrays(projectedElements)
+  const merged = {}
+  for (const element of elements) {
+    if (isPlainObject(element)) mergeProjectedObject(merged, element)
+  }
+  if (Object.keys(merged).length > 0) return [merged]
+  const scalars = elements.filter((element) => !isPlainObject(element))
+  if (scalars.length > 0)
+    return [scalars.every((s) => s === scalars[0]) ? scalars[0] : 'string']
+  return []
+}
+
 function projectValue(value) {
-  if (Array.isArray(value))
-    return value.length > 0 ? [projectValue(value[0])] : []
-  if (value !== null && typeof value === 'object') {
+  if (Array.isArray(value)) return projectArrayElements(value.map(projectValue))
+  if (isPlainObject(value)) {
     const out = {}
     for (const [key, sub] of Object.entries(value)) out[key] = projectValue(sub)
     return out
@@ -252,7 +298,7 @@ writeFileSync(
         bugRowCount: bugRows.length,
       }),
       notes:
-        '键集投影采集（对象留键、数组留一个元素形态、标量记类型名）；仅 capturedAt 与 dshForgeVersion 保留真值作版本/时间注记。隔离测试宿主（scripts/test-host.mjs up，真实登记册只读副本）端点直调采集；采集键集对账用，不锁值。follow 流（streamRemote）为帧流协议面，不在此逐帧采集。',
+        '键集投影采集（对象留键、数组跨元素键并集、标量记类型名）；仅 capturedAt 与 dshForgeVersion 保留真值作版本/时间注记。隔离测试宿主（scripts/test-host.mjs up，真实登记册只读副本）端点直调采集；采集键集对账用，不锁值。follow 流（streamRemote）为帧流协议面，不在此逐帧采集。',
     },
     null,
     2,

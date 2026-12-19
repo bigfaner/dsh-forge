@@ -1,17 +1,21 @@
-// wire-captures 键集对账（家族拦截）：夹具读面响应键集 ↔ wire-captures/*.json 真机采集
+﻿// wire-captures 键集对账（家族拦截）：夹具读面响应键集 ↔ wire-captures/*.json 真机采集
 // 逐字段对账（只比键不比值，嵌套递归）——拦「独立壳夹具全绿、真实链路红」家族
 // （wire 缺 source / 夹具漂移 / records 字段错位 / milestoneDetail 旧形态）。
 //
 // 判定规则（capture = 事实源，键集以宿主出方为准）：
 // · Rule A 夹具键 ⊆ capture 键——夹具写出宿主从不发的键即红（宽可选 DTO 手写漂移面）；
-// · Rule B capture 恒在键（该位全部对象携带）夹具必须恒出——夹具缺宿主恒出键即红；
-// · 数组 = 元素对象键并集；夹具该位为空集时 Rule B 跳过（无形态可对账，边界如实声明）；
-// · 豁免键逐条带理由（见 RULE_A_EXTRA_EXEMPT / RULE_B_CONSTANT_EXEMPT）——capture 样本
-//   未含的判别联合变体键、客户端窄面 DTO 不消费的宿主键、lib-api 镜像缺键（漂移已登记）。
+// · Rule B capture 携带键夹具该位非空集时必须呈现——夹具缺宿主出过的键即红；
+// · capture 数组 = 元素对象键并集（键集投影跨全元素合并，每键一次）——单元素投影的
+//   Rule B 假阳性（首元素可选键呈恒出假象）与监测盲区（集合内恒出但首元素不带）由此消除；
+//   并集剥除行级计数，恒出判据以「集合内出现」为准；夹具该位为空集时 Rule B 跳过
+//   （无形态可对账，边界如实声明）；
+// · 豁免键逐条带理由（见 RULE_A_EXTRA_EXEMPT / RULE_B_CONSTANT_EXEMPT），且每条豁免
+//   带机械反向自证（exemptionSelfCheckViolations）：无豁免跑出的原始违例必须引用该键
+//   路径——豁免在当前 capture/夹具下不再命中（僵尸豁免）即红，豁免表膨胀有机械复核。
 // capture 自身经 WireLoose 投影 satisfies 契约类型（lib/api 宿主契约 / 客户端窄面 DTO）
 // 防 capture 自身漂移——capture 为键集投影形态（标量 = 类型名占位），标量种别/词表校验
 // 随值剥除不经编译面复核，结构面（必填键缺失/嵌套形态漂移）仍编译红。
-// capture 为键集投影形态（对象留键、数组留一个元素形态、标量记类型名），采集经
+// capture 为键集投影形态（对象留键、数组跨元素键并集、标量记类型名），采集经
 // node scripts/capture-wire-faces.mjs（隔离宿主端点直调）；DTO 演进时重采集。
 import { describe, expect, it } from 'vitest'
 import type { BugCard, BugWorkbenchPage } from '@dsh-forge/lib-api/dto/bugs'
@@ -125,6 +129,12 @@ interface KeyBucket {
   readonly keys: ReadonlyMap<string, number>
 }
 
+interface ReconcileReport {
+  readonly violations: readonly string[]
+  /** 产生违例的键路径集合——豁免表机械反向自证的对账域 */
+  readonly violationKeyPaths: ReadonlySet<string>
+}
+
 const keyBuckets = new Map<
   string,
   { total: number; keys: Map<string, number> }
@@ -159,7 +169,7 @@ function normalize<T>(value: readonly T[] | T): JsonValue {
 }
 
 /**
- * 逐字段键集对账：返回违例描述清单（空 = 对账通过）。
+ * 逐字段键集对账：返回违例描述与涉事键路径（violationKeyPaths 空集语义 = 对账通过）。
  * extraExempt = Rule A 豁免键路径（`${path}/${key}`）；constantExempt = Rule B 豁免键路径。
  */
 function reconcileKeys(
@@ -167,40 +177,77 @@ function reconcileKeys(
   capture: JsonValue,
   extraExempt: ReadonlySet<string>,
   constantExempt: ReadonlySet<string>,
-): readonly string[] {
+): ReconcileReport {
   const fixtureBuckets = bucketsOf(fixture)
   const captureBuckets = bucketsOf(capture)
   const violations: string[] = []
+  const violationKeyPaths = new Set<string>()
   // Rule A：夹具键 ⊆ capture 键
   for (const [path, fixtureBucket] of fixtureBuckets) {
     const captureBucket = captureBuckets.get(path)
     for (const [key] of fixtureBucket.keys) {
       const keyPath = `${path}/${key}`
       if (captureBucket === undefined) {
-        if (!extraExempt.has(keyPath) && !extraExempt.has(path))
+        if (!extraExempt.has(keyPath) && !extraExempt.has(path)) {
           violations.push(`夹具多余键 ${keyPath}（capture 该位无对象）`)
+          violationKeyPaths.add(keyPath)
+        }
         continue
       }
-      if (!captureBucket.keys.has(key) && !extraExempt.has(keyPath))
+      if (!captureBucket.keys.has(key) && !extraExempt.has(keyPath)) {
         violations.push(`夹具多余键 ${keyPath}（capture 未携带）`)
+        violationKeyPaths.add(keyPath)
+      }
     }
   }
-  // Rule B：capture 恒在键夹具必须恒出（夹具该位空集 = 跳过，边界如实）
+  // Rule B：capture 携带键（键并集投影后集合内出现过的键）夹具该位非空集时必须呈现
+  // （夹具该位空集/缺席 = 跳过，无形态可对账，边界如实）
   for (const [path, captureBucket] of captureBuckets) {
     const fixtureBucket = fixtureBuckets.get(path)
     if (fixtureBucket === undefined) continue
-    for (const [key, count] of captureBucket.keys) {
-      if (count !== captureBucket.total) continue
+    for (const [key] of captureBucket.keys) {
       const keyPath = `${path}/${key}`
       if (constantExempt.has(keyPath)) continue
-      const fixtureCount = fixtureBucket.keys.get(key) ?? 0
-      if (fixtureCount !== fixtureBucket.total)
-        violations.push(
-          `capture 恒在键 ${keyPath}（capture ${String(count)}/${String(captureBucket.total)} 行恒出）夹具${fixtureCount === 0 ? '缺失' : '非恒出'}（${String(fixtureCount)}/${String(fixtureBucket.total)}）`,
-        )
+      if (!fixtureBucket.keys.has(key)) {
+        violations.push(`capture 携带键 ${keyPath} 夹具该位缺失`)
+        violationKeyPaths.add(keyPath)
+      }
     }
   }
-  return violations
+  return { violations, violationKeyPaths }
+}
+
+// ── 豁免表机械反向自证 ──────────────────────────────────────────────────────────
+
+/**
+ * 豁免表反向自证：无豁免跑出的原始违例涉事键路径必须覆盖每条已声明豁免——
+ * 豁免在当前 capture/夹具下不再命中（僵尸豁免）即红，防豁免表无复核膨胀。
+ */
+function exemptionSelfCheckViolations(
+  face: string,
+  fixture: JsonValue,
+  capture: JsonValue,
+): readonly string[] {
+  const raw = reconcileKeys(fixture, capture, new Set(), new Set())
+  const declared = [
+    ...(RULE_A_EXTRA_EXEMPT[face] ?? []),
+    ...(RULE_B_CONSTANT_EXEMPT[face] ?? []),
+  ]
+  return (
+    declared
+      // 路径级豁免（如 /acAlignment）覆盖子树键路径——前缀授信
+      // 路径级豁免（如 /acAlignment）覆盖子树键路径——前缀授信
+      .filter(
+        (entry) =>
+          ![...raw.violationKeyPaths].some(
+            (keyPath) => keyPath === entry || keyPath.startsWith(`${entry}/`),
+          ),
+      )
+      .map(
+        (entry) =>
+          `豁免未命中（僵尸豁免）：${face} ${entry}——当前 capture/夹具下无对应原始违例`,
+      )
+  )
 }
 
 // ── dirs.facts 改名契约（原始出方键 ↔ 客户端 face 键，remote-faces dirFacts 同源）────
@@ -232,7 +279,7 @@ function reconcileDirsKeys(
   const renameTargets = new Set(Object.values(DIRS_WIRE_KEY_RENAME))
   const derived = new Set(DIRS_CLIENT_DERIVED_KEYS)
   // capture 原始出方键必须全部被改名契约声明（未声明 = wire 出方键漂移——新增/改名）
-  for (const [key, count] of captureBucket.keys) {
+  for (const key of captureBucket.keys.keys()) {
     const target = DIRS_WIRE_KEY_RENAME[key]
     if (target === undefined) {
       violations.push(
@@ -240,21 +287,14 @@ function reconcileDirsKeys(
       )
       continue
     }
-    // 契约声明的 wire 键其映射目标必须真实出现在夹具（capture 恒在 → 夹具恒出）
-    const fixtureCount = fixtureBucket.keys.get(target) ?? 0
-    if (count === captureBucket.total && fixtureCount !== fixtureBucket.total)
-      violations.push(
-        `capture 恒在键 /${key}（映射目标 /${target}）夹具${fixtureCount === 0 ? '缺失' : '非恒出'}（${String(fixtureCount)}/${String(fixtureBucket.total)}）`,
-      )
-    else if (fixtureCount === 0)
+    // 契约声明的 wire 键其映射目标必须真实出现在夹具（capture 携带 → 夹具呈现）
+    if (!fixtureBucket.keys.has(target))
       violations.push(`capture 键 /${key} 的映射目标 /${target} 夹具缺失`)
   }
-  // 改名契约声明的 wire 源键必须全部在 capture 出现（capture 恒在键删除 = 键漂移）
+  // 改名契约声明的 wire 源键必须全部在 capture 出现（capture 键删除 = 键漂移）
   for (const source of Object.keys(DIRS_WIRE_KEY_RENAME)) {
     if (!captureBucket.keys.has(source))
-      violations.push(
-        `capture 缺改名契约声明的 wire 键 /${source}（恒在键漂移）`,
-      )
+      violations.push(`capture 缺改名契约声明的 wire 键 /${source}（键漂移）`)
   }
   // 夹具键必须要么是契约映射目标、要么是声明的客户端派生键
   for (const [key] of fixtureBucket.keys) {
@@ -264,7 +304,7 @@ function reconcileDirsKeys(
   return violations
 }
 
-// ── 豁免登记（逐条带理由；capture 重采集后应复核）───────────────────────────────
+// ── 豁免登记（逐条带理由 + 机械反向自证；capture 重采集后应复核）────────────────
 
 /** Rule A 豁免（夹具键 capture 未携带——判别联合变体 / 客户端窄面镜像 / 镜像漂移已登记） */
 const RULE_A_EXTRA_EXEMPT: Readonly<Record<string, readonly string[]>> = {
@@ -272,30 +312,19 @@ const RULE_A_EXTRA_EXEMPT: Readonly<Record<string, readonly string[]>> = {
   'specs.pendingDecisions': ['/roadmapSlug', '/roadmapTitle'],
   // capture 单样本（首 slug spec）未挂里程碑——milestone 为 WorkbenchSpecDetailDto 合法可选键
   'specs.detail': [
-    '/createdAt',
     '/milestone',
     '/milestone/title',
     '/milestone/seq',
     '/milestone/roadmapTitle',
   ],
-  // capture 样本当日 acAlignment 空集（对齐行随登记态变化）——夹具保留真实形态回归锚（三条未覆盖）
+  // capture 样本当日 acAlignment 空集（对齐行随登记态变化）——夹具保留真实形态回归锚（三条未覆盖；路径级豁免覆盖子树键）
   'specs.milestoneDetail': ['/acAlignment'],
-  // 键集投影数组留一个元素形态——首行 spec 未挂里程碑；真实集内其余行携带
-  // （milestone 为 WorkbenchSpecCardDto 合法可选键，夹具形态回归锚保留）
-  'specs.list': [
-    '/milestone',
-    '/milestone/title',
-    '/milestone/seq',
-    '/milestone/roadmapTitle',
-  ],
   // 宿主出方 container 仅 {slug}；lib-api TaskDetail 镜像必填 kind/title（漂移已登记，镜像对齐后收窄）
   'tasks.detail': ['/container/kind', '/container/title'],
 }
 
-/** Rule B 豁免（capture 恒在键夹具不呈现——客户端窄面 DTO 不消费 / lib-api 镜像缺键） */
+/** Rule B 豁免（capture 携带键夹具不呈现——客户端窄面 DTO 不消费 / lib-api 镜像缺键） */
 const RULE_B_CONSTANT_EXEMPT: Readonly<Record<string, readonly string[]>> = {
-  // 判别联合变体行：roadmap 变体行无 spec 键（capture 样本当日全为 spec 变体）
-  'specs.pendingDecisions': ['/specSlug', '/specTitle'],
   // WorkbenchSpecCardDto 窄面不含 tiers
   'specs.list': ['/tiers'],
   // WorkbenchRoadmapRowDto 窄面不含 id/projectKey/createdAt/updatedAt
@@ -327,14 +356,25 @@ const RULE_B_CONSTANT_EXEMPT: Readonly<Record<string, readonly string[]>> = {
   // WorkbenchSpecDetailDto 窄面不含 doc/transitions（宿主读面恒出——窄面外）
   'specs.detail': ['/doc', '/transitions'],
   // lib-api TaskCard 镜像缺 containerSlug（宿主 TaskCard 恒出——漂移同 tasks.detail 族）；
-  // 键集投影数组留一个元素形态——首行任务卡携带的 priority/sourceTask 可选键
-  // （真实集内非恒出，投影后呈恒出假象），夹具 TaskCard 窄面不消费
-  'tasks.list': ['/containerSlug', '/priority', '/sourceTask'],
-  // lib-api TaskDetail/TaskRecordEntry 镜像缺 containerSlug/brief/scope/loopSourced（同族漂移）
+  // 键并集投影——集合内部分行携带的可选键（priority 972/1062、sourceTask 137/1062、
+  // acProgress/actualDurationMs completed 行携带），夹具窄行（WIRE_TASK 单行形态回归锚）不消费
+  'tasks.list': [
+    '/containerSlug',
+    '/priority',
+    '/sourceTask',
+    '/acProgress',
+    '/actualDurationMs',
+  ],
+  // lib-api TaskDetail/TaskRecordEntry 镜像缺 containerSlug/brief/scope/records 过程键（同族漂移）
   'tasks.detail': [
     '/containerSlug',
     '/brief',
     '/scope',
+    '/records/fromStatus',
+    '/records/toStatus',
+    '/records/digest',
+    '/records/sessionId',
+    '/records/note',
     '/records/loopSourced',
   ],
   // 客户端 face 类型仅 {id,name}——宿主 ProjectSummary 工作区/归档键窄面外
@@ -509,16 +549,31 @@ describe('wire-captures 键集对账（夹具读面 ↔ 真机采集）', () => 
   for (const faceCase of FACE_CASES) {
     it(`键集对账：${faceCase.face}`, async () => {
       const fixture = await faceCase.fixture()
-      const violations =
+      // 自定义对账面（dirs.facts 改名契约）不带豁免表——反向自证仅覆盖默认引擎面
+      const report =
         faceCase.reconcile !== undefined
-          ? faceCase.reconcile(fixture, faceCase.capture)
+          ? {
+              violations: faceCase.reconcile(fixture, faceCase.capture),
+              violationKeyPaths: new Set<string>(),
+            }
           : reconcileKeys(
               fixture,
               faceCase.capture,
               exemptSetOf(RULE_A_EXTRA_EXEMPT, faceCase.face),
               exemptSetOf(RULE_B_CONSTANT_EXEMPT, faceCase.face),
             )
-      expect(violations, `${faceCase.face} 键集对账违例`).toEqual([])
+      const selfCheck =
+        faceCase.reconcile === undefined
+          ? exemptionSelfCheckViolations(
+              faceCase.face,
+              fixture,
+              faceCase.capture,
+            )
+          : []
+      expect(
+        [...report.violations, ...selfCheck],
+        `${faceCase.face} 键集对账违例`,
+      ).toEqual([])
     })
   }
 

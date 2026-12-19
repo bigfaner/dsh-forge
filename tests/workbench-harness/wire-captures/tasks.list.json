@@ -8,12 +8,23 @@
     "expert": "string",
     "taskStatus": "string",
     "priority": "string",
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "slug": "string",
+        "localId": "string",
+        "taskStatus": "string"
+      }
+    ],
     "sessionCount": "number",
     "sourceTask": {
       "slug": "string",
       "localId": "string"
     },
-    "containerSlug": "string"
+    "containerSlug": "string",
+    "acProgress": {
+      "done": "number",
+      "total": "number"
+    },
+    "actualDurationMs": "number"
   }
 ]

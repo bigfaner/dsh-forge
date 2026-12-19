@@ -10,7 +10,22 @@
           "localId": "string",
           "title": "string"
         }
-      ]
+      ],
+      "taskId": "string",
+      "slug": "string",
+      "localId": "string",
+      "title": "string",
+      "result": "string",
+      "summary": "string",
+      "blockedReason": "string",
+      "rootCause": "string",
+      "mark": "string",
+      "waveSeq": "number",
+      "baseCommitHash": "string",
+      "tasksTotal": "number",
+      "commitsTotal": "number",
+      "fixesTotal": "number",
+      "evidenceDebtsTotal": "number"
     }
   ]
 }
