@@ -332,7 +332,7 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
 
   describe('事件面收口钉扩面（task-tab-data / overview-data 三处任务变化订阅 = Typert follow 流缝）', () => {
     const SUBSCRIBE_PIN =
-      /subscribeTasksChanged\(\s*\(payload\)[\s\S]*?typertTasksChangedSubscribe\(projectId\)\s*[),]/
+      /subscribeTasksChanged\(\s*[\s\S]*?typertTasksChangedSubscribe\(projectId\)\s*[),]/
 
     it('task-tab-data.ts：useTasksTabLoad 与 useTaskContainerCards 两处订阅各传 typertTasksChangedSubscribe(projectId)', () => {
       const s = src('task-tab-data.ts')

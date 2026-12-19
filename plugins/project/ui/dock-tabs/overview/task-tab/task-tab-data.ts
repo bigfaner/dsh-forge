@@ -19,6 +19,7 @@ import {
   typertTasksChangedSubscribe,
   type ForgeRpcClient,
   type RpcClientFactory,
+  type TasksChangedSubscribe,
 } from '../../rpc-channels.js'
 import { RpcClientError } from '../../rpc-channels.js'
 import { rpcUiState, type RpcUiStateKind } from '../../rpc-channels.js'
@@ -305,21 +306,22 @@ export function useTasksTabLoad(
   return [state, { retry }] as const
 }
 
-/** 容器选项源定时重估间隔 ms（活循环起止不改任务卡、不触发写推送事件——follow 流节拍同值） */
-export const CONTAINER_REFRESH_MS = 3_000
+/** 写推送事件取数去抖（ms） */
+export const CONTAINER_FETCH_DEBOUNCE_MS = 300
 
 /**
  * 全项目任务卡装载（容器选项源——容器 = 任务数据自身聚合，判例 2026-11-25）：
- * tasks.list({projectId}) 池全域单查询（无 source 参——聚合按卡 source{kind,slug} 归
- * container-pill taskContainerOptionsFromCards）；写推送事件同项目静默重取（新容器即见）
- * + 定时重估（卡面 activeLoop 随循环起止变化；内容不变不落态——零多余重渲）。
+ * tasks.list({projectId}) 池全域单查询（聚合按卡 source{kind,slug} 归 container-pill
+ * taskContainerOptionsFromCards）。刷新纪律（性能深查二 N-2）：写推送事件去抖触发重取（不周期性全量重拉）；页签不可见时零请求，恢复可见补一次刷新；内容不变不落态。
  * @param projectId - 当前项目
  * @param makeClient - RPC client 构造器（缺省 preload 真身；注入 = 测试面）
- * @returns [装载态, { retry }]（cards undefined = 在途；error fail-soft 归一——呈现面骨架/错误条分派）
+ * @param changedSubscribe - 写推送事件订阅源（缺省 Typert follow 流缝；注入 = 测试面）
+ * @returns [装载态, { retry }]（cards undefined = 在途；error fail-soft 归一呈现面分派）
  */
 export function useTaskContainerCards(
   projectId: string,
   makeClient: RpcClientFactory = overviewRpcClientFactory,
+  changedSubscribe?: TasksChangedSubscribe,
 ): readonly [TaskContainersState, { readonly retry: () => void }] {
   const [state, setState] = useState<TaskContainersState>({
     cards: undefined,
@@ -328,14 +330,24 @@ export function useTaskContainerCards(
   const [nonce, setNonce] = useState(0)
   const seqRef = useRef(0)
   const lastMarkRef = useRef<string | undefined>(undefined)
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  )
   useEffect(() => {
+    if (debounceRef.current !== undefined) {
+      clearTimeout(debounceRef.current)
+      debounceRef.current = undefined
+    }
+  }, [projectId])
+  useEffect(() => {
+    if (document.hidden) return
     const seq = ++seqRef.current
     const client = makeClient()
     void client.tasks
       .list({ projectId, sort: 'active' })
       .then((cards) => {
         if (seq !== seqRef.current) return
-        // 内容未变不落态（定时重估帧零变化——保持 cards 引用，下游 memo 不重算）
+        // 内容未变不落态（刷新帧零变化——保持 cards 引用，下游 memo 不重算）
         const mark = JSON.stringify(cards)
         if (mark === lastMarkRef.current) return
         lastMarkRef.current = mark
@@ -346,19 +358,38 @@ export function useTaskContainerCards(
         setState({ cards: undefined, error: mapTasksTabError(error) })
       })
   }, [projectId, nonce, makeClient])
-  useEffect(() => {
-    const timer = setInterval(
-      () => setNonce((n) => n + 1),
-      CONTAINER_REFRESH_MS,
-    )
-    return () => clearInterval(timer)
+  const scheduleFetch = useCallback(() => {
+    if (document.hidden) return
+    if (debounceRef.current !== undefined) return
+    debounceRef.current = setTimeout(() => {
+      debounceRef.current = undefined
+      setNonce((n) => n + 1)
+    }, CONTAINER_FETCH_DEBOUNCE_MS)
   }, [])
+  useEffect(
+    () => () => {
+      if (debounceRef.current !== undefined) {
+        clearTimeout(debounceRef.current)
+      }
+    },
+    [],
+  )
   useEffect(() => {
     lastMarkRef.current = undefined
-    return subscribeTasksChanged((payload) => {
-      if (payload.projectId === projectId) setNonce((n) => n + 1)
-    }, typertTasksChangedSubscribe(projectId))
-  }, [projectId])
+    return subscribeTasksChanged(
+      scheduleFetch,
+      changedSubscribe ?? typertTasksChangedSubscribe(projectId),
+    )
+  }, [projectId, scheduleFetch, changedSubscribe])
+  useEffect(() => {
+    const onVisibilityChange = (): void => {
+      if (!document.hidden) scheduleFetch()
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [scheduleFetch])
   const retry = useCallback(() => {
     setNonce((n) => n + 1)
   }, [])
