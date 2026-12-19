@@ -33,7 +33,10 @@ import {
   assembleSpecServices,
   type SpecAssembly,
 } from '../../host/assembly/default-assembly.js'
-import { createForgeSpecsService } from '../../host/domain/specs/service.js'
+import {
+  createForgeSpecsService,
+  type ForgeSpecsService,
+} from '../../host/domain/specs/service.js'
 import { SpecRepo } from '../../host/db/repositories/spec-repo.js'
 import type { SpecRow, SpecStatus } from '../../host/db/row-types.js'
 import {
@@ -845,6 +848,72 @@ describe('forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 i
     expect(first.seq).toBe(1)
     expect(first.snapshot.stats.total).toBe(2)
     expect(first.snapshot.cards).toHaveLength(2)
+  })
+
+  it('follow：数据未变 tick 指纹命中零全量水化（getSpec 零增量）；变化 tick 恢复水化 + 帧推送', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'spec-typert-fp-'))
+    const ws = join(root, 'ws-fp')
+    mkdirSync(ws, { recursive: true })
+    const own = assembleSpecServices({
+      home: root,
+      dbFile: ':memory:',
+      resolveWsPath: () => ws,
+    })!
+    try {
+      own.specs.createSpec({
+        cwd: ws,
+        slug: 'fp-spec',
+        title: '指纹 Spec',
+        tiers: [],
+        goals: [{ title: 'G', acs: ['AC'] }],
+        docRelPath: `.forge/specs/fp-spec/spec.md`,
+        docContent: `# fp-spec\n`,
+      })
+      const counts = { getSpec: 0 }
+      const countingSvc: ForgeSpecsService = {
+        ...own.specs,
+        getSpec: (input) => {
+          counts.getSpec += 1
+          return own.specs.getSpec(input)
+        },
+      }
+      const isolated = new ForgeSpecsRemote(fakeCtx(), {
+        specs: () => countingSvc,
+        tools: () => lazy().deps.tools(),
+        uiTools: () => lazy().deps.uiTools(),
+        repos: () => own.db.repos,
+        identity: async () => ({
+          projectKey: deriveProjectKey(ws),
+          wsPath: ws,
+        }),
+        followIntervalMs: 20,
+      })
+      const controller = new AbortController()
+      const frames: FollowFrame[] = []
+      const pump = (async (): Promise<void> => {
+        for await (const frame of isolated.follow(
+          { projectId: 'proj-1' },
+          controller.signal,
+        )) {
+          frames.push(frame)
+        }
+      })()
+      // ≥5 tick：baseline 全量水化一次，未变 tick 指纹命中零水化（修前每 tick 逐 spec 全量水化）
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 150))
+      expect(frames.length).toBeGreaterThanOrEqual(1)
+      expect(counts.getSpec).toBe(1)
+      // 数据变化 → 指纹失配 → 恢复全量水化 + 帧推送（行为不变：块仍实时刷新）
+      own.specs.updateSpec({ cwd: ws, slug: 'fp-spec', title: '改名后' })
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 150))
+      expect(frames.length).toBeGreaterThanOrEqual(2)
+      expect(counts.getSpec).toBe(2)
+      expect(frames.at(-1)?.snapshot.cards[0]?.title).toBe('改名后')
+      controller.abort()
+      await pump
+    } finally {
+      own.dispose()
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('projectId 未解析分层：list 空集裸值 / detail·query·projection·transition·deleteSpec typed 诚实拒绝', async () => {

@@ -38,6 +38,7 @@ import type { GitExecFile } from './git-lookup.js'
 import {
   containerHasResumableTasks,
   listTasks,
+  taskBoardFingerprint,
   taskGraph,
   taskSettlements,
   taskStats,
@@ -322,6 +323,10 @@ function taskReadFaces(faces: {
     },
     async taskStats(q: TaskStatsQuery): Promise<TaskStats> {
       return taskStats(verbDeps, q)
+    },
+    /** follow 板指纹（廉价变更判断行源——list.ts 单源；typert follow 未变 tick 零水化） */
+    async boardFingerprint(q: TaskStatsQuery): Promise<string> {
+      return taskBoardFingerprint(verbDeps, q)
     },
     async taskSettlements(
       q: TaskSettlementsQuery,

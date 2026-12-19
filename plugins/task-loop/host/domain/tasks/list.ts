@@ -359,6 +359,36 @@ export interface TaskStatsQuery {
   readonly slug?: string
 }
 
+/**
+ * follow 板指纹（廉价变更判断行源——tasks 基行 + 子表标量摘要单查询）：指纹相同 ⇒
+ * TaskCardDto/TaskStats 相同（基行覆盖卡基字段与 ac_json；子表计数+时间戳覆盖
+ * 耗时/前置/会话/结算四类副行与 stats 输入）。未变 tick 据此跳过全量水化与全板比对。
+ */
+export async function taskBoardFingerprint(
+  deps: TasksVerbDeps,
+  q: TaskStatsQuery,
+): Promise<string> {
+  const rows = readTaskRows(deps.db, q.projectKey, q)
+  const childDigest = deps.db
+    .prepare<
+      SQLInputValue | undefined,
+      {
+        edges: string
+        records: string
+        sessions: string
+        settlements: string
+      }
+    >(
+      `SELECT
+         (SELECT COUNT(*) || ':' || COALESCE(MAX(created_at), '') || ':' || COALESCE(MAX(updated_at), '') FROM task_edges) AS edges,
+         (SELECT COUNT(*) || ':' || COALESCE(MAX(created_at), '') FROM task_records) AS records,
+         (SELECT COUNT(*) || ':' || COALESCE(MAX(created_at), '') FROM task_session_links) AS sessions,
+         (SELECT COUNT(*) || ':' || COALESCE(MAX(created_at), '') FROM task_settlements) AS settlements`,
+    )
+    .get()
+  return JSON.stringify([rows, childDigest])
+}
+
 /** Interface 1 taskStats：total + 八态分布 + unmetPending + gatedPending（零计数态含 0 键） */
 export async function taskStats(
   deps: TasksVerbDeps,

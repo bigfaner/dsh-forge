@@ -1391,6 +1391,9 @@ export class ForgeSpecsRemote extends TypertRemoteService {
    * 看板 follow 流（mode:'stream'——先 yield 完整 baseline，后随快照变化逐帧增量
    * （快照钩 = JSON 全量比对，变才 yield）；seq 自 baseline 帧起单调递增。
    * 事实源 = 本地 db（无跨进程事件源），收敛为定时重估推送——SPEC_FOLLOW_INTERVAL_MS。
+   * tick 先做廉价变更判断（listSpecFingerprints 指纹——slug/状态/更新时间/goal+AC
+   * 聚合/挂链行源）：指纹未变直接跳过逐 spec 全量水化与全板比对；指纹缝缺席（测试桩）
+   * = 回退逐 tick 全量重估（行为不回归）。
    */
   @Remote({ mode: 'stream' })
   async *follow(
@@ -1402,19 +1405,48 @@ export class ForgeSpecsRemote extends TypertRemoteService {
       typedFailure(UNAVAILABLE_CODE, unavailableMessage('follow', 'specs'), {})
     let seq = 0
     let last = ''
+    let lastFingerprint: string | undefined
     let first = true
     while (first || signal?.aborted !== true) {
       first = false
-      const board = this.boardOf(await this.listCards(svc, q.projectId))
-      const json = JSON.stringify(board)
-      if (json !== last) {
-        last = json
-        seq += 1
-        yield { seq, snapshot: board }
+      const fingerprint = await this.fingerprintOf(svc, q.projectId)
+      if (fingerprint === undefined || fingerprint !== lastFingerprint) {
+        lastFingerprint = fingerprint
+        const board = this.boardOf(await this.listCards(svc, q.projectId))
+        const json = JSON.stringify(board)
+        if (json !== last) {
+          last = json
+          seq += 1
+          yield { seq, snapshot: board }
+        }
       }
       if (signal?.aborted === true) return
       await specFollowDelay(signal, this.intervalMs)
     }
+  }
+
+  /**
+   * follow 指纹装配（键族逐键 listSpecFingerprints + slug 去重保首见序——与 listCards
+   * 同径聚合；指纹缝缺席 = undefined，消费方回退全量重估）。
+   */
+  private async fingerprintOf(
+    svc: ForgeSpecsService,
+    projectId: string,
+  ): Promise<string | undefined> {
+    const family = await this.resolveIdentityFamily(projectId)
+    const seen = new Set<string>()
+    const parts: string[] = []
+    for (const ws of family) {
+      const fingerprint = svc.listSpecFingerprints?.({ cwd: ws.wsPath })
+      if (fingerprint === undefined) return undefined
+      for (const row of fingerprint.cards) {
+        if (seen.has(row.slug)) continue
+        seen.add(row.slug)
+        parts.push(row.digest)
+      }
+      parts.push(fingerprint.shared)
+    }
+    return parts.join('\u0001')
   }
 
   /** follow 流卡片装配（list 读面共用——f5 键族同径聚合，slug 去重保首见序主根先行；

@@ -83,7 +83,13 @@ export type TasksServiceFace = Pick<
   | 'transitionTask'
   | 'latestSettlementsByTask'
   | 'matchAcSettlements'
->
+> & {
+  /**
+   * follow 板指纹缝（廉价变更判断行源——可选：测试桩缺席时 follow 回退逐 tick
+   * 全量重估，行为不回归）。
+   */
+  readonly boardFingerprint?: TasksService['boardFingerprint']
+}
 
 export type { AcSettlementsAggregate }
 
@@ -823,6 +829,9 @@ export class ForgeTasksRemote extends TypertRemoteService {
    * 任务板 follow 流（mode:'stream'）：先 yield 完整 baseline（seq=0），后随快照变化
    * 逐帧增量（JSON 全量比对，变才 yield）。任务面无跨进程事件源——收敛定时重估推送，
    * 重估间隔 TASKS_FOLLOW_INTERVAL_MS（project followSeal 节拍形态同型）。
+   * tick 先做廉价变更判断（boardFingerprint 指纹——tasks 基行 + 子表标量摘要 +
+   * 活循环标记行源）：指纹未变直接跳过全量水化与全板比对；指纹缝缺席（测试桩）
+   * = 回退逐 tick 全量重估（行为不回归）。
    */
   @Remote({ mode: 'stream' })
   async *follow(
@@ -832,6 +841,7 @@ export class ForgeTasksRemote extends TypertRemoteService {
     const svc = this.service()
     let seq = 0
     let last = ''
+    let lastFingerprint: string | undefined
     let first = true
     while (first || signal?.aborted !== true) {
       first = false
@@ -845,16 +855,51 @@ export class ForgeTasksRemote extends TypertRemoteService {
         }
         return
       }
-      const snapshot = await estimateBoard(svc, keys, q.slug)
-      const json = JSON.stringify(snapshot)
-      if (json !== last) {
-        last = json
-        yield { seq, snapshot }
-        seq += 1
+      const fingerprint = await this.fingerprintOf(svc, keys, q.slug)
+      if (fingerprint === undefined || fingerprint !== lastFingerprint) {
+        lastFingerprint = fingerprint
+        const snapshot = await estimateBoard(svc, keys, q.slug)
+        const json = JSON.stringify(snapshot)
+        if (json !== last) {
+          last = json
+          yield { seq, snapshot }
+          seq += 1
+        }
       }
       if (signal?.aborted === true) return
       await followDelay(signal, this.intervalMs)
     }
+  }
+
+  /**
+   * follow 指纹装配（键族逐键 boardFingerprint + 活循环标记行源——activeLoop 水化的
+   * 变更源；指纹缝缺席 = undefined，消费方回退全量重估）。
+   */
+  private async fingerprintOf(
+    svc: TasksServiceFace,
+    keys: readonly string[],
+    slug: string | undefined,
+  ): Promise<string | undefined> {
+    const parts: string[] = []
+    for (const key of keys) {
+      const fingerprint = await svc.boardFingerprint?.({
+        projectKey: key,
+        ...(slug !== undefined ? { slug } : {}),
+      })
+      if (fingerprint === undefined) return undefined
+      parts.push(fingerprint)
+    }
+    const loops = this.deps.activeLoops?.() ?? []
+    parts.push(
+      JSON.stringify(
+        loops.map((loop) => [
+          loop.source.slug,
+          loop.ownerSessionId,
+          loop.suspended !== undefined,
+        ]),
+      ),
+    )
+    return parts.join('\u0001')
   }
 }
 

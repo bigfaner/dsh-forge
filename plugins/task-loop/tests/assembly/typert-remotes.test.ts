@@ -409,6 +409,60 @@ describe('typed unavailable 与 follow 快照钩', () => {
     }
     expect(frames).toEqual([0, 1])
   })
+
+  it('follow：数据未变 tick 指纹命中零全量水化（listTasks/taskStats 零增量）；变化 tick 恢复水化 + 帧推送', async () => {
+    const svc = buildService()
+    await addTask(h.verbDeps, {
+      acceptanceCriteria: ['验收判据'],
+      projectKey: h.projectKey,
+      slug: 'alpha',
+      title: 'T',
+      type: 'coding-feature',
+    })
+    const counts = { listTasks: 0, taskStats: 0 }
+    const countingSvc: TasksService = {
+      ...svc,
+      listTasks: async (q) => {
+        counts.listTasks += 1
+        return svc.listTasks(q)
+      },
+      taskStats: async (q) => {
+        counts.taskStats += 1
+        return svc.taskStats(q)
+      },
+    }
+    const remote = new ForgeTasksRemote(fakeCtx(), {
+      tasks: () => countingSvc,
+      projects: () => projectsFaceOf('Z:\\ws\\domain-tasks'),
+      followIntervalMs: 20,
+    })
+    const controller = new AbortController()
+    const frames: number[] = []
+    const pump = (async (): Promise<void> => {
+      for await (const frame of remote.follow(
+        { projectId: h.projectKey },
+        controller.signal,
+      )) {
+        frames.push(frame.seq)
+      }
+    })()
+    // ≥5 tick：baseline 全量水化一次，未变 tick 指纹命中零水化（修前每 tick 全量水化 + 全板比对）
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, 150))
+    expect(frames.length).toBeGreaterThanOrEqual(1)
+    expect(counts.listTasks).toBe(1)
+    expect(counts.taskStats).toBe(1)
+    // 数据变化（claim 落记录行）→ 指纹失配 → 恢复水化 + 帧推送
+    await claimTask(h.verbDeps, {
+      projectKey: h.projectKey,
+      sessionId: 's-fp',
+      source: { slug: 'alpha' },
+    })
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, 150))
+    expect(frames.length).toBeGreaterThanOrEqual(2)
+    expect(counts.listTasks).toBe(2)
+    controller.abort()
+    await pump
+  })
 })
 
 // ── 注册装配（根 ctx plugin 捕获——注册门 = absentWhen 域服务就绪判定） ──

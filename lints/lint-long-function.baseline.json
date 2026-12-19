@@ -12,6 +12,7 @@
     "plugins/project/ui/dock-tabs/overview/task-tab/task-tab.tsx": 2,
     "plugins/project/ui/dock-tabs/rpc-channels.ts": 1,
     "plugins/forge/ui/workbench/blocks/task-loop/ac-wire-view.tsx": 1,
-    "plugins/task-loop/host/domain/tasks/list.ts": 1
+    "plugins/task-loop/host/domain/tasks/list.ts": 1,
+    "plugins/spec/host/domain/specs/service.ts": 1
   }
 }

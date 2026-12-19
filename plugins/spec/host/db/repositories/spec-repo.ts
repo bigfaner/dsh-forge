@@ -232,6 +232,43 @@ export class SpecRepo {
       .run(goalStatus, updatedAt, id)
   }
 
+  /** follow 指纹 goal 摘要行源（spec × goal 聚合 + AC 计数单查询——廉价变更判断，
+   *  零父链全量水化；GROUP BY g.id 使 COUNT(a.id) = 每 goal AC 数） */
+  digestGoalStatusBySpec(projectKey: string): {
+    specId: string
+    goalId: string
+    goalStatus: GoalStatus
+    updatedAt: string
+    acCount: number
+  }[] {
+    return this.db
+      .prepare<
+        [string],
+        {
+          spec_id: string
+          id: string
+          goal_status: string
+          updated_at: string
+          ac_count: number
+        }
+      >(
+        `SELECT g.spec_id AS spec_id, g.id AS id, g.goal_status AS goal_status,
+                g.updated_at AS updated_at, COUNT(a.id) AS ac_count
+         FROM ${this.t.goals} g
+         JOIN ${this.t.specs} s ON s.id = g.spec_id AND s.project_key = ?
+         LEFT JOIN ${this.t.acs} a ON a.goal_id = g.id
+         GROUP BY g.id ORDER BY g.spec_id, g.sort_key`,
+      )
+      .all(projectKey)
+      .map((row) => ({
+        specId: row.spec_id,
+        goalId: row.id,
+        goalStatus: row.goal_status as GoalStatus,
+        updatedAt: row.updated_at,
+        acCount: row.ac_count,
+      }))
+  }
+
   // ── acs ──
   insertAc(row: AcRow): void {
     this.db

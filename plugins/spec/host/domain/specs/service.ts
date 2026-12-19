@@ -173,6 +173,19 @@ export interface SpecAnchorSnapshot {
   readonly enteredAt: string
 }
 
+/** Spec 卡片指纹行（slug + 全字段行源摘要——digest 相同 ⇒ SpecCardDto 相同） */
+export interface SpecCardFingerprintRow {
+  readonly slug: string
+  readonly digest: string
+}
+
+/** Spec 项目指纹（follow 廉价变更判断行源）：cards 逐 slug 摘要 + 挂链共享尾
+ * （milestone/roadmap 行——卡 milestone 字段的变更源）。 */
+export interface SpecProjectFingerprint {
+  readonly cards: readonly SpecCardFingerprintRow[]
+  readonly shared: string
+}
+
 export interface ForgeSpecsService {
   createSpec(input: CreateSpecInput): SpecRow
   updateSpec(input: UpdateSpecInput): SpecRow
@@ -193,6 +206,12 @@ export interface ForgeSpecsService {
     cwd: string
     slug: string
   }): SpecAnchorSnapshot | undefined
+  /**
+   * follow 卡片指纹（廉价变更判断行源——可选面：测试桩缺席时消费方回退逐 tick
+   * 全量水化，行为不回归）。digest 覆盖 SpecCardDto 全字段行源：spec 行标量 +
+   * goal/AC 聚合 + 挂链 id；shared 覆盖 milestone/roadmap 行（挂链卡展示字段）。
+   */
+  listSpecFingerprints?(input: { cwd: string }): SpecProjectFingerprint
   /** 父链追溯（spec→goals→acs 三跳）+ 文档登记 + 流转台账 */
   getSpec(input: { cwd: string; slug: string }):
     | {
@@ -294,6 +313,20 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
     transitionGuards,
   }
 
+  // 默认过滤单点（INV-15/16）：statusFilter 缺省或空 = 全部
+  // 状态去掉 discarded；工具、GUI list 端点与 follow 卡片清单三处经此同源。签名不变、
+  // 不设第二开关——显式传 ['discarded'] 即可达废弃视图。
+  const listSpecRows = (cwd: string): SpecRow[] => {
+    const projectKey = keyOf(cwd)
+    return repos.specs
+      .list(
+        projectKey,
+        SPEC_STATUSES.filter((s) => s !== 'discarded'),
+      )
+      .map(withNormalizedTiers)
+      .sort(compareSpecListing)
+  }
+
   return {
     createSpec(input) {
       return createSpecRow(writeDeps, input)
@@ -334,13 +367,12 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
     // 状态去掉 discarded；工具、GUI list 端点与 follow 卡片清单三处经此同源。签名不变、
     // 不设第二开关——显式传 ['discarded'] 即可达废弃视图。
     listSpecs({ cwd, statusFilter }) {
-      const projectKey = keyOf(cwd)
       const effective =
         statusFilter !== undefined && statusFilter.length > 0
           ? statusFilter
           : SPEC_STATUSES.filter((s) => s !== 'discarded')
       return repos.specs
-        .list(projectKey, effective)
+        .list(keyOf(cwd), effective)
         .map(withNormalizedTiers)
         .sort(compareSpecListing)
     },
@@ -367,5 +399,46 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
         enteredAt: entered?.createdAt ?? spec.createdAt,
       }
     },
+
+    listSpecFingerprints({ cwd }) {
+      return specFingerprintsOf(repos, listSpecRows(cwd), keyOf(cwd))
+    },
+  }
+}
+
+/**
+ * follow 指纹装配（goal 摘要逐 spec 折叠 + 挂链共享尾——digest 相同 ⇒ SpecCardDto
+ * 相同；行源 = goal/AC 聚合单查询 + milestone/roadmap 行清单）。
+ */
+function specFingerprintsOf(
+  repos: SpecVerbDeps['repos'],
+  rows: readonly SpecRow[],
+  projectKey: string,
+): SpecProjectFingerprint {
+  const goalBySpec = new Map<string, string>()
+  for (const goal of repos.specs.digestGoalStatusBySpec(projectKey)) {
+    const digest = `${goal.goalStatus}:${goal.updatedAt}:${goal.acCount}`
+    const previous = goalBySpec.get(goal.specId)
+    goalBySpec.set(
+      goal.specId,
+      previous === undefined ? digest : `${previous}|${digest}`,
+    )
+  }
+  return {
+    cards: rows.map((row) => ({
+      slug: row.slug,
+      digest: [
+        row.title,
+        row.specStatus,
+        row.tiers.join(','),
+        row.updatedAt,
+        row.milestoneId ?? '',
+        goalBySpec.get(row.id) ?? '',
+      ].join('\u0000'),
+    })),
+    shared: JSON.stringify([
+      repos.milestones.listByProject(projectKey),
+      repos.roadmaps.listByProject(projectKey),
+    ]),
   }
 }
