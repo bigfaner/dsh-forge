@@ -312,7 +312,7 @@ export const CONTAINER_FETCH_DEBOUNCE_MS = 300
 /**
  * 全项目任务卡装载（容器选项源——容器 = 任务数据自身聚合，判例 2026-11-25）：
  * tasks.list({projectId}) 池全域单查询（聚合按卡 source{kind,slug} 归 container-pill
- * taskContainerOptionsFromCards）。刷新纪律（性能深查二 N-2）：写推送事件去抖触发重取（不周期性全量重拉）；页签不可见时零请求，恢复可见补一次刷新；内容不变不落态。
+ * taskContainerOptionsFromCards）。刷新纪律：写推送事件去抖触发重取（不周期性全量重拉）；页签不可见时零请求，恢复可见补一次刷新；内容不变不落态。
  * @param projectId - 当前项目
  * @param makeClient - RPC client 构造器（缺省 preload 真身；注入 = 测试面）
  * @param changedSubscribe - 写推送事件订阅源（缺省 Typert follow 流缝；注入 = 测试面）

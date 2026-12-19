@@ -583,7 +583,7 @@ function toolDefinitionsOf(deps: {
   readonly loop: {
     driver: LoopDriver
     registry: LoopAwaitingRegistry
-    /** 等待处理登记懒重建触发缝（N-5①——读等待处理册前先触发） */
+    /** 等待处理登记懒重建触发缝（读等待处理册前先触发） */
     ensureAwaitingRebuilt: () => Promise<void>
     events?: NonNullable<TaskLoopAssembly['forgeEvents']>
     containerDirOf?: TaskLoopAssembly['containerDirOf']

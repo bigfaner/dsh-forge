@@ -143,7 +143,7 @@ afterEach(() => {
   setHidden(false)
 })
 
-describe('useTaskContainerCards 轮询纪律（N-2）', () => {
+describe('useTaskContainerCards 轮询纪律', () => {
   it('页面可见且无变化时不发周期性 tasks.list 全量请求（仅首装一次）', async () => {
     const { client, listCalls } = recordingClient()
     const mounted = await mountHook({ client })

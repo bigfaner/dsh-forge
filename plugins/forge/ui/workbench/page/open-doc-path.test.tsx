@@ -162,7 +162,7 @@ async function flushMicrotasks(): Promise<void> {
   }
 }
 
-describe('关联文档打开：宿主真实绝对路径直用（disc-43）', () => {
+describe('关联文档打开：宿主真实绝对路径直用', () => {
   it('点击 spec.md 文件行：openDocument 收到登记的真实绝对路径（含 specs/<slug>/ 段），零 forgeDirs.facts 读', async () => {
     const fixture: OpenDocFixture = { requests: [], factsCalls: [] }
     const handles = handlesWithFixture(fixture)

@@ -144,7 +144,7 @@ async function sessionRecall(
   const rows = ctx.selectSessionRows.all(q.projectId, q.sessionId)
   if (rows.length === 0) return []
 
-  // 热度按会话行引用限定（N-6——entry_id / frontmatter_id 两兜底键各自 IN 行集，
+  // 热度按会话行引用限定（entry_id / frontmatter_id 两兜底键各自 IN 行集，
   // idx_krl_entry 索引驱动，不做全表聚合）
   const entryIds = [
     ...new Set(rows.map((r) => r.entry_id).filter((id) => id !== null)),
@@ -176,7 +176,7 @@ export function detailMethods(ctx: ServiceContext): {
     getEntryDetail: (q) => getEntryDetail(ctx, q),
     heatByEntry: async (projectId) => {
       await requireProject(ctx, projectId)
-      // 有界缓存（单槽，N-6）：召回账 digest 未变直接复用上次全表聚合；写行/feedback
+      // 有界缓存（单槽）：召回账 digest 未变直接复用上次全表聚合；写行/feedback
       // 变更改 digest 即失效重算。
       const digest = ctx.selectRecallDigest.get()
       const key =

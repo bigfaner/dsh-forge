@@ -257,7 +257,7 @@ describe('list_tasks slug 可选过滤 + statusFilter 词表收窄', () => {
       priority: 'P0',
       sourceTask: { slug: 'alpha', localId: '1' },
     })
-    // N-7 轻投影：大字段与冗余键不进输出（disc-49——AC 全文按需读走 query_task）
+    // 轻投影：大字段与冗余键不进输出（AC 全文按需读走 query_task）
     for (const card of cards) {
       for (const gone of [
         'acceptanceCriteria',

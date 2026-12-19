@@ -137,7 +137,7 @@ function scoreRows(
   },
 ): { entry: EntryRow; score: number; weakFragment: boolean }[] {
   const { rows, text, substringTerms } = args
-  // 热度按候选行集限定（N-6——idx_krl_entry 索引驱动，不做全表 GROUP BY）
+  // 热度按候选行集限定（idx_krl_entry 索引驱动，不做全表 GROUP BY）
   const heatByEntry = heatByEntryIds(
     ctx.db,
     rows.map((r) => r.rid),

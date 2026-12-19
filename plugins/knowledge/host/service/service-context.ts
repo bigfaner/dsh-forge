@@ -133,10 +133,10 @@ export interface ServiceContext {
   readonly selectRecallDigest: ReturnType<typeof prepareRecallDigest>
   /**
    * heatByEntry 全表动词的有界缓存（单槽——digest 未变直接复用上次全表聚合；
-   * 召回账写入改 digest 即失效，N-6）。
+   * 召回账写入改 digest 即失效）。
    */
   heatCache: { digest: string; map: ReadonlyMap<number, number> | undefined }
-  /** 域树窄行（browse 树聚合——实体表两标量列，零 FTS JOIN 零逐卡派生，N-6） */
+  /** 域树窄行（browse 树聚合——实体表两标量列，零 FTS JOIN 零逐卡派生） */
   readonly selectTreeRows: Database.Statement<
     SQLInputValue | undefined,
     { domain_path: string; status: string }

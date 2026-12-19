@@ -1,4 +1,4 @@
-// list_tasks 工具输出瘦身单测（N-7——工具侧轻投影）：输出值只含 agent 列表场景字段
+// list_tasks 工具输出瘦身单测（工具侧轻投影）：输出值只含 agent 列表场景字段
 // （自然键/标题/状态/优先级/专家/前置 localId 摘要/会话数/fix 源标）；AC 全文、会话 id 集、
 // 时长、taskId/taskType/containerSlug 等大字段或冗余键不进输出——按需读走 query_task。
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -50,7 +50,7 @@ const FORBIDDEN_KEYS = [
   'containerSlug',
 ] as const
 
-describe('list_tasks 输出轻投影（N-7）', () => {
+describe('list_tasks 输出轻投影', () => {
   it('卡值只含白名单键；AC 全文/会话 id 集/时长/冗余键不进输出；前置投影仅 localId', async () => {
     seedReviewedCard(h, {
       ac: ['判据全文一很长……', '判据全文二更长……'],

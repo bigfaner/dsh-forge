@@ -144,7 +144,7 @@ export function prepareHeatByEntry(
 const HEAT_IN_CHUNK = 500
 
 /**
- * 行集限定热度（N-6——按请求行集装饰，索引 idx_krl_entry 驱动，不做全表 GROUP BY）：
+ * 行集限定热度（按请求行集装饰，索引 idx_krl_entry 驱动，不做全表 GROUP BY）：
  * entry_id / frontmatter_id 两列共享同一 KNOWLEDGE_HEAT_TERM 单源字面量；空行集零 SQL。
  */
 function heatByChunkedIds<K extends number | string>(

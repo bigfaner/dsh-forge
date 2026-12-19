@@ -23,7 +23,7 @@ afterEach(() => {
   setHidden(false)
 })
 
-describe('ExpertListController 可见性停轮询（N-4）', () => {
+describe('ExpertListController 可见性停轮询', () => {
   it('页签不可见期零轮询（含首装零请求）；恢复可见立即补拉并续拍', async () => {
     let fetches = 0
     const controller = new ExpertListController(

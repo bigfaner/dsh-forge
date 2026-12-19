@@ -2,7 +2,7 @@
 // + slug 化改造；2 阶段查询收口：入参只留 slug/search/status（原 statusFilter 更名，
 // 八态词表进 schema enum），sort退役——恒按活跃优先（域动词 sort 形状不变，工具层恒传
 // active）。定位 = 域动词薄封装：listTasks（list.ts，search/statusFilter/slug 透传），
-// 本文件只做 snake_case 入参收窄 + 轻投影（N-7——输出只回 agent 列表场景字段，
+// 本文件只做 snake_case 入参收窄 + 轻投影（输出只回 agent 列表场景字段，
 // AC 全文/会话 id 集等大字段经 query_task 按需读）。
 // 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
 // parameters 作者方言推导，返回值由 output.schema（ValueSchemaSpec 方言）推导；成功支

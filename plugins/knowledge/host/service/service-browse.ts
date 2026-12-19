@@ -131,7 +131,7 @@ const listEntries = async (
     const keywords = splitKeywords(row.keywords)
     return keywords.some((k) => k.toLowerCase().includes(keyword))
   })
-  // 热度按请求行集限定（N-6——只装饰最终行集，idx_krl_entry 索引驱动，不全表 GROUP BY）
+  // 热度按请求行集限定（只装饰最终行集，idx_krl_entry 索引驱动，不全表 GROUP BY）
   const heatByEntry = heatByEntryIds(
     ctx.db,
     filtered.map((r) => r.rid),
@@ -155,7 +155,7 @@ async function browseNodes(
   projectId: string,
 ): Promise<DomainNode[]> {
   const { wsPath, knowledgeDir } = await requireProject(ctx, projectId)
-  // 域树只吃 domain/status 两标量列（N-6——实体表窄行直读，零 FTS JOIN 零逐卡
+  // 域树只吃 domain/status 两标量列（实体表窄行直读，零 FTS JOIN 零逐卡
   // updated/heat 派生）；行空且盘面无条目 = 索引缺失，静默重建后重读（listEntries 同径）。
   let treeRows = ctx.selectTreeRows.all()
   if (treeRows.length === 0 && countProjectEntries(ctx, knowledgeDir) === 0) {

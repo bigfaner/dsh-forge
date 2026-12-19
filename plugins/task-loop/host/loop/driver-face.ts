@@ -320,7 +320,7 @@ export type LoopToolDeps = {
   readonly driver: LoopDriver
   /** 登记表双册（装配单例——活循环册守卫判活/接管集写点；等待处理册认领与确认清除读面） */
   readonly registry: LoopAwaitingRegistry
-  /** 等待处理登记懒重建触发缝（N-5① 幂等 memoized——读等待处理册前先 await 本面）。
+  /** 等待处理登记懒重建触发缝（幂等 memoized——读等待处理册前先 await 本面）。
    *  首调执行扫描重建，后续零操作；并发调用共享在途执行。
    *  缺席 = 不触发（测试侧直注 registry 的形态）。 */
   readonly ensureAwaitingRebuilt?: () => Promise<void>

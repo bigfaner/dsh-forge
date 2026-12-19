@@ -1,4 +1,4 @@
-// knowledge 读面限定范围单测（N-6）：热度聚合按请求行集限定（entry_id IN——
+// knowledge 读面限定范围单测：热度聚合按请求行集限定（entry_id IN——
 // idx_krl_entry 索引驱动，不再每次全表 GROUP BY）；域树聚合走实体表窄行（零 FTS JOIN
 // 零逐卡文件读）；heatByEntry 全表动词带 digest 有界缓存（召回写入即失效）。
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -112,7 +112,7 @@ function heatSqls(): string[] {
   return executedSql.filter((sql) => HEAT_AGGREGATE.test(sql))
 }
 
-describe('knowledge 读面限定范围（N-6）', () => {
+describe('knowledge 读面限定范围', () => {
   it('browse 域树：零 FTS JOIN、零热度聚合，域计数正确', async () => {
     await service.rebuildIndex(projectId)
     withSqlRecording()

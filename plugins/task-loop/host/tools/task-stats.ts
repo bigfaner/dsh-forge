@@ -189,7 +189,7 @@ export interface TaskStatsToolDeps {
    * 现查 all/awaitingAll，不做模块级单例。缺席 = loops 恒空数组。
    */
   readonly registry?: LoopAwaitingRegistry
-  /** 等待处理登记懒重建触发缝（N-5① 幂等 memoized——循环清单读前 await；缺席 = 不触发） */
+  /** 等待处理登记懒重建触发缝（幂等 memoized——循环清单读前 await；缺席 = 不触发） */
   readonly ensureAwaitingRebuilt?: () => Promise<void>
   /** 诊断发射缝（指引渲染抛错的兜底 warn 告警——缺席 = 静默兜底，循环行为不变） */
   readonly diag?: ForgeDiagEmitFace
@@ -222,7 +222,7 @@ export function createTaskStatsTool(
           projectKey: deps.resolveProjectKey(exec),
           ...(slug !== undefined ? { slug } : {}),
         })
-        await deps.ensureAwaitingRebuilt?.() // N-5① 懒重建——循环清单读前触发
+        await deps.ensureAwaitingRebuilt?.() // 懒重建——循环清单读前触发
         return { ...stats, loops: loopRowsOf(deps, slug) }
       })) as TaskStatsToolValue
     },
