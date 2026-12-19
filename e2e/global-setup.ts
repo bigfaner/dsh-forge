@@ -7,8 +7,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /**
- * e2e 进程树 TMP 自愈（fix-10——fix-9 的全树收口，recurrence of 0e4d2f2a）：
- *  - 触发条件与 fix-9 指纹同源：DSH_SHELL === '1'（dispatch worker 会话 env 实测在案）
+ * e2e 进程树 TMP 自愈（全树收口，recurrence of 0e4d2f2a）：
+ *  - 触发条件与上一轮指纹同源：DSH_SHELL === '1'（dispatch worker 会话 env 实测在案）
  *    且未显式置 E2E_TMP_ROOT 时，把 TMP/TEMP/TMPDIR 重定向至 <ROOT>/.e2e-tmp
  *    （ensure 存在）——os.tmpdir() 在 e2e 进程树全体（runner/workers/子进程）随之
  *    解析到工作区可写路径；真实终端（无指纹）零变化；E2E_TMP_ROOT 显式覆盖优先。

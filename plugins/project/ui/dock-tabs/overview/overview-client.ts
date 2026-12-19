@@ -2,7 +2,7 @@
 // bugs 列路均走 Typert 适配（官方宿主 forgeProjects/forgeDirs/forgeBugs namespace 可达；
 // dsh-forge 集成态 apply 期 installForgeRemoteFace 同源装配同样命中——typert-transport
 // 两宿主单通路注）。
-// 旧 bugs 本地读缝（fix-20：本地 forgeBugs 经 preload transport window.dshForge.invoke
+// 旧 bugs 本地读缝（本地 forgeBugs 经 preload transport window.dshForge.invoke
 // 供数、Typert fail-soft 回落）随 preload 提供方退役删除——该 transport 在官方宿主上构造
 // 期恒抛，bugs 读取恒走 Typert 回落分支，直走 Typert 行为等价。
 import {

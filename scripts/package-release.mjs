@@ -49,7 +49,7 @@ const BUNDLE_REL = join('bundle')
 // 打包脚本零改写。正本自含 bundle 全量内容（六插行 + preset-forge + preset-headhunter
 // + 双 preset 子树技能实例），本脚本对 patch 只做只读恒等校验；preset-headhunter 搬移、
 // tool-exclude-office 行名重写、skills 行增补、成员非插行承带对账（NON_CARRY_EXEMPT/
-// patchOutsideFirstInsertIds）等改写面已随形态全部退役（exclude 行退役判例 bug bfd37960）。
+// patchOutsideFirstInsertIds）等改写面已随形态全部退役（exclude 行退役判例）。
 const SEMVER = /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/
 
 export function readJson(file) {
@@ -713,7 +713,7 @@ export function verifyBundleClosure(bundleDir, { repoRoot = REPO_ROOT } = {}) {
       )
     }
   }
-  // exclude 行退役断言（bug bfd37960 回归根因）：零 tool-exclude-office 行 + preset 子树
+  // exclude 行退役断言（回归根因）：零 tool-exclude-office 行 + preset 子树
   // 零 @dsh-forge/ 子路径 name（profile 根解析封锁——双预设 broken 判例；允许面 = 成员
   // 包裸名插行 name——随成员清单单源，fixture 仓同构）。
   const allowedBareNames = new Set(packages.map((p) => p.name))

@@ -6,7 +6,7 @@
 // - 插行/集成 config：plugins/forge/cordis.patch.yml（1.3 落盘——五条 insert 行、
 //   四件持库件 dbFile = {DSH_HOME}/forge/db/forge/forge.db、expert-squad 裸行）
 // - forge-bundle-absent 诊断：event 'forge-bundle-absent'、warn、逐件携裸包名 + reason
-//   （fix-1 锚形；宿主实现面随 apps 目录退役，历史出处留痕）
+//   （锚形；宿主实现面随 apps 目录退役，历史出处留痕）
 // - desktop profile 落点实锚（G3 核销，收口批 1.11 修订留痕）：packaged 形态
 //   profileDir = {userData}/profile；{DSH_HOME}/profiles/desktop 恒不产生（反向锚）。
 //   诊断落盘面 = logsDir = {userData}/logs（app-YYYYMMDD.jsonl）——宿主实现面随
@@ -19,14 +19,14 @@
 //   FORGE_COMBO_DSH_HOME=<dir>    隔离 dsh home（profiles/* 与 forge/db 落此）
 //   FORGE_COMBO_FORGE_DIR=<dir>   forge 目录（缺省 <repo>/plugins/forge）
 //   FORGE_COMBO_RELEASE_TREE=<dir> 1.12 发布树（desktop solo 通道——CT-DISK-09 路 C 安装物）
-//                                 fix-24：npm 通道安装源同锚（forgeInstallSource 单源——发布树 forge
+//                                 npm 通道安装源同锚（forgeInstallSource 单源——发布树 forge
 //                                 优先，worktree 稳定路径 file: 虚拟 store CAS 陈旧副本规避）
 //   FORGE_COMBO_DESKTOP_EXE=<exe> desktop 宿主安装产物 exe（旅程 1）
 //   FORGE_COMBO_DESKTOP_DSH=<bin> desktop 通道 CLI（直跑形态——040 轮定谳为错锚形态
 //                                 退役：643a40df GUI no-op + e65b24c8 store 错锚；现行
 //                                 desktop 通道 CLI = 官方 packaged invocation（runDesktopChannelCli，
 //                                 锚 FORGE_COMBO_DESKTOP_EXE））
-//   FORGE_COMBO_NPM_SOURCE_DIR=<dir> npm 通道闭包物化安装源（bug 8c4b8e35 修复面——
+//   FORGE_COMBO_NPM_SOURCE_DIR=<dir> npm 通道闭包物化安装源（修复面——
 //                                 build-forge-copy-variant.mjs 无 --strip-config 出树
 //                                 forge 条目；link: add 不装依赖闭包，聚合源必须为
 //                                 pnpm install 物化五件解析闭包的仓外副本）
@@ -86,7 +86,7 @@ export const FORGE_PKG = '@dsh-forge/forge'
 /** 六包 = forge + 五件闭包（CT-DISK-01 State——六目录非空判据） */
 export const SIX_PKGS: readonly string[] = [FORGE_PKG, ...BARE_BUNDLES]
 
-/** bundle patch 顶层 forge 行 id（异 id——bug 1102d9d8：≠ 官方 experimental-forge-bundle
+/** bundle patch 顶层 forge 行 id（异 id 判例：≠ 官方 experimental-forge-bundle
  *  服务行 id `forge`，同 id 行合并整行替换官方服务行 → 官方 forge/forgeSession 缺席 → StartupError） */
 export const FORGE_ROW_ID = 'forge-bundle'
 
@@ -125,7 +125,7 @@ export interface ComboEnv {
   readonly desktopDshBin: string
   /** 1.12 发布树（desktop solo 通道安装物——CT-DISK-09 路 C；收口轮置位） */
   readonly releaseTree?: string
-  /** bug 8c4b8e35 修复面：npm 通道闭包物化安装源（build-forge-copy-variant.mjs 无
+  /** npm 通道闭包物化安装源修复面（build-forge-copy-variant.mjs 无
    * --strip-config 出树 forge 条目——聚合形态 + pnpm install 物化五件解析闭包） */
   readonly npmSourceDir?: string
 }
@@ -161,7 +161,7 @@ export function comboEnv(): ComboEnv {
 }
 
 /**
- * fix-24 安装通道单源 + bug 8c4b8e35 修复面：npm 通道 `file:` add 的安装物源目录。
+ * 安装通道单源 + npm 通道修复面：npm 通道 `file:` add 的安装物源目录。
  * 实现唯一站点 = scripts/test-host.mjs（闭包物化源 FORGE_COMBO_NPM_SOURCE_DIR 优先 →
  * 发布树 FORGE_COMBO_RELEASE_TREE 次优 → env.forgeDir 回落；前两态源 forge 目录缺席
  * fail-loud）——本文件为原位转出层，以真实依赖包装保持既有签名。
@@ -176,7 +176,7 @@ export interface VirtualStoreStaleViolation {
 }
 
 /**
- * fix-24 陈旧 CAS 副本守卫：扫描 profile 侧 pnpm 虚拟 store（node_modules/.pnpm）
+ * 陈旧 CAS 副本守卫：扫描 profile 侧 pnpm 虚拟 store（node_modules/.pnpm）
  * 中 @dsh-forge 的 file: 依赖副本（目录名 `@dsh-forge+<bare>@file+<hash>` 形，
  * pnpm 11 观测截断为 `@fil_<hash>`），按各副本 manifest exports 解析 entry 指向物——
  * 指向物缺席 = 「先 install 后 build」固化无 dist 的陈旧 CAS 副本签名（036 轮
@@ -231,7 +231,7 @@ export interface CliResult {
 }
 
 /**
- * CLI 子进程环境消毒（fix-17）与 run-once CLI 执行的实现唯一站点 = scripts/test-host.mjs
+ * CLI 子进程环境消毒与 run-once CLI 执行的实现唯一站点 = scripts/test-host.mjs
  * （剥离 DSH_PROFILE/DSH_PROFILE_DIR/NODE_PATH/INIT_CWD/npm_config_registry/
  * ELECTRON_RUN_AS_NODE 后合并 extraEnv；非零退出码捕获不抛）——本文件为原位转出层，
  * 以真实依赖包装保持既有签名。
@@ -295,7 +295,7 @@ function readPkgJson(dir: string): {
 }
 
 /** 版本双校验（AGENTS 1.8 前置——安装 manifest 版本 == 仓内源版本；不符调用侧即停取证）。
- * pkgs 可选收窄（fix-39：卸载段相位只校验残留件——已卸条目物理缺席为契约预期非回归）。
+ * pkgs 可选收窄（卸载段相位只校验残留件——已卸条目物理缺席为契约预期非回归）。
  * 实现唯一站点 = scripts/test-host.mjs——本文件为原位转出层。 */
 export const versionPairs = (
   nodeModules: string,
@@ -308,7 +308,7 @@ export const versionPairs = (
   )
 
 /**
- * 版本双校验——单包形态（bug c26a8c2a fix-4：pnpm 11.0.9 将 link: 依赖物化进链接包自身
+ * 版本双校验——单包形态（pnpm 11.0.9 将 link: 依赖物化进链接包自身
  * node_modules，profile 侧六包布局锚结构性失效；npm 通道（CT-NPM-*）版本双校验收窄至
  * forge 组合器条目——add 目标直挂物化，与依赖物化布局无关）。
  */
@@ -341,7 +341,7 @@ export interface GenerationDriftOptions {
 }
 
 /**
- * 仓外副本五件 entry 冷启动解析缺口（bug 63a9a2b8 行为锚——fix-17）：
+ * 仓外副本五件 entry 冷启动解析缺口（行为锚）：
  * npm 通道 link: add 不安装 link 目标依赖闭包，五件成员必须自副本解析基经 Node
  * node_modules 上溯解析可达。判据 = 装载/解析行为面（resolveInstalledPkgDir 同径
  * 双形态：CJS require.resolve + ESM exports["."] 声明物存在性），不锁物化布局——
@@ -381,7 +381,7 @@ export const generationDriftViolations = (
   )
 
 /**
- * bug d36710e5 陈旧副本遮蔽探针——安装宿主 runtime node_modules 内五件裸包捆绑副本
+ * 陈旧副本遮蔽探针——安装宿主 runtime node_modules 内五件裸包捆绑副本
  * 代际核销（539b7413 复发形态）：desktop 通道 resolveBundleDir installation-first——
  * runtime 已捆绑的副本会遮蔽 solo add 的 link: 安装物；副本无 dsh 字段 = 陈旧标记
  * （0.30.6 世代捆绑副本无 dsh.bundle/dsh.client 声明 → 组装判「plain dependency」
@@ -426,7 +426,7 @@ export function staleRuntimeShadowCopies(
 }
 
 /**
- * desktop 目标宿主安装树发现面（bug 21f0e9a7/d36710e5 遮蔽闸错树锚定修正）：
+ * desktop 目标宿主安装树发现面（遮蔽闸错树锚定修正）：
  * 自目标宿主安装产物 exe（FORGE_COMBO_DESKTOP_EXE）单源派生安装根与其下两处
  * 陈旧副本候选层——①resources/runtime/node_modules（runtime 捆绑层）、
  * ②resources/app.asar.unpacked/node_modules（asar 解包捆绑层）。
@@ -443,7 +443,7 @@ export interface DesktopInstallShadowLayers {
 export function desktopInstallShadowLayers(
   desktopExe: string,
 ): DesktopInstallShadowLayers {
-  // 第三读路径关断（033 轮遮蔽读点核销——fix-21）：dsh-forge.exe 为 harness 本体旧打包
+  // 第三读路径关断（033 轮遮蔽读点核销）：dsh-forge.exe 为 harness 本体旧打包
   // 安装树（其 resources/runtime 捆绑 @dsh-forge 0.30.6 无 dsh 字段副本——033 轮「遮蔽
   // 未消」误报实读源，真机核销：目标宿主 'DSH Desktop' 安装树两候选层零 @dsh-forge），
   // 与目标 desktop 宿主零关。锚到该树 = 结构性错树，fail-loud 拒读（不静默产出遮蔽判读）。
@@ -503,7 +503,7 @@ export function desktopInstallShadowViolations(
 /**
  * CT-DISK-01 通道专用：六包物化目录在场且非空（pnpm 嵌套相对 file: 依赖解析物化——
  * 目录存在 + 至少一个条目；返回缺陷清单供 expect 逐条断言）。
- * 注（bug c26a8c2a fix-4）：npm 通道（CT-NPM-*）不再用本锚——link: 依赖物化位置随
+ * 注：npm 通道（CT-NPM-*）不再用本锚——link: 依赖物化位置随
  * 包管理器版本漂移，闭包解析改锚运行期冷启动装载行为（CT-NPM-03）。
  */
 export function closureGaps(nodeModules: string): readonly string[] {
@@ -523,11 +523,11 @@ export function closureGaps(nodeModules: string): readonly string[] {
  * client 半侧装载锚（CT-DISK-02/CT-NPM-03 step-4）双面：
  * - file = manifest exports["./client"] 声明物（default/import 条件——物理 face 文件，
  *   与 generationDriftViolations clientFaceRel 同一契约锚；存在性断言面）；
- * - urlSeg = `<pkg 短名>/<dsh.client.platform>`（历史观察段——HTTP 取件路由经 fix-34
- *   根修改锚（bug d22957df）：官方 client-modules 组合 URL `plugins/??<pkg>/client.js,…&rev=`，
+ * - urlSeg = `<pkg 短名>/<dsh.client.platform>`（历史观察段——HTTP 取件路由根改判例
+ *   根修改锚：官方 client-modules 组合 URL `plugins/??<pkg>/client.js,…&rev=`，
  *   `/node_modules/<urlSeg>` 非官方路由恒 404；urlSeg 仅存留作 platform 字面量观察面。
  *   platform = 'web' 字面量为官方 resolveMeta 等值判定键，非文件路径）。
- * 解析随装载链（bug c26a8c2a fix-4：不锁单一物化布局）——先查 profile 侧
+ * 解析随装载链（不锁单一物化布局）——先查 profile 侧
  * node_modules，缺席则回落链接包自身 node_modules。
  */
 export function clientBundleFiles(
@@ -614,9 +614,9 @@ export function sqliteTables(file: string): readonly string[] {
 }
 
 /**
- * fix-9 落点单一事实源：task-loop tasksHome（{DSH_HOME} 占位 !!js 表达式，fix-9
+ * task-loop tasksHome 落点单一事实源（{DSH_HOME} 占位 !!js 表达式，
  * b90e94bf patch 下发键）——自 plugins/forge/cordis.patch.yml 正本现读，不在本文件
- * 硬编码目录字面（bug c422e5f0：落点再迁移时本锚自动跟迁，不再发同族 stale-anchor）。
+ * 硬编码目录字面（落点再迁移时本锚自动跟迁，不再发同族 stale-anchor）。
  * 求值为封闭枚举：表达式仅允许 `process.env.DSH_HOME && (process.env.DSH_HOME + '<字面段>')`
  * 形状，字面段取自正本、本文件零目录字面；形状漂移即 fail-loud。
  */
@@ -641,8 +641,8 @@ export function taskLoopTasksHome(dshHome: string): string {
 }
 
 /**
- * 派发运营日志发现面：task-loop tasksHome（fix-9 落点 = taskLoopTasksHome 单一事实源——
- * bug c422e5f0 自 {DSH_HOME}/forge-workspaces 旧落点跟迁）下递归收集 logs/<slug>.jsonl
+ * 派发运营日志发现面：task-loop tasksHome（落点 = taskLoopTasksHome 单一事实源——
+ * 自 {DSH_HOME}/forge-workspaces 旧落点跟迁）下递归收集 logs/<slug>.jsonl
  * （task_home = {tasksHome}/{flatten}@{hash8}——deriveDirName 派生，slug 层单文件追加；
  * 域路径不预设——父目录名 = 'logs' 即收集，机械锚）。
  */
@@ -668,16 +668,16 @@ export function findDispatchLogs(dshHome: string): readonly string[] {
   return hits
 }
 
-/** forge-bundle-absent 诊断事件名（fix-1 实锚——CT-DISK-07/CT-NPM-06 意向锚回填形态） */
+/** forge-bundle-absent 诊断事件名（实锚——CT-DISK-07/CT-NPM-06 意向锚回填形态） */
 export const FORGE_BUNDLE_ABSENT_EVENT = 'forge-bundle-absent'
 
-// ── 构建脚本批准面固化（bug a85b6816 / 台账留痕 dff389f6 —— fix-20）──────────────────
+// ── 构建脚本批准面固化 ──────────────────────────────────────────────────
 //
 // registry 通道 add 新初始化 profile（dsh CLI init 落 pnpm-workspace.yaml，allowBuilds
 // 全占位值 `set this to true or false` = 未批准）→ pnpm 11 拦截构建脚本 exit 1
-//（ERR_PNPM_IGNORED_BUILDS，026-webloop 与 fix-20/001-repro 双轮同签名）。修复 =
+//（ERR_PNPM_IGNORED_BUILDS，双轮同签名实录）。修复 =
 // 消费侧批准面固化：安装前把单源批准表（lib/api profile-template PROFILE_ALLOW_BUILDS）
-// 逐键写 true——dsh init 对已存在文件零触碰（fix-20/001-repro Round B 实证），add
+// 逐键写 true——dsh init 对已存在文件零触碰（Round B 实证），add
 // 即 exit 0，零临场交互。
 
 /** profile pnpm-workspace.yaml 路径 */
@@ -783,10 +783,10 @@ export function ensureProfileBuildApprovals(
 }
 
 /**
- * registry 校准 profile 固化（消费侧预物化，bug a85b6816 / dff389f6 fix-20 闭环面）：
+ * registry 校准 profile 固化（消费侧预物化，闭环面）：
  * dsh CLI 对 package.json 缺席的 profile 走 initProfile 默认背板（按 CLI 安装世代 pin
  * 基座包——与 registry spec pin 混代即触发 dsh 版本门「installation rejected …
- * incompatible / allow-version --accept-risk」，fix-20 真机 Round C 实证）；package.json
+ * incompatible / allow-version --accept-risk」，真机 Round C 实证）；package.json
  * 在场则 init 整体跳过（dsh-app-boot `!existsSync(package.json)` 门——Round D 实证
  * exit 0）。本面在 add 前预物化：
  * ①package.json（spec pins 直挂 dependencies + dsh.profile.bundles——已存在零触碰）；
@@ -823,7 +823,7 @@ export function ensureRegistryProfile(
   ensureProfileBuildApprovals(dshHome, profile)
 }
 
-// ── desktop 通道实锚读面（fix-23 定谳改锚——0.13.2 asar 实锚；bug a96e09a5） ──────────
+// ── desktop 通道实锚读面（定谳改锚——0.13.2 asar 实锚） ──────────
 // 定谳（asar 反读 D:/software/DSH Desktop/resources/app.asar out/main/index.js 实锚）：
 // 0.13.2 packaged 形态 userData 恒 = %APPDATA%\dsh-desktop（configureAppIdentity 硬编码
 // app.setPath，全 main 零 DSH_FORGE_USER_DATA/DSH_HOME 消费——隔离 env 无缝，app 永不读
@@ -845,7 +845,7 @@ export function desktopHarnessHome(userData: string): string {
   return join(userData, 'harness')
 }
 
-// ── desktop 通道 CLI = 官方 packaged invocation（bug 643a40df/e65b24c8 修复面；1.23
+// ── desktop 通道 CLI = 官方 packaged invocation（修复面；1.23
 // 0.14.0 实树真锚改锚）─────────────────────────────────────────────────────────────
 // 核销纪律留痕（AGENTS 1.1——承重假设到官方包源码核销；本机 0.14.0 实树取证）：
 // ①643a40df GUI no-op：直跑 Electron GUI 二进制（DSH Desktop.exe 形）作 CLI——子进程走
@@ -950,10 +950,10 @@ export function desktopCliChannelEnv(
     ELECTRON_RUN_AS_NODE: '1',
     DSH_DESKTOP_PNPM_ENTRY: channel.pnpmEntry,
     DSH_DESKTOP_PNPM_RUNNER: channel.pnpmRunner,
-    // fix-38 裂脑根修（bug 6b9789ee 因④）：e2e 全局 TMP 隔离链把 USERPROFILE 重定向
+    // 裂脑根修（成因④）：e2e 全局 TMP 隔离链把 USERPROFILE 重定向
     // .e2e-tmp（global-setup → sanitizedLaunchEnv 同族）——desktop 官方 packaged invocation
     // 的 pnpm 子进程链在重定向 env 下 remove 语义断裂（add 可过/remove exit 1 实录，
-    // 044/045/003 轮同构）；desktop 通道 = single-user real 档案（fix-23 定谳锚），显式
+    // 044/045/003 轮同构）；desktop 通道 = single-user real 档案（定谳锚），显式
     // 回传真实 APPDATA/USERPROFILE 对齐官方装载面。
     APPDATA: process.env.APPDATA ?? '',
     USERPROFILE: homedir(),
@@ -1088,7 +1088,7 @@ export function desktopAbsenceEvents(
 }
 
 /**
- * dump-config insert 条目断言字面（bug 13ffb081 fix-7 序列化形状——
+ * dump-config insert 条目断言字面（序列化形状——
  * `- id: <bareId>` 行 + 缩进 `  name: '<bare>'` 行，\r?\n CRLF 容忍；
  * 实锚样本 = task_logs 1.6/007-fcombo16c/dump-config.txt L373-400）。
  */
@@ -1097,7 +1097,7 @@ export function insertEntryPattern(bare: string): RegExp {
   return new RegExp(`^- id: ${rowId}$\\r?\\n^  name: '${bare}'$`, 'm')
 }
 /**
- * forge 下发面残留判据（CT-DISK-04 归属语义改锚 · fix-40）：卸 forge 后 dump-config
+ * forge 下发面残留判据（CT-DISK-04 归属语义改锚）：卸 forge 后 dump-config
  * 中插行的归属二分——
  * - **forge 下发面**（应清零）：forge 组合器 patch（`plugins/forge/cordis.patch.yml`）
  *   五条带 config 的组合插行——其 config 只经 forge patch 进入组合实况，特征标记 =
@@ -1127,12 +1127,12 @@ export function forgePatchResidueClues(dumpStdout: string): string[] {
   return clues
 }
 
-// ── desktop 官方 Typert remote face（fix-38——window.dshForge 错锚退役面）────────────
+// ── desktop 官方 Typert remote face（window.dshForge 错锚退役面）────────────
 // window.dshForge = dsh-forge dev host Electron preload 暴露面（随 apps 目录退役，历史出处留痕），desktop
-// 官方宿主装载面结构性恒缺席（fix-30 [data-dswf-workbench] 锚同族）。desktop 载体的
+// 官方宿主装载面结构性恒缺席（[data-dswf-workbench] 锚同族）。desktop 载体的
 // forge RPC 正门 = harness Typert remote face：POST /api/<endpoint> + boot token 交换
 // cookie（harness.log `dsh web:` 行单源；真机实证 forgeProjects/register → ok:true，
-// task_logs fix-38/002-typert-verify）。
+// task_logs 归档取证）。
 
 /** boot token URL 读面（harness.log 最新 `dsh web: http...?token=` 行——载体首启即落盘） */
 export function desktopLatestBootTokenUrl(userData: string): string {
@@ -1207,7 +1207,7 @@ export interface DesktopRegisterResult {
 }
 
 /**
- * desktop 载体项目注册（官方 Typert face——fix-38 根修：CT-DISK-03/04 弃 window.dshForge
+ * desktop 载体项目注册（官方 Typert face 根修：CT-DISK-03/04 弃 window.dshForge
  * 错锚）。注册 + 清单收敛轮询（registered 行入列——与 rpc.registerProject 收敛语义同型）。
  */
 export async function registerProjectDesktop(

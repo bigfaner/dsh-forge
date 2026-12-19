@@ -1,5 +1,5 @@
 // 概览数据路测试钉（bugs 读缝 = forgeBugs Typert 单通路）：
-//   fix-19（bug 24311b78）/ fix-20（bug 145b3d3b）的本地 preload 读缝（window.dshForge.invoke
+//   本地 preload 读缝（window.dshForge.invoke
 //   投影 + Typert 回落）随 preload 提供方退役整删——bugs 读取直走 forgeBugs Typert
 //   namespace（官方宿主与 dsh-forge 集成态 apply 期 installForgeRemoteFace 同源装配均命中）。
 //   测试钉：

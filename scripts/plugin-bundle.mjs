@@ -127,7 +127,7 @@ function loadConfig(pluginDir) {
 const CONFIG_TOP_FIELDS = new Set(['id', 'host', 'client', 'selfCheck'])
 
 // host/client 段共同字段校验：entries 必须为非空 string 数组（缺失即落到 esbuild
-// 隐晦报错——bug c146dec8 改受控失败，信息含 configPath 与字段名）。
+// 隐晦报错——改受控失败，信息含 configPath 与字段名）。
 function validateSectionEntries(sectionName, section, configPath) {
   const entries = section?.entries
   if (
@@ -221,7 +221,7 @@ const PRIVATE_NAMESPACE = '@dsh-forge/'
 //   - node: 前缀内建。
 const PLATFORM_BARE = /^(?:react|react-dom)(?:\/[A-Za-z0-9-]+)?$/
 
-// 内联 react 家族识别（bug 7d5a64c9）：esbuild 非压缩产物的模块路径注释。审计只扫
+// 内联 react 家族识别：esbuild 非压缩产物的模块路径注释。审计只扫
 // 残留说明符——react-dom 被内联后说明符消失即不可见，故按路径注释单独守卫。
 // 仅匹配 react / react-dom（普通与 pnpm 两种布局），react-qr-code 等同前缀包不算。
 const INLINED_PLATFORM_MODULE =
@@ -242,7 +242,7 @@ export function inlinedPlatformModules(source) {
 // require("util") 等检测分支，Node 运行时恒可解析，合法外置。
 const NODE_BUILTINS = new Set(builtinModules)
 
-// 真实模块说明符形态过滤（bug d00302ef 假阳豁免收敛——以说明符级证伪替代整文件豁免）：
+// 真实模块说明符形态过滤（假阳豁免收敛——以说明符级证伪替代整文件豁免）：
 // 合法说明符只含 [A-Za-z0-9@_./:-]——字符串/模板字面量内容（","、"${url}" 等）在此
 // 证伪，不是运行期引用。
 const PLAUSIBLE_SPECIFIER = /^[A-Za-z0-9@_./:-]+$/
@@ -252,7 +252,7 @@ function stripBlockCommentsImpl(source) {
   return source.replace(/\/\*[\s\S]*?\*\//g, ' ')
 }
 
-// 构建期外置声明面（bug d00302ef 豁免面收敛——单一事实源，bundle-host 离手门与
+// 构建期外置声明面（豁免面收敛——单一事实源，bundle-host 离手门与
 // prepack CLI 共用）：ui 半（./web 出口）与 ui 闭包保留的 dist/host/validate tsc
 // 中间体由 apps 构建期打包器消费，mermaid 自 workspace devDependencies 解析；
 // 运行期装载面（dist/host/index.js bundle + client.js）零豁免。
@@ -336,7 +336,7 @@ export function auditDist(
     ...Object.keys(pkg.peerDependencies ?? {}),
   ])
 
-  // 逐 bundle 文件全量扫描（fix-6：不再抽样、不再只扫「引用存在」——被引用文件
+  // 逐 bundle 文件全量扫描（不再抽样、不再只扫「引用存在」——被引用文件
   // 存在性同样在断言面）。
   for (const file of walkJs(distDir)) {
     const raw = readFileSync(file, 'utf8')
@@ -430,7 +430,7 @@ export function auditDist(
 }
 
 // ---------------------------------------------------------------------------
-// tarball 自洽审计（fix-2；bug a2b6818f 家族）：离手面不止 dist import 形态——
+// tarball 自洽审计（家族判例）：离手面不止 dist import 形态——
 // 包元数据依赖协议与解包树形态同样决定安装产物是否自洽（tarball 携 symlink/
 // workspace 协议依赖 → 安装期 pnpm 产生指向检出树的链接，官方宿主即 EPERM）。
 // ---------------------------------------------------------------------------
@@ -522,7 +522,7 @@ export function auditTarballFile(tgzPath) {
 }
 
 /**
- * bundledDependencies 内联闭包审计（bug d211bc24 物化层换层——pnpm reused 全量复用快径下
+ * bundledDependencies 内联闭包审计（物化层换层——pnpm reused 全量复用快径下
  * file: tarball 升级装不物化新增依赖，纯传递链落 .pnpm 隐藏仓越出 generation 判定集合 →
  * 拒装；修复 = 传递链全内联进插件目录，内联闭包成为产物性质，离手门机检）：
  *   1. 每个 bundled 声明必须落 dependencies（可安装面）且 node_modules 下存在真实目录
@@ -657,7 +657,7 @@ function resolveEntry(dir, manifest, violations) {
 // ===========================================================================
 
 // 离手门（host/client build 链内联步）：auditDist 共享面（自含性是产物性质，不是构建
-// 时点性质——bug eed9583b 判例）。非 0 即败。
+// 时点性质判例）。非 0 即败。
 function runAudit(pluginDir, options, tag) {
   const violations = auditDist(pluginDir, options)
   if (violations.length > 0) {
@@ -682,7 +682,7 @@ function runSelfCheck(pluginDir, config) {
   if (cfg.bundledClosure) {
     // bundled 内联闭包形态（markdown-kit）：dist 审计 + 内联闭包审计合并一张违规清单。
     const violations = auditDist(pluginDir, auditOptions)
-    // bundledDependencies 内联闭包审计（bug d211bc24 物化层机检——零运行时依赖形态下
+    // bundledDependencies 内联闭包审计（物化层机检——零运行时依赖形态下
     // 声明集为空即零开销保留，防未来再引入 bundled 面时机检缺席）。
     violations.push(
       ...auditBundledClosure(
@@ -736,7 +736,7 @@ function runSelfCheck(pluginDir, config) {
 }
 
 // clean 子命令：全量清 dist（纯生成物目录）——中间产物残留零容忍（plugin-project
-// fix-6 判例：离手门审计的是全 dist，任何上游残留都会在 bundle-host 步骤误触发
+// 判例：离手门审计的是全 dist，任何上游残留都会在 bundle-host 步骤误触发
 // client 面违规；全量重出也顺带消灭 tsbuildinfo 陈旧增量语义）。与原各插件
 // scripts/clean-dist.mjs 行为逐字一致（静默删除，tsc -b 只允许作为 build 链第一段）。
 function runClean(pluginDir) {
@@ -764,7 +764,7 @@ const pruneClient = (dir, pruneCss) => {
   }
 }
 
-// dist/host 外部 @deepseek-ai import 面收敛断言（bug c48f2b6b 防复发联动门）——仅豁免面
+// dist/host 外部 @deepseek-ai import 面收敛断言（防复发联动门）——仅豁免面
 // （cordis peer / project·task-loop 型 dsh-typert-protocol ∪ dsh-session）允许残留。
 function residualExternScan(pluginDir, allow) {
   const EXTERNAL_SPEC =
@@ -791,7 +791,7 @@ function residualExternScan(pluginDir, allow) {
   }
 }
 
-// 产物形状守卫（bug 95c1fed6 / cdd5b0f8 判例——占位产物无 apply → 宿主 materialize 后
+// 产物形状守卫（判例——占位产物无 apply → 宿主 materialize 后
 // `invalid plugin … received object` 装载失败）：client.js 必须为 cordis 插件形状
 // （module.exports 本体或其 default 为含 apply 方法的对象）。vm 沙箱复放官方
 // __ModuleLoader__ 装载序列截获 factory 返回值。
@@ -834,7 +834,7 @@ function applyGuard(pluginDir) {
   }
 }
 
-// 平台家族内联守卫（bug 7d5a64c9 判例）：react / react-dom 必须外置取宿主种子表
+// 平台家族内联守卫（判例）：react / react-dom 必须外置取宿主种子表
 // 单例。内联的 react-dom@18 在 React 19 前端宿主求值期读 __SECRET_INTERNALS… 即崩
 // （client bundle import failed），各 client bundle 一律硬失败。
 function platformInlineGuard(pluginDir) {
@@ -859,7 +859,7 @@ const dirHasCss = (dir) => {
   return false
 }
 
-// css 内联断言（disc-1/a3a9c2f1 判例）：client.js 必含样式注入面、独立 css 副产物退役。
+// css 内联断言（判例）：client.js 必含样式注入面、独立 css 副产物退役。
 function cssAssert(pluginDir, mode, root) {
   const enabled =
     mode === true || (mode === 'if-ui-css' && dirHasCss(join(pluginDir, root)))
@@ -925,7 +925,7 @@ async function runClient({ pluginDir, pkg, config, requirePkg, esbuild }) {
     platform: 'browser',
     target: 'es2022',
     // jsx automatic（react-jsx 正门——esbuild 只向上搜 tsconfig.json 命中宿主面配置
-    // （无 jsx 键）→ 经典变换漏出 `React.createElement` 裸全局（project 真机判例 fix-13）。
+    // （无 jsx 键）→ 经典变换漏出 `React.createElement` 裸全局（project 真机判例）。
     jsx: 'automatic',
     external: client.external ?? [],
     ...(plugins.length > 0 ? { plugins } : {}),

@@ -1399,7 +1399,7 @@ describe('e2e 红灯基线门（dispatch-loop-hardening 改进7）', () => {
   })
 
   it('R2-minor⑥：HEAD 漂移重算的新增红灯补生成归因卡（与启动时点行为一致；已发不重发）', async () => {
-    // 同 disc-2 漂移场景：start（c1 · 旧红灯 → 归因卡 old）→ fix 落地（c2）→ claim2 重算
+    // 同 HEAD 漂移场景：start（c1 · 旧红灯 → 归因卡 old）→ fix 落地（c2）→ claim2 重算
     // （新红灯 → 归因卡 new 补发）→ claim3（同基线零重复卡）→ no-task 收口。
     let head = 'c1'
     let output = 'FAIL e2e/specs/old.spec.ts'

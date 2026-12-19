@@ -5,7 +5,7 @@
 // 五件（dependencies 五条相对 file: 声明为白名单承重面，self-containment allowPrivate
 // 分档门核销）；官方机械（@deepseek-ai/*）外置。
 // client：五件 client 并集声明聚合（单一事实源 = 五件 package.json 的 dsh.client 字段）
-// + 契约 pin + apply 形状守卫（bug 95c1fed6 判例）。
+// + 契约 pin + apply 形状守卫（判例钉）。
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

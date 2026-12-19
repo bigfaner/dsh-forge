@@ -113,7 +113,7 @@ function checkInternalSixDependencies() {
   return violations
 }
 
-// 联动断言（bug c48f2b6b）：声明面 lint 迁移（@deepseek-ai/* 迁 devDeps/peer）必须与
+// 联动断言：声明面 lint 迁移（@deepseek-ai/* 迁 devDeps/peer）必须与
 // bundle-host 内联例外表同步——凡该件 @deepseek-ai 声明依赖（非 cordis peer）必须命中
 // 其 bundle-host 的 INLINE_OFFICIAL_FILTER，且 cordis 必须被 INLINE_EXEMPT 豁免（peer
 // 单例由宿主注入，禁内联）。覆盖面：本轮收敛三件（project/task-loop/knowledge）；

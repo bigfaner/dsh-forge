@@ -1,9 +1,9 @@
-// e2e 向导浏览器导航族（fix-37 ① 收编——dirRow/enterDir ×7 同源拷贝单源）。
+// e2e 向导浏览器导航族（① 收编——dirRow/enterDir ×7 同源拷贝单源）。
 // 边界口径（探针 7 实测）：「已注册」标记与目录名零空白拼接（行文本 = "comp-a已注册"），
 // 尾界放宽为 空白|行尾|非名字字符（防 'Local' 误中 'LocalLow' 的前缀碰撞保持不变）。
 // 5.2 增 dock 导航面：openOverviewDock（右栏官方 guide 入口卡 → 产品概览 tab body 挂载）。
-// fix-11 增夹具导航段推导面：pickerStartRoot/fixtureDirSegments——去 ['AppData','Local','Temp']
-// %TEMP% 位置假设（fix-10 dispatch TMP 重定向后夹具落 .e2e-tmp，硬编码段恒脱节）。
+// 增夹具导航段推导面：pickerStartRoot/fixtureDirSegments——去 ['AppData','Local','Temp']
+// %TEMP% 位置假设（dispatch TMP 重定向后夹具落 .e2e-tmp，硬编码段恒脱节）。
 // e2e-sidebar-anchor-migration：左栏影子锚退役——官方 WorkspaceBrowser 建会话入口 helper
 // （workspaceRowOfProject / startSessionInProject）落此（与 ensureOfficialSessionBound 同域）；
 // 纯函数半（行选择器构造 / 折叠态判读 / realpath 归一 / 会话行键差集）由 e2e-support vitest
@@ -27,7 +27,7 @@ import {
 
 /**
  * 回退浏览器起始根（host listDir 缺省 = os.homedir() 的 spec 侧镜像）。
- * fix-10 TMP 重定向在期（env 标记随进程树继承）→ 起始根 = 重定向根（launch 侧宿主
+ * TMP 重定向在期（env 标记随进程树继承）→ 起始根 = 重定向根（launch 侧宿主
  * USERPROFILE 对齐该根——同盘符可达）；真实终端无标记 → homedir()（行为不变）。
  */
 export function pickerStartRoot(): string {
@@ -101,7 +101,7 @@ export function isGroupExpanded(attr: string | null): boolean {
 }
 
 /**
- * workspace path 归一键（纯函数半；bug 9d2905a4 防回归点——双侧 realpathSync.native 归一）。
+ * workspace path 归一键（纯函数半；防回归点——双侧 realpathSync.native 归一）。
  * realpath 失败（ENOENT 等）→ 退原始 resolve() 比较并标 unverified（调用方自行取舍）。
  */
 export function normalizeWorkspacePathKey(
@@ -168,7 +168,7 @@ function workspaceTreeSignature(page: Page): Promise<string> {
 }
 
 /**
- * 树行集稳定前置（fix-2 建模判别——bug 5eb1a5b1）：registerProject 的 RPC 收敛先于树水化
+ * 树行集稳定前置（建模判别）：registerProject 的 RPC 收敛先于树水化
  * （探针 #3 实测 namedCount=0 水化窗），行计数读早了会误入 hover 消歧循环；且水化 churn
  * （行插入/重排→行元素重挂载）会清掉官方 HoverCard 的 800ms dwell 计时器（指针不再移动
  * 即无新 enter）→ 卡永不打开。行键签名连续两次采样一致才算稳定（300ms 间隔，上界 6s——
@@ -189,7 +189,7 @@ async function waitForTreeSettled(page: Page): Promise<void> {
 }
 
 /**
- * 消歧 hover 观测窗内的持续重触发（fix-2 bug 5eb1a5b1 判别修法）：共享 launch 长宿主下
+ * 消歧 hover 观测窗内的持续重触发（判别修法）：共享 launch 长宿主下
  * 树 churn 持续（会话活动轮询驱动行重排/行元素重挂载——失败 trace 实测 hover 连续 2-3s
  * 「元素不稳定」重试），单次 hover 的 800ms dwell 计时器会被重挂载清理且指针不再移动
  * → 卡永不打开。DOM 级 mouseover 重派发（bubbles——React 由 pointerover/pointerout 合成
@@ -242,9 +242,9 @@ function expandTildePath(p: string): string {
 /**
  * 官方项目行定位（交互半）：以 ProjectSummary.name 对行文本择行。
  * 前置断言：官方树域 wide 态在场（WORKSPACE_TREE 可见——rail 态树本体整域卸载、
- * groupBy=flat 态无工作区行，两者都落在该断言上）；其后树行集稳定前置（fix-2——
- * bug 5eb1a5b1 水化窗 named 计数失真判别根因，探针 #3 复现）。
- * 择行序：⓪ wsPath→workspaceId 直锚（fix-2 根治径）：官方行键 = workspace:<id> 且 id 与
+ * groupBy=flat 态无工作区行，两者都落在该断言上）；其后树行集稳定前置——
+ * 水化窗 named 计数失真判别根因，探针 #3 复现）。
+ * 择行序：⓪ wsPath→workspaceId 直锚（根治径）：官方行键 = workspace:<id> 且 id 与
  * forge projects 的 workspaceId 同源（探针 rowKey=workspaceId 实证）——经应用自身 RPC 桥
  * （forge:projects/list，registerProject 同通道）解析后唯一定行，hover 卡 churn 敏感面
  * 整体绕开；RPC miss（未注册/通道缺席/行未渲染）回退 ①②。① 行文本命中 name 的非桶行
@@ -289,7 +289,7 @@ export async function workspaceRowOfProject(
     return named.first()
   }
   // wsPath 歧义消解：全树非桶工作区行逐行 hover 读 hover card path（有界 20 行防长树拖死）。
-  // 前置模态收口（晚挂 API Key onboarding mask 面——bug 09f5b987 族；0 成本，无模态零操作）。
+  // 前置模态收口（晚挂 API Key onboarding mask 面族判例；0 成本，无模态零操作）。
   const { ensureNoBlockingDialog } = await import('./modals.js')
   await ensureNoBlockingDialog(page)
   const all = page.locator(base)
@@ -333,7 +333,7 @@ export async function workspaceRowOfProject(
  * 行内「在“X”中新建会话」钮点击 → 返回组内新出现的 `data-row-key^="session:"` 会话行
  * （blank 行置顶，官方 session id 与 forge sessions list id 同源）。
  * 新会话行判定 = 点击前后行键差集（官方无「组内作用域」选择器，差集语义精确且免结构假设）。
- * fix-2（bug 1bbdb592）：差集等待改有界手轮询——原 waitForFunction 对 null（blank 复用
+ * 差集等待改有界手轮询——原 waitForFunction 对 null（blank 复用
  * 语义下的合法结果，1.27 判例）恒续轮询直至 TimeoutError 抛出，复用回退分支不可达（死代码）；
  * 轮询以 null 收敛后回退可达：组作用域既有会话行（groupSessionKeyOf）优先，全树首个兜底
  * （原语义保持）。
@@ -399,7 +399,7 @@ export async function startSessionInProject(
       .catch(() => undefined)
     await btn.click({ timeout: 5_000 }).catch(() => undefined)
   }
-  // 有界差集轮询（fix-2 bug 1bbdb592）：250ms 步进、30s 上界，null = 无新行键（合法——
+  // 有界差集轮询：250ms 步进、30s 上界，null = 无新行键（合法——
   // 官方 blank 复用），替代 waitForFunction（null falsy 恒轮询→超时抛错→回退死代码）。
   const SESSION_DIFF_TIMEOUT_MS = 30_000
   const SESSION_DIFF_INTERVAL_MS = 250
@@ -440,12 +440,12 @@ export async function startSessionInProject(
 }
 
 /**
- * fix-10 会话绑定收敛门（探针实证——注册与官方会话物化竞速：胜者 ~30s 内
+ * 会话绑定收敛门（探针实证——注册与官方会话物化竞速：胜者 ~30s 内
  * data-conversation-content 绑上 data-conversation-session；败者恒 hero/headerSessionless，
  * corner 槽 ExpandButton 无载体恒缺席）。绑定期 15s；缺席则经官方建会话入口强制物化
  * （e2e-sidebar-anchor-migration：兜底径改走官方 WorkspaceBrowser 行内新建会话——
  * 原产品行尾 action 锚已随影子退役），再等 30s。返回绑定是否收敛（调用方自行决定放行语义）。
- * fix-2 增补第二兜底：回放环境实证（bug 4af56ed4 探针）hero 工作区芯片未锚定时行尾
+ * 增补第二兜底：回放环境实证（探针）hero 工作区芯片未锚定时行尾
  * 行动点击不物化——先经 hero「选择工作区」picker 选中项目行挂芯片，再经官方建会话入口
  * 创建活跃会话（空白会话同样承载 corner 槽），后再等 30s。
  */
@@ -489,7 +489,7 @@ export async function ensureOfficialSessionBound(page: Page): Promise<boolean> {
       .catch(() => false)
   )
     return true
-  // 兜底二（fix-2）：hero「选择工作区」picker 选中首个项目行挂芯片（run10 探针实证：
+  // 兜底二：hero「选择工作区」picker 选中首个项目行挂芯片（run10 探针实证：
   // picker 开 + 行点击命中；芯片锚 = [data-dswt-hero-trigger]，bug-hero spec ① 同径）
   // → 官方行内新建会话创建活跃会话（壳顶「新建会话」仅落引导态不绑定——run10 实证）
   // → 等绑定。
@@ -537,16 +537,16 @@ export async function ensureOfficialSessionBound(page: Page): Promise<boolean> {
 /**
  * 右栏展开前置（5.2 实测口径）：零开页签态右栏官方休眠——会话面 corner「打开右侧边栏」
  * 钮承载 reveal（aria 文案非 data-* 台账锚，留字面量）。已展开 = 幂等跳过。
- * fix-7 前置收敛门：展开钮 = 官方 ui-sidebar-right ExpandButton（conversation.session.header
+ * 前置收敛门：展开钮 = 官方 ui-sidebar-right ExpandButton（conversation.session.header
  * .corner 注入——官方会话面板被选中 + 面内有会话才渲染）。全部消费面位于 registerProject
  * 之后（注册成功 → projects 写推送 → 工作台 phase 翻 session → heroPanelDrive
  * selectPanel(null) 官方面板选中）——先等相位驱动收敛再断言展开钮（消除「注册驱动 + 首用
  * 会话面就位」竞态的盲等；门超时静默放行原断言——语义零改，只吃时序）。
  */
 export async function revealRightbar(page: Page): Promise<void> {
-  // fix-2 摘除 fix-1 误判捷径：SIDEBAR_COLLAPSE_BUTTON（aria「收起侧边栏」）= 官方左栏
+  // 摘除误判捷径：SIDEBAR_COLLAPSE_BUTTON（aria「收起侧边栏」）= 官方左栏
   // sidebar toggle 词条（anchors.ts 分区口径），与右栏展开态零因果——「暂无会话」态右栏
-  // 仍休眠，捷径提前返回致 openOverviewDock 概览入口恒缺席（bug 4af56ed4）。展开判定
+  // 仍休眠，捷径提前返回致 openOverviewDock 概览入口恒缺席（判例）。展开判定
   // 只认 RIGHTBAR_COL 可见；不可见即走完整 reveal 径（会话物化兜底 + 展开钮点击）。
   if (
     (await page
@@ -566,7 +566,7 @@ export async function revealRightbar(page: Page): Promise<void> {
       { timeout: 60_000 },
     )
     .catch(() => undefined)
-  // fix-10 收敛门（探针实证——注册与官方会话物化竞速，败者 corner ExpandButton 恒缺席）：
+  // 收敛门（探针实证——注册与官方会话物化竞速，败者 corner ExpandButton 恒缺席）：
   // 先等官方会话视图绑上会话（绑定期 + 新建会话兜底）再断言展开钮。
   await ensureOfficialSessionBound(page)
   const expand = page.locator('button[aria-label="打开右侧边栏"]').first()
@@ -583,7 +583,7 @@ export async function revealRightbar(page: Page): Promise<void> {
   })
 }
 
-/** 重复 reveal 轮数（fix-2：入口水化缺席时重走 reveal 物化径——首轮会话竞速败者兜底窗） */
+/** 重复 reveal 轮数（入口水化缺席时重走 reveal 物化径——首轮会话竞速败者兜底窗） */
 const REVEAL_RETRY = 3
 
 /**
@@ -596,7 +596,7 @@ const REVEAL_RETRY = 3
  * 已激活（body 在场）= 幂等直接返回。
  * 两入口互斥呈现（tab 已开 = strip 在、guide 卡恒缺席）——reveal 后 strip 水化有时差，
  * 短窗先等其一在场再择一（瞬时 isVisible 会误落 guide 分支 → tab 已开时入口卡 30s 空等
- * ——fix-3 会话行回访后右栏收起再 reveal 的实证形态）。
+ * ——会话行回访后右栏收起再 reveal 的实证形态）。
  */
 export async function openOverviewDock(page: Page): Promise<void> {
   if (
@@ -615,7 +615,7 @@ export async function openOverviewDock(page: Page): Promise<void> {
     .locator(RIGHTBAR_COL)
     .locator('button', { hasText: /项目概览|任务概览/ })
     .first()
-  // fix-2 重试形态：reveal 后入口未水化（右栏休眠/零内容——revealRightbar 内会话物化竞速
+  // 重试形态：reveal 后入口未水化（右栏休眠/零内容——revealRightbar 内会话物化竞速
   // 败者窗）时重走 reveal 物化径再等入口，限 REVEAL_RETRY 轮，取代「仅判右栏展开」的
   // 一次性时序假设。
   for (let attempt = 0; attempt < REVEAL_RETRY; attempt++) {
@@ -643,12 +643,12 @@ export async function openOverviewDock(page: Page): Promise<void> {
 }
 
 /**
- * 会话相位添加项目入口（fix-8 锚迁移：侧栏「＋」入口随 37fef243 收敛退役——
+ * 会话相位添加项目入口（锚迁移：侧栏「＋」入口随 37fef243 收敛退役——
  * 空态 CTA 之外唯一残存添加径 = hero 芯片弹层 footer「添加项目…」）。composer 宿主在场的
  * 会话相位打开弹层 → 点 footer 项 → 注册两段模态 browser 相位就位。
  */
 export async function openAddProjectViaHeroMenu(page: Page): Promise<void> {
-  // 双径（fix-8 入口锚迁移）：侧栏空态「添加项目」CTA 在场优先（37fef243 收敛后唯一残存
+  // 双径（入口锚迁移）：侧栏空态「添加项目」CTA 在场优先（37fef243 收敛后唯一残存
   // 添加入口——注册后侧栏空态形态亦承载）；缺席 = 会话相位 hero 芯片弹层 footer 径。
   const { CTA_ADD_PROJECT } = await import('./anchors.js')
   const cta = page.locator(CTA_ADD_PROJECT).first()
@@ -667,7 +667,7 @@ export async function openAddProjectViaHeroMenu(page: Page): Promise<void> {
   // 晚到模态处置（openRealSession 同径）：零凭据形态 API Key onboarding 可晚挂 mask 拦 chip 点击
   const { ensureNoBlockingDialog } = await import('./modals.js')
   await ensureNoBlockingDialog(page)
-  // 弹层锚双锚（fix-3② 判别——bug 5ea038be 同族收编：官方 Menu role=menu ∪ 产品
+  // 弹层锚双锚（②判别——同族收编：官方 Menu role=menu ∪ 产品
   // .dswf-hero-picker-list 同体在场；单锚在官方 Menu portal 面下会漏）
   const menu = page.locator('[role="menu"], .dswf-hero-picker-list').first()
   // 产品芯片锚 = data-dswt-hero-trigger（bug-hero 判例锚——官方 blank composer 自带同名
@@ -678,7 +678,7 @@ export async function openAddProjectViaHeroMenu(page: Page): Promise<void> {
     (await chip.isVisible().catch(() => false)) === true
       ? chip
       : page.locator('button[aria-label="选择工作区"]').first()
-  // 开边沿有界重开（fix-3② 判别——开请求可被瞬时吞没：owner pickerOpen 翻转后 Menu 外点/
+  // 开边沿有界重开（②判别——开请求可被瞬时吞没：owner pickerOpen 翻转后 Menu 外点/
   // blur 收口或 addOnly 陈旧空集 openAdd→onClose；探针实证锚契约完好，开成时双锚同体）。
   // 快轮询 2s×5 有界补点（芯片点击 = 开关翻转，仅弹层缺席时补点，已开零打扰）——
   // selectWorkspaceViaChip（rpc.ts）同型，语义零改。
@@ -687,7 +687,7 @@ export async function openAddProjectViaHeroMenu(page: Page): Promise<void> {
       .waitFor({ state: 'visible', timeout })
       .then(() => true)
       .catch(() => false)
-  // 模态在场侦测（fix-3② 补形）：弹层空集 addIsTheOnlyEntry 效应直达 = openAdd→onClose
+  // 模态在场侦测（②补形）：弹层空集 addIsTheOnlyEntry 效应直达 = openAdd→onClose
   // 直接开注册模态（hero-workspace-picker addOnly——弹层不呈现），芯片点击命中此形时
   // browser 相位已在场，点「添加项目…」菜单项的路径整段跳过（终态断言同归）。
   const modalUp = (): Promise<boolean> =>

@@ -1,4 +1,4 @@
-// e2e 锚常量面（fix-37 ②）——data-* 散字面量（55+ 处 ×12 文件）单源化：
+// e2e 锚常量面——data-* 散字面量（55+ 处 ×12 文件）单源化：
 // 官方锚（dsh-client-ui 上游 DOM 契约）与产品锚（apps/web data-dswf-* 台账）分区，
 // 下次锚迁移改一处。值拼装厂（workbenchOfView 等）承载带值锚；CSS 类名锚
 // （.dswf-kn-card/.dswf-fb-item/.dswf-heat-badge 等组件内样式钩）不在 data-* 台账内，
@@ -10,9 +10,9 @@
 
 /** 官方会话转录滚动面（含流式正文） */
 export const CONVERSATION_CONTENT = '[data-conversation-content]'
-/** 官方会话滚动容器（ConversationContent scrollBody——fix-38 书海背景 CSS 锚宿主） */
+/** 官方会话滚动容器（ConversationContent scrollBody——书海背景 CSS 锚宿主） */
 export const CONVERSATION_SCROLL = '[data-conversation-scroll]'
-/** 官方 composer 座（滚动容器内 sticky 座——fix-38 覆层 z 序对照面） */
+/** 官方 composer 座（滚动容器内 sticky 座——覆层 z 序对照面） */
 export const COMPOSER_SEAT = '[data-composer-seat]'
 /** 官方会话页签行（ConversationSessionHeader——会话作用域，blank 会话不渲染） */
 export const TABS_ROW = '[data-conversation-tabs]'
@@ -20,16 +20,16 @@ export const TABS_ROW = '[data-conversation-tabs]'
 export const TAB_ITEM = '[data-conversation-tabs] [role="tab"]'
 /** 官方 composer 输入面（contenteditable） */
 export const COMPOSER_INPUT = '[data-composer-input]'
-/** 官方会话面板槽（main.conversation——fix-25 官方基座） */
+/** 官方会话面板槽（main.conversation 官方基座） */
 export const MAIN_CONVERSATION = '[data-slot="main.conversation"]'
 /** 官方会话头部链渲染点 */
 export const CONVERSATION_HEADER = '[data-slot="conversation.header"]'
-/** 官方轨迹视图滚动面（ui-trajectory——fix-29 直用） */
+/** 官方轨迹视图滚动面（ui-trajectory 直用） */
 export const TRAJECTORY_SCROLL = '[data-trajectory-scroll]'
 /** 官方轨迹表行（data-kind = system|user|context|compacted|message|tool|subtool） */
 export const trajectoryRow = (kind: string): string =>
   `[data-trajectory-scroll] tr[data-kind="${kind}"]`
-/** 官方右栏 frame 收起标记（收起/休眠在场、展开退场——fix-23） */
+/** 官方右栏 frame 收起标记（收起/休眠在场、展开退场） */
 export const RIGHTBAR_COLLAPSED = '[data-rightbar-collapsed]'
 /** 官方右栏列 */
 export const RIGHTBAR_COL = '[data-rightbar-col]'
@@ -53,7 +53,7 @@ export const SIDEBAR_EXPAND_BUTTON =
   'button[aria-label="打开侧边栏"], button[title="打开侧边栏"]'
 /** 官方导航壳（#root nav——折叠/导航/快捷键白拿面） */
 export const NAV_SHELL = '#root nav[aria-label]'
-/** 知识库入口（官方 panellist 行 aria——fix-25 产品 nav 行迁官方 PanelRow） */
+/** 知识库入口（官方 panellist 行 aria——产品 nav 行迁官方 PanelRow） */
 export const KNOWLEDGE_ENTRY = 'button[aria-label="知识库"]'
 /** 官方 WorkspaceBrowser 槽锚（sidebar.workspaces single 槽渲染点——官方直渲左栏） */
 export const SIDEBAR_WORKSPACES_SLOT = '[data-slot="sidebar.workspaces"]'

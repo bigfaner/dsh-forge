@@ -102,7 +102,7 @@ export const RPC_UI_STATE_BY_CODE: Readonly<Record<ErrorCode, RpcUiStateKind>> =
     // 挂链引用悬空/弱引用格式非法 → 错误条（recordBug 语境原地反馈——前驱 bug_id 不存在或形制非法改参重试）
     ERR_BUG_RECURRENCE_DANGLING: 'error-bar',
     ERR_BUG_RECURRENCE_INVALID: 'error-bar',
-    // ── bug 0880892f（bug 台账登记后修订写径三码）──
+    // ── bug 台账登记后修订写径三码 ──
     // closed 结算缺 close_kind / duplicate_of 约束违约 / recurrence_of 改向成环 → 错误条
     // （resolveBug/updateBug 语境原地反馈——data 带原值与违约类，改参重提交）
     ERR_BUG_CLOSE_KIND_REQUIRED: 'error-bar',
@@ -114,7 +114,7 @@ export const RPC_UI_STATE_BY_CODE: Readonly<Record<ErrorCode, RpcUiStateKind>> =
     // ── dispatch-loop-hardening 改进 5（addTask caller 身份分流）──
     // worker 会话 addTask 拒收 → 错误条（自解释文案带正确动作——submitTask result=blocked 如实结算）
     ERR_WORKER_ADDTASK_DENIED: 'error-bar',
-    // ── session-binding-guarantee W2 / bug 4a30b193（host 能力/目标树缺席显式拒绝）──
+    // ── session-binding-guarantee W2（host 能力/目标树缺席显式拒绝）──
     // 会话创建入口 fail-closed 拒绝 → 错误条（创建语境原地反馈）
     ERR_WORKTREE_CAPABILITY_ABSENT: 'error-bar',
     ERR_WORKTREE_TARGET_ABSENT: 'error-bar',
@@ -124,7 +124,7 @@ export const RPC_UI_STATE_BY_CODE: Readonly<Record<ErrorCode, RpcUiStateKind>> =
     // ── project-manual-order（patch.sortOrders 批量排序写面校验）──
     // sortOrders 校验拒绝 → 错误条（拖拽写回语境原地反馈——序回弹拖拽前渲染，改序重试）
     ERR_PROJECT_SORT_INVALID: 'error-bar',
-    // ── bug 0a25720c 方案 A（addTask 建链守卫）──
+    // ── addTask 建链守卫方案 A ──
     // blocked 源缺省 block_source → 错误条（建链语境原地反馈——文案带指引补 block_source=true）
     ERR_BLOCK_SOURCE_REQUIRED: 'error-bar',
     // ── loop-recurrence-hardening T2（blocked 归类闸门）──
@@ -545,7 +545,7 @@ export interface ForgeSettingsRpc {
 /**
  * forge:worktree/* 面方法集（10 方法；域实现 = packages/plugins/git-worktree，
  * host ipc/worktree-rpc 装配透传。seal = 封存判定快照；select = hero 选中树推送；
- * resolve = 批量归属解析。session-create 通道已退役——bug 82e92933，binding-derivation
+ * resolve = 批量归属解析。session-create 通道已退役——binding-derivation
  * §2.3：换绑由官方 blank 复用天然生效，选树零 forge 建会话 RPC）。
  */
 export interface ForgeWorktreeRpc {
@@ -727,7 +727,7 @@ export function createForgeRpcClient(
 }
 
 /**
- * RPC client 构造器（fix-36 单一来源：缺省 = preload 真身；注入 = 测试面——各装载 hook
+ * RPC client 构造器（单一来源：缺省 = preload 真身；注入 = 测试面——各装载 hook
  * 同型口径，此前 sidebar/knowledge/session 三域各持逐字副本）。
  */
 export type RpcClientFactory = () => ForgeRpcClient

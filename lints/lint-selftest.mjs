@@ -5,7 +5,7 @@
 //     lint-weak-assertions（测试禁 toBeTruthy / toBeFalsy / toBeDefined 弱断言）/
 //     lint-tool-schema（工具须 defineTool + 嵌套 object 开放）/
 //     lint-comment-density（注释密度基线三态 + 新路径阈值）/ lint-type-escape（类型逃逸计数）/
-//     lint-long-function（超长函数 ≥120 行）
+//     lint-long-function（超长函数 ≥120 行）/ lint-comment-task-id（注释内任务号与排查编号）
 //     拦截（含预期 message）
 //   → 清理（finally；下次运行前还会先清扫残留）。
 // 对应任务 AC「违规样例文件被 lint 拦截（负样例自证后删除）」的自动化常驻版。
@@ -181,7 +181,7 @@ const FIXTURES = [
     platformClean: true,
   },
   {
-    // platform-lint 正样例（bug 0213a160）：shebang + 其后字符串含斜杠 + win32 分支内大小写归一。
+    // platform-lint 正样例：shebang + 其后字符串含斜杠 + win32 分支内大小写归一。
     // 扫描器曾把 shebang 行当普通代码、首个 `/` 误作正则起点，漂移后把分支内调用误报为分支外。
     // 夹具内的大小写归一调用经插值拼出（本文件自身也受 platform-lint 扫描，且不得靠行尾豁免放行——
     // 那样样例就证明不了扫描器已修）。
@@ -190,7 +190,7 @@ const FIXTURES = [
     platformClean: true,
   },
   {
-    // platform-lint 负样例（bug 0213a160 对照）：同 shebang + 含斜杠字符串形态，但大小写归一在分支外——仍须报红
+    // platform-lint 负样例（对照）：同 shebang + 含斜杠字符串形态，但大小写归一在分支外——仍须报红
     path: 'scripts/_lintneg_platform_shebang_slash_string_outside.mjs',
     code: `#!/usr/bin/env node\nimport { sep } from 'node:path'\nconst posix = '/'\nexport const norm = (p) => p.split(sep).join(posix).to${''}LowerCase()\n`,
     platform: ['路径大小写归一'],
@@ -446,6 +446,26 @@ export function assertNever(v: never) {}
     // 正样例（扩根不外溢）：e2e/support 下注释密集文件——注释密度 lint 不扫该根，零新增红
     path: 'e2e/support/_lintpos_comment_heavy_e2e_root.ts',
     code: `// c1\n// c2\n// c3\n// c4\n// c5\nexport const a = 1\n`,
+  },
+  // —— 注释任务号面（lint-comment-task-id）夹具 ——
+  {
+    // 负样例：注释含任务 local_id（code 经插值拼出编号——本文件自身也受该 lint 扫描，
+    // 源文本里不得出现字面编号）
+    path: 'plugins/forge/host/_lintneg_taskid_localid.ts',
+    code: `// 处置见 disc-${''}5\nexport const a = 1\n`,
+    taskId: ['[task-id-lint]'],
+  },
+  {
+    // 负样例：排查编号 N-x 与台账编号（上下文词 + 8 位十六进制）
+    path: 'plugins/forge/host/_lintneg_taskid_ledger.ts',
+    code: `/* 方案 N-${''}1，台账 0f71bf6b */\nexport const b = 2\n`,
+    taskId: ['[task-id-lint]'],
+  },
+  {
+    // 正样例：字符串里的 local_id 数据字面量与无编号注释均不报
+    path: 'plugins/forge/host/_lintpos_taskid_clean.ts',
+    code: `// 处置按既有语义\nexport const localId = 'disc-${''}2'\n`,
+    taskIdClean: true,
   },
   // —— 超长函数面（lint-long-function）夹具：函数体由 genLongFnSource 程序化生成 ——
   {
@@ -1045,6 +1065,38 @@ try {
       }
     }
   }
+  // —— 注释任务号面（lint-comment-task-id）：负样例断言拦截 + 数据字面量正样例放行 ——
+  {
+    const tid = runNode('lints/lint-comment-task-id.mjs')
+    const tidOut = `${tid.stdout ?? ''}${tid.stderr ?? ''}`
+    for (const f of FIXTURES.filter((x) => x.taskId)) {
+      const rel2 = relative(ROOT, join(ROOT, f.path)).split('\\').join('/')
+      const lineHit = tidOut
+        .split('\n')
+        .filter((l) => l.includes(rel2) && l.includes('[task-id-lint]'))
+      if (tid.status === 0 || lineHit.length === 0) {
+        failed = true
+        console.error(
+          `[selftest] FAIL ${f.path} 未被 task-id-lint 拦截（exit=${tid.status}）`,
+        )
+      } else {
+        verified++
+        console.log(`[selftest] ok ${f.path} → task-id-lint 拦截`)
+      }
+    }
+    for (const fx of FIXTURES.filter((x) => x.taskIdClean)) {
+      const rel2 = relative(ROOT, join(ROOT, fx.path)).split('\\').join('/')
+      if (tidOut.includes(rel2)) {
+        failed = true
+        console.error(
+          `[selftest] FAIL ${rel2} 数据字面量/无编号注释被 task-id-lint 误拦`,
+        )
+      } else {
+        verified++
+        console.log(`[selftest] ok ${rel2} → task-id-lint 放行`)
+      }
+    }
+  }
   // —— 注释密度面（lint-comment-density）：计数级基线三态矩阵 + 新路径两条规则。
   //     真实基线临时挪走（.selftest-stash），夹具基线写回正位；清理放 finally（BUG_LESSON a158ecbf）。
   {
@@ -1444,7 +1496,7 @@ try {
       rmSync(tmp, { recursive: true, force: true })
     }
   }
-  // —— 基线路径面（bug fcc6e0ed）：缺席容忍只留给缺省路径；显式传不存在的路径须报错非零退出 ——
+  // —— 基线路径面：缺席容忍只留给缺省路径；显式传不存在的路径须报错非零退出 ——
   const missBase = runNode('lints/lint-tool-schema.mjs', [
     'lints/_lintneg_missing_baseline.json',
   ])
@@ -1484,7 +1536,7 @@ try {
   } finally {
     if (hadBaseline) renameSync(stashAbs, baselineAbs)
   }
-  // —— 计数级基线面（bug d295721c）：基线为「文件 → 违规条数」，基线内文件新增违规须逐条报出 ——
+  // —— 计数级基线面：基线为「文件 → 违规条数」，基线内文件新增违规须逐条报出 ——
   // 负样例：基线内文件记录条数低于实际（少记 1 处）→ 多出的违规须报出并指明该条，非零退出
   const negBaseAbs = join(ROOT, 'lints', '_lintneg_count_baseline.json')
   writeFileSync(
@@ -1582,7 +1634,7 @@ try {
   //     正样例：HEAD 挂在分支上 → 放行；
   //     负样例 1：检出提交（当前工作区游离）→ 红且点名当前工作区；
   //     负样例 2：当前工作区挂回分支、同仓另一 worktree 游离 → 红且点名其它 worktree
-  //     （只查当前工作区拦不住的情形——判例 bug 36c1827e：游离 worktree 上的提交不属于任何分支）。
+  //     （只查当前工作区拦不住的情形——游离 worktree 上的提交不属于任何分支）。
   {
     const tmp = mkdtempSync(join(tmpdir(), 'lint-git-head-selftest-'))
     const git = (...args) =>

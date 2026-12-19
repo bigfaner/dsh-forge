@@ -107,7 +107,7 @@ export async function runE2eBaseline(
 }
 
 /**
- * HEAD 键控基线缓存记录（disc-2——基线不随循环实例固化）：{commit, reds} 缓存键——
+ * HEAD 键控基线缓存记录（基线不随循环实例固化）：{commit, reds} 缓存键——
  * commit = 取基线时点的 worktree HEAD；undefined = HEAD 不可得（无 worktree/readHead 面）。
  */
 export interface E2eBaselineCache {
@@ -117,7 +117,7 @@ export interface E2eBaselineCache {
 }
 
 /**
- * 按 HEAD 键控取基线（disc-2 设计裁决：claim 时与循环 worktree 当前 HEAD 比对——
+ * 按 HEAD 键控取基线（设计裁决：claim 时与循环 worktree 当前 HEAD 比对——
  * 一致复用缓存（稳定 HEAD 下零额外套件执行，摊销 ≈ 现状）、漂移重算（fix 中途落地后
  * 简报反映新基线，不再烤死于循环启动时点）。HEAD 不可得（两侧 undefined）= 无漂移可判，
  * 首算一次后恒复用。重算故障 fail-soft（runE2eBaseline 语义保持：空清单 + error 留痕）。
@@ -320,7 +320,7 @@ function killTree(pid: number | undefined, onDiag?: ForgeDiagEmitFace): void {
  * 全量（spawn 直启 + 自管 timeout——timeout 整树回收孙进程 + 非零退出 reporter 输出照常
  * 解析；子进程 noteHostOwnedChild 登记——宿主自有子进程不并发循环 keeper 误收编）+
  * readHead = git rev-parse HEAD（故障/非 git 目录 = undefined——键不可得，驱动器回落启动时基线）。
- * runSuite 的 worktree 入参与 readHead 同源锚定（disc-2 多 worktree 并行循环基线取数点
+ * runSuite 的 worktree 入参与 readHead 同源锚定（多 worktree 并行循环基线取数点
  * 与缓存键不错位；缺席回落 deps.cwd）。套件崩溃形态（执行故障 ∧ 解析零红灯行）以 error
  * 上抛——基线记「不可得」，与「基线全绿」不同形（resolve 空清单 = 漏报，
  * worker 真 e2e 失败被误归因到实现任务）。

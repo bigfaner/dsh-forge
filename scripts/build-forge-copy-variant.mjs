@@ -1,5 +1,5 @@
-// forge npm 通道仓外副本变体构造器（plugin-forge-combo fix-17——bug 63a9a2b8）。
-// 根因实锚（fix-17/001-repro 双极性取证）：npm 通道 link: add 不安装 link 目标的依赖
+// forge npm 通道仓外副本变体构造器（plugin-forge-combo 修复批）。
+// 根因实锚（双极性取证）：npm 通道 link: add 不安装 link 目标的依赖
 // 闭包——五件成员与外部依赖必须从成员 dist 真实路径经 Node node_modules 上溯解析；
 // workspace 源形态绿 = 检出树自身 node_modules 闭包在场（workspace install），仓外
 // 副本（raw copy / 1.12 发布树聚合）零闭包 → 五件 entry 解析缺席（boot 面

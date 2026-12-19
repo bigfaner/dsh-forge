@@ -1,4 +1,4 @@
-// dock tab 族 Typert 传输适配（fix-15——bug 9c5469c8 斩传输收口，fix-14 同族残留批斩）：
+// dock tab 族 Typert 传输适配（斩传输收口 + 同族残留批斩）：
 // dock-tabs/knowledge rpc-channels 的缺省 makeClient 骑已退役的 preload 传输
 // （宿主 preload 专有 invoke 全局——dsh-forge host 专属），官方宿主构造期即崩 → 概览
 // dock tab 零渲染。本适配把通道字符串（forge:<seg>/<method>，contracts 常量单源）映射到
@@ -87,7 +87,7 @@ export function typertTransport(): ForgeTransport {
 }
 
 /**
- * dock tab 族 makeClient 缺省真身（fix-15）：transport = Typert 适配（官方宿主可达；
+ * dock tab 族 makeClient 缺省真身：transport = Typert 适配（官方宿主可达；
  * preload invoke 全局零依赖——构造期不抛）。
  */
 export function typertRpcClientFactory(): ReturnType<

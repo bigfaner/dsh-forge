@@ -98,7 +98,7 @@ const ZERO_TASK_STATS = {
 } as const
 
 /** 头路装载（纯异步面）：projects 单点权威（get 优先，typed 失败回退 list 现查——官方宿主
- * 网关无 get 路由，fix-15）∥ stats 增强并发——增强路 typed 失败（官方宿主 degraded 族）
+ * 网关无 get 路由）∥ stats 增强并发——增强路 typed 失败（官方宿主 degraded 族）
  * = 空增强值落 head，ov-head/五行目录真值不被缺席族阻断；集成态两路全通行为不变。 */
 export async function loadOverviewHead(
   client: ForgeRpcClient,

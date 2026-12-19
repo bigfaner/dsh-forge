@@ -1,4 +1,4 @@
-// gate-task-type-retirement 补钉（bug 3fde75bc 覆盖真空）：历史 gate 行（词表外旧值）
+// gate-task-type-retirement 补钉（覆盖真空）：历史 gate 行（词表外旧值）
 // 在泳道列表卡的读面回落——`dswf-tt-card-type` 直渲 `card.taskType` 原串 `gate`、零抛错。
 // 渲染面 = renderToStaticMarkup（swimlane-view.test.tsx 同形制）。
 import { describe, expect, it } from 'vitest'

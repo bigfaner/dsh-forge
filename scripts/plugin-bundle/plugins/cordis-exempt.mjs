@@ -2,12 +2,12 @@
 // ——从 knowledge/project/task-loop 三份 bundle-host.mjs 内联实现收敛
 // （三份 officialSelfReadVersion 逐字相同；inlineOfficial 差异仅豁免正则一处）。
 //
-// 内联例外（插件 onResolve 优先于 external 表；bug c48f2b6b）：@deepseek-ai/* 一律
+// 内联例外（插件 onResolve 优先于 external 表）：@deepseek-ai/* 一律
 // 内联，唯豁免面保持外置落回默认解析——内联第二副本分裂官方单例语义。
 //   knowledge 型豁免 = cordis（Service/Context 值导入依赖宿主 peer providers 注入单例）
-//   project/task-loop 型豁免 = cordis ∪ dsh-typert-protocol（bug d19122cc：npm 写法
+//   project/task-loop 型豁免 = cordis ∪ dsh-typert-protocol（npm 写法
 //   ctx.root 在官方宿主 cordis 上被 inject 门控拦下，外置 = 运行期取宿主同源份）
-//   ∪ dsh-session（bug 6772ae40：会话事件词汇表 KNOWN_SESSION_EVENT_TYPES 就地 add 须
+//   ∪ dsh-session（会话事件词汇表 KNOWN_SESSION_EVENT_TYPES 就地 add 须
 //   落宿主日志观察者同一实例——内联第二副本使 forge/* 注册落插件私有 Set，宿主拒读整本日志）
 // importer 侧解析：内联件的传递依赖（connection→schemastery/dsh-credentials 等）不在
 // 本包声明链内，以 importer 所在包解析才命中。

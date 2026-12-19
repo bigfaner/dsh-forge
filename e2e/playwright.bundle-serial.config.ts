@@ -18,7 +18,7 @@
 // - 套件互斥锁 + fail-fast + commit charge 预检（1.15 交付面）零回退：锁等待上界
 //   SUITE_HOOK_TIMEOUT_MS 固化在 spec beforeAll，跨配置双跑仍互斥不互踩。
 import { defineConfig } from '@playwright/test'
-// fix-10 TMP 自愈同径：config 模块加载期（早于 worker spawn）显式执行（幂等，仅首个生效）。
+// TMP 自愈同径：config 模块加载期（早于 worker spawn）显式执行（幂等，仅首个生效）。
 import { applyE2eTmpRedirect } from './global-setup.js'
 
 applyE2eTmpRedirect()

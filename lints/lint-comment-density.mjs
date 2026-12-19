@@ -206,7 +206,7 @@ export function collectCommentSpans(text, ts) {
           continue
         }
       }
-      // 模板上下文跟踪（bug c3acffd5）：TemplateHead 表示进入 `${` 插值表达式，此后
+      // 模板上下文跟踪：TemplateHead 表示进入 `${` 插值表达式，此后
       // 花括号按深度配对；深度归零处遇 } 时调 reScanTemplateToken 区分 TemplateMiddle /
       // TemplateTail 与普通右括号。不能无条件调：reScanTemplateToken 会从 } 起把后续
       // 代码当模板文本重扫直到反引号，普通代码的 } 一旦被误调即整段脱同步。
@@ -381,7 +381,7 @@ export function writeCountBaselineFile(counts, file, comment) {
  * 任一条目高于既有基线 → 默认拒绝整体写入（抛错，调用方转非零退出；默认严格语义下
  * 任何非零新路径即属此类）；调用方传 options.allowNewPaths(existingCounts, newCounts)
  * 回调时，回调返回 true 放行整体写入（机械规则允许的移动/拆分由回调判定）；
- * 既有基线无法解析 → 拒写、不得覆盖（bug 9d91a397 同类风险护栏）。
+ * 既有基线无法解析 → 拒写、不得覆盖（同类风险护栏）。
  */
 export function writeBaselineGuarded(counts, file, comment, options) {
   if (existsSync(file)) {
@@ -430,7 +430,7 @@ function main() {
         [...scanned].map(([key, d]) => [key, d.commentLines]),
       )
       const n = writeBaselineGuarded(counts, BASELINE, BASELINE_COMMENT, {
-        // 与检查模式同源（bug 88d4a2e5）：既有条目全部未上升且 compareNewPaths 无错误
+        // 与检查模式同源：既有条目全部未上升且 compareNewPaths 无错误
         // 时放行整体写入——compareNewPaths 按两条机械规则判定移动/拆分
         allowNewPaths: (existingCounts, newCounts) => {
           for (const [key, recorded] of existingCounts)

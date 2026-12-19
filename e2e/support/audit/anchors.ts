@@ -60,7 +60,7 @@ export function auditSkillReferencesResolved(
 ): AuditFinding[] {
   const anchor = 'skill-refs-resolved'
   const findings: AuditFinding[] = []
-  // 挂载技能集（fix-8 断言面随迁）：技能挂载面随 1.9/1.10 迁移分域——fix-bug/investigate-bug/
+  // 挂载技能集（断言面随迁）：技能挂载面随 1.9/1.10 迁移分域——fix-bug/investigate-bug/
   // grilling 物理落位 plugins/spec/skills（specSkillsDir 锚 @dsh-forge/spec；fix-bug/investigate-bug
   // 同居；loop-blocking 已退役——循环阻塞处置迁 task-loop 域 rescue-task-loop）。
   // 旧包 plugin-forge 本域目录随 M1 阶段B 退役出并集（解析集 = spec 域单源）。

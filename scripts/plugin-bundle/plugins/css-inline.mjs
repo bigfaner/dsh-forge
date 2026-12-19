@@ -1,7 +1,7 @@
 // css 内联注入 esbuild 插件位（css-inline-inject）——从 knowledge/spec/task-loop/project
 // 四份 bundle-client.mjs 内联实现收敛（四份逐字同构，差异仅 PLUGIN_ID）。
 //
-// bug a3a9c2f1 / project disc-1 判例：*.css import → JS 模块，模块体内注入
+// project 判例：*.css import → JS 模块，模块体内注入
 // <style data-plugin="<pluginId>" data-plugin-css="<path>">（官方 claimStyles
 // 预打标归属面——materialization 时官方机械清点、卸载时 removeOwnedStyles 回收）。
 // esbuild 默认把 css 解析为独立副产物 dist/client.css，而运行期装载面只有

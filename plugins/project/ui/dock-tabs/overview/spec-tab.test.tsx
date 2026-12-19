@@ -459,7 +459,7 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
         Node.DOCUMENT_POSITION_FOLLOWING) !==
         0,
     ).toBe(true)
-    // bug 8196003a：doc.relPath 基准 = 项目根，onOpenDoc 基准 = forgeDir——上抛须剥 `.forge/`
+    // doc.relPath 基准 = 项目根，onOpenDoc 基准 = forgeDir——上抛须剥 `.forge/`
     // 前缀，否则开出路径多拼一层 .forge（文件不存在）；呈现文本仍为原 relPath
     await act(async () => {
       docOpen!.click()
@@ -777,7 +777,7 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
             .click()
         })
       }
-      // bug 8196003a：上抛 forgeDir 基准 rel（剥 `.forge/` 前缀）
+      // 上抛 forgeDir 基准 rel（剥 `.forge/` 前缀）
       expect(onOpenDoc.mock.calls.map((call) => call[0])).toEqual([
         'specs/spec-a/prototype.html',
         'specs/spec-a/logo.png',

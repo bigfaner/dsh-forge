@@ -1,6 +1,6 @@
-// e2e renderer RPC 面（fix-37 ① 收编）——forgeInvoke（×9 同体）/
+// e2e renderer RPC 面（① 收编）——forgeInvoke（×9 同体）/
 // registerProject（RPC 直注 + 等待收敛）/ selectWorkspaceViaChip 单源。
-// DTO 手抄面（ProjectSummaryLike/RegisterResultLike ×5——fix-37 ⑤）改 import contracts
+// DTO 手抄面（ProjectSummaryLike/RegisterResultLike ×5 收编）改 import contracts
 // typed DTO（纯类型单源，两侧各自引包防 schema 漂移——TECH-rpc-002）。
 import { join } from 'node:path'
 import { expect, type Page } from '@playwright/test'
@@ -119,7 +119,7 @@ export async function registerProjectRaw(
 
 /**
  * RPC 直注注册 + 等待收敛——返回应用库行（ProjectSummary）。
- * 显式 expect toBeDefined（fix-37 ⑦：`projects.find(...)!` 非空断言 → 显式断言后收窄）。
+ * 显式 expect toBeDefined（`projects.find(...)!` 非空断言 → 显式断言后收窄）。
  */
 export async function registerProject(
   page: Page,
@@ -146,7 +146,7 @@ export async function registerProject(
  *
  * 契约（1.8 显式化）：前置模态收口（ensureNoBlockingDialog）是本函数契约的一部分，非
  * 可选加固——共享 launch 零凭据形态下 API Key onboarding 可晚数十秒挂载、mask 恒拦
- * chip 点击（bug 09f5b987 族）。移除前置收口 = 破坏本函数在本 e2e 环境下的可用性。
+ * chip 点击（族判例）。移除前置收口 = 破坏本函数在本 e2e 环境下的可用性。
  * hero chip 锚 = anchors.ts HERO_WORKSPACE_CHIP_NAME 单源（fixtures 复位判读同锚）。
  */
 export async function selectWorkspaceViaChip(
@@ -157,7 +157,7 @@ export async function selectWorkspaceViaChip(
   await expect(composer, '官方会话面 composer 在场').toBeVisible({
     timeout: 60_000,
   })
-  // 晚到模态防拦截（bug 09f5b987 族拦截面）：共享 launch 用例间零凭据模型失败面可晚
+  // 晚到模态防拦截（族判例拦截面）：共享 launch 用例间零凭据模型失败面可晚
   // 数十秒挂载 API Key onboarding——mask 恒拦 chip 点击（30s click 超时实证）；chip 面
   // 单源前置收口（无模态零操作）。
   await ensureNoBlockingDialog(page)
@@ -169,7 +169,7 @@ export async function selectWorkspaceViaChip(
     .first()
   await expect(chip).toBeVisible({ timeout: 30_000 })
   await chip.click()
-  // Root cause（bug 5ea038be）: 开请求可被瞬时吞没（owner pickerOpen 翻转后 Menu 外点/
+  // Root cause: 开请求可被瞬时吞没（owner pickerOpen 翻转后 Menu 外点/
   // blur 收口或 addOnly 陈旧空集 openAdd→onClose）——1.49 失败快照芯片未 [expanded] 且树内
   // 无 role=menu，而探针实证弹层锚契约完好（开成时 role=menu + .dswf-hero-picker-list 同体
   // 在场、行集含注册项目）。故菜单锚 = 双锚兼容（官方 Menu role=menu ∪ 影子弹层卡

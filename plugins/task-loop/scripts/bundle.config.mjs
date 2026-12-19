@@ -9,7 +9,7 @@
 // 且内联第二副本分裂官方单例语义）；
 // 装饰器降级（decorators 位，ts 取材铁律见共享脚本头注释）。
 //
-// rrule 外置（bug 1c57e11c）：@deepseek-ai/dsh-util-time 写 `import rrulePackage from 'rrule'`
+// rrule 外置（判例钉）：@deepseek-ai/dsh-util-time 写 `import rrulePackage from 'rrule'`
 // 再解构；esbuild 内联 rrule 时其 CJS 产物带 __esModule 标记，__toESM 不再设 default，
 // 解构即抛。内联件的 CJS 依赖外置走 Node 原生互操作（Node 为 CJS 补 default）。
 // dsh-util-time 是 dsh-subagent 的 peer、随其内联进本包，rrule 因此成为本包运行期依赖。

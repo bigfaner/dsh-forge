@@ -2,8 +2,9 @@
 // 全量 lint 链的单进程编排：各步由 node 直接拉起 node 入口（不经 cmd 壳与 .cmd 垫片，子进程带
 // windowsHide）——`pnpm lint` 只剩脚本壳自身一层。单项脚本（lint:ox、lint:types …）保留供定向调用。
 // 步骤顺序与逐项口径不变：git-head → ox → fmt → imports → shell-spawn → weak-assertions → tool-schema →
-// package-json → comment-density → type-escape → long-function → selftest → platform → baseline → types → test-types。git-head 排首位：HEAD 游离时其后的门全部不可信
-// （游离 worktree 上的提交不属于任何分支——bug 36c1827e）。
+// package-json → comment-density → comment-task-id → type-escape → long-function → selftest → platform →
+// baseline → types → test-types。git-head 排首位：HEAD 游离时其后的门全部不可信
+// （游离 worktree 上的提交不属于任何分支）。
 // fmt（prettier --check）范围由步骤内显式 glob 限定为 ts、tsx、mjs、css 四类扩展名；
 // prettier 的 overrides 只按文件类型改配置、不限定检查面，范围由这里与 .prettierignore 共同确定。
 // `--test-types-only` 只执行测试类型步骤（复用 TEST_TYPE_PROJECTS 清单与下方同一执行循环）。
@@ -132,6 +133,10 @@ const STEPS_ALL = [
   {
     name: 'lint:comment-density',
     args: [join(ROOT, 'lints/lint-comment-density.mjs')],
+  },
+  {
+    name: 'lint:comment-task-id',
+    args: [join(ROOT, 'lints/lint-comment-task-id.mjs')],
   },
   {
     name: 'lint:type-escape',

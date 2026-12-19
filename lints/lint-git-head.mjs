@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // HEAD 归属守卫（G0）——工作区的 HEAD 必须挂在分支上，游离 HEAD 即违规。
-// 判例 bug 36c1827e：共享 worktree 里 `git checkout <提交哈希>` 后没切回分支，其后 10 个提交只挂在
+// 判例：共享 worktree 里 `git checkout <提交哈希>` 后没切回分支，其后 10 个提交只挂在
 // 游离 HEAD 上、不属于任何分支；全部质量门照样通过，直到有人 push 才暴露。
 // 本项目每个 worktree 对应一条分支，游离 HEAD 从不是合法工作状态。要对比历史用
 // `git show <提交>:<路径>` 或 `git diff <提交> -- <路径>`，不检出提交。

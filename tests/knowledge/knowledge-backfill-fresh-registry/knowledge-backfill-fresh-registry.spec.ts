@@ -11,13 +11,13 @@
 //   [实锚吻合] AN-8 = knowledge_registry 落盘面（SQLite knowledge.db，表列
 //       ws_path/knowledge_dir/scope——plugins/knowledge/host/service/service.ts:254-268
 //       既判机械锚）；AN-11 = knowledge-register diag 缝（既有缝，日志面取证）。
-//   [disc-HIF-C-1] AN-9 意向锚 data-dswf-knowledge-entries 未实现——条目容器实锚 =
+//   [排查项 1] AN-9 意向锚 data-dswf-knowledge-entries 未实现——条目容器实锚 =
 //       data-dswf-kn-cards（KnowledgeCardGrid.tsx:318 条目卡网格根）+ 卡级
 //       data-dswf-entry（:153 e2e 详情锚）。
-//   [disc-HIF-C-2] AN-10 意向锚 data-dswf-knowledge-project-missing 未实现——
+//   [排查项 2] AN-10 意向锚 data-dswf-knowledge-project-missing 未实现——
 //       「项目不存在」状态语义锚 = data-dswf-kn-error（KnowledgeCardGrid.tsx:261
 //       错误态锚）+ 文案「项目不存在」（service.ts:314 typed 错误语义面经 UI 呈现）。
-//       [disc-HIF-C-3] 契约文档本体编码缺陷：contracts 文件为双重编码形态
+//       [排查项 3] 契约文档本体编码缺陷：contracts 文件为双重编码形态
 //       （UTF-8 字节二次编码，readable 但非规范正本）——契约维护面 fix/disc 上报。
 //
 // 留痕 skip（通道缺失记账——非退役候选，SMOKE-LEDGER §9）：

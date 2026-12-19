@@ -1,4 +1,4 @@
-// e2e 官方首启引导模态处置（fix-37 ① 收编；B1 双模改造——e2e-fast-shared-launch）。
+// e2e 官方首启引导模态处置（① 收编；B1 双模改造——e2e-fast-shared-launch）。
 //
 // B1 双模：先等主界面就绪锚渲染——`[data-dswf-workbench][data-dswf-phase="hero"|"session"]`
 // （data 锚单源纪律：锚由产品客户端束常驻壳宿主渲染——plugins/* workbench ShellHost；
@@ -12,9 +12,9 @@
 // 15s 窗实测漏收）；旧 specs 侧 15s 窗/单发探测两态已废。窗口期届满 = 视为
 // 「无 API Key onboarding」（provider 叠层预免/凭据在场的确定形态）——留痕返回
 // （console 记账，不臆造失败：叠层预免链路 modal 恒不挂载属预期态）。
-// 「预览版说明」预免 = 产品 boot overlay 内置（fix-12），本面只收 API Key onboarding。
+// 「预览版说明」预免 = 产品 boot overlay 内置（产品面），本面只收 API Key onboarding。
 //
-// 新首启模态「开始使用」（fix-1 探针定谳，walkthrough/fix-1-rerun-ac4/）：官方新世代
+// 新首启模态「开始使用」（探针定谳，walkthrough 归档）：官方新世代
 // 零凭据首启挂 `role=dialog aria-label="开始使用"` 模态——按钮形态 = 「添加 API Key」/
 // 「登录」+ 头部「关闭」，无「稍后配置/继续」形态；mask（_mask_1ytzq_18）恒拦后续点击。
 // 收起面 = 该 dialog 的头部 `button[aria-label="关闭"]`（与旧形态收起面并集轮询）。

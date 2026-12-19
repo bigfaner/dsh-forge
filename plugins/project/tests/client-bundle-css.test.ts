@@ -1,4 +1,4 @@
-// disc-1 fix：官方宿主插件 UI 裸样式修复——css 必须随 bundle 内联注入。
+// 官方宿主插件 UI 裸样式修复——css 必须随 bundle 内联注入。
 //
 // 根因：esbuild 把 ui 源的 css import 解析为独立副产物 dist/client.css，而运行期
 // 装载面 = dist/client.js 单一入口（exports["./client"]）——client.js 零样式注入。

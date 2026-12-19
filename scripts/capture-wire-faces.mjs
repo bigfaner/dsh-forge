@@ -3,7 +3,7 @@
 // 写盘前做键集投影（对象留键、数组跨元素键并集、标量记类型名）——capture 只承担
 // 键集对账事实源职责，值零贡献；投影后不含真实登记册文本、uuid、会话标识与机器路径。
 // 落 tests/workbench-harness/wire-captures/<face>.json + meta.json（版本/时间注记）。
-// 每次运行另写一份采集回执（git 外）：.forge/tmp/m2-evidence/disc-39/capture-receipt.json——
+// 每次运行另写一份采集回执（git 外）：.forge/tmp/m2-evidence/ 下 capture-receipt.json——
 // 逐面记 raw 字节数、raw sha256、投影 sha256、宿主版本、capturedAt，手写假 capture 与
 // 真机采集凭回执区分（capture 投影 sha256 可被同参数投影复算对账）。回执不进 git，
 // 提交说明引用其盘上路径。

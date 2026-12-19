@@ -35,7 +35,7 @@ import {
   discoverPackages,
 } from './package-release.mjs'
 
-/** 壳进程可执行名集合（fix-7——启动链中的包装壳只穿透不匹配，其子代继续探查） */
+/** 壳进程可执行名集合（启动链中的包装壳只穿透不匹配，其子代继续探查） */
 const SHELL_PROC_TOKENS = new Set([
   'cmd.exe', // platform-exempt: 顶层进程名名单常量，唯一消费点 resolveHostPid 内有 win32 平台门控
   'conhost.exe', // platform-exempt: 同上
@@ -140,7 +140,7 @@ function childProcessesPosix(spawnSync, pid) {
  * @property {() => number} now 时钟（毫秒）——锁 deadline、校验窗 deadline
  * @property {(ms: number) => Promise<void>} sleep 有界等待轮询节拍
  * @property {(pid: number) => boolean} pidAlive 进程存活探针
- * @property {(pid: number) => { pid: number, name: string, commandLine: string }[]} childProcesses 直系子进程快照（fix-7——长命宿主后代解析）
+ * @property {(pid: number) => { pid: number, name: string, commandLine: string }[]} childProcesses 直系子进程快照（长命宿主后代解析）
  * @property {number} pid 本进程号（锁 token 组成）
  * @property {NodeJS.Platform} platform 运行平台
  * @property {typeof nodeHomedir} homedir 用户目录读面
@@ -436,7 +436,7 @@ export function sanitizedCliEnv(deps, dshHome, extraEnv = {}) {
  */
 async function runCliProc(deps, bin, args, dshHome, extraEnv = {}, cwd) {
   const env = sanitizedCliEnv(deps, dshHome, extraEnv)
-  // callback 形态自包 Promise（bug 36064ba7，同族先例 bug 779422b0）：不用 promisify(execFile)——
+  // callback 形态自包 Promise（同族双判例）：不用 promisify(execFile)——
   // windows-hide-console 预载（本仓与官方 desktop 同形）替换 execFile 后不透传
   // util.promisify.custom，promisify 结果退化为裸 stdout 字符串，{ stdout, stderr } 解构得 undefined。
   return new Promise((resolveRun) => {
@@ -995,7 +995,7 @@ export async function killProcessTree(deps, pid) {
 }
 
 /**
- * 长命宿主进程定位（fix-7 缺陷 A——dsh CLI 是 Electron 启动器：拉起宿主后自身退出，
+ * 长命宿主进程定位（dsh CLI 是 Electron 启动器：拉起宿主后自身退出，
  * state 记启动器 pid 会导致身份核销判死）。从启动器 pid 出发 breadth-first 三层（深度
  * 上限 3），壳进程（cmd / conhost / powershell / pwsh）穿透不匹配，取第一个「存活 +
  * 命令行含 --profile web 且含该端口」的后代。找不到返回 null——调用侧不写状态、非零退出。
@@ -1033,7 +1033,7 @@ export function resolveHostPid(deps, launcherPid, port) {
 /**
  * dir 是否落在 root 内（含相等）。判据 = 规范化绝对路径的前缀 + 分隔符，win32 大小写不敏感。
  * 不用 `relative(root, dir)` 的字符串形态判：root 与 dir 分属不同盘符时它原样返回 dir 的绝对路径
- * （不以 `..` 开头），跨盘的外指目标会被误判为「在内」（bug c1d7c8c4——真机 home 在 Z 盘、
+ * （不以 `..` 开头），跨盘的外指目标会被误判为「在内」（真机 home 在 Z 盘、
  * 变异目标在 D 盘，联接扫描恒漏检）。前缀后必须跟分隔符：`<root>2` 不算在 `<root>` 内。
  * @param {string} root 根目录
  * @param {string} dir 待判目录
@@ -1093,7 +1093,7 @@ export function cloneIsolatedHome(deps, sourceHome, targetDir) {
   for (const entry of deps.fs.readdirSync(dir, { withFileTypes: true })) {
     const abs = join(dir, entry.name)
     // 联接判定走 lstat（junction / 符号链接对 lstat 呈 symlink）；命中即解析目标判越界，
-    // 不递归穿入其外部目标。越界判定走 isInsideDir——relative 形态判在跨盘符时失效（bug c1d7c8c4）。
+    // 不递归穿入其外部目标。越界判定走 isInsideDir——relative 形态判在跨盘符时失效判例。
     if (deps.fs.lstatSync(abs).isSymbolicLink()) {
       const target = deps.fs.readlinkSync(abs)
       const resolved = resolvePath(dirname(abs), target)
@@ -1295,7 +1295,7 @@ export async function installPackages(
 }
 
 /**
- * 启动前自选空闲端口（fix-6——身份核销要求命令行含实例端口，`--port 0` 永远只写
+ * 启动前自选空闲端口（身份核销要求命令行含实例端口，`--port 0` 永远只写
  * 字面 0）：listen(0, '127.0.0.1') 由系统分配，拿到端口即关服务器。net 经 deps 注入。
  * 取号与启动之间的端口被占属极小竞态，不做重试——宿主绑定失败按现有失败径非零退出。
  *
@@ -1324,7 +1324,7 @@ export async function pickFreePort(deps) {
 /**
  * 起 dsh web：`dsh --profile web --no-open --port <自选空闲端口>`，env 走 sanitizedCliEnv 定向隔离
  * home；Windows 垫片 shell 解析 + windowsHide；stdout/stderr 直接指向日志文件描述符
- * （fix-5 缺陷 B：不经管道——管道握在父进程事件循环上，CLI 永不退出），末行 JSON 打印
+ * （不经管道——管道握在父进程事件循环上，CLI 永不退出），末行 JSON 打印
  * 后 unref 让 CLI 自然退出；「未装载」判定由 verifyStartup 读日志文件承担。
  *
  * @param {HostDeps} deps 注入依赖
@@ -1349,7 +1349,7 @@ export function launchDshWeb(deps, { bin, port, dshHome, logFile }) {
 }
 
 /**
- * 静态校验（判据 = spec 一.15，bug 943ac1a9 裁决后改锚内容哈希）：六包冷启动解析路径均落
+ * 静态校验（判据 = spec 一.15，裁决后改锚内容哈希）：六包冷启动解析路径均落
  * 在隔离 profile 的 node_modules 内（pnpm 11 把 file: 依赖物化为隔离 profile 内的实体副本，
  * 解析路径必然在出包目录之外——不再以出包目录为闭包域），且各包已装物内容哈希与出包目录
  * 同包逐包一致（与出包同一哈希函数 packageContentHash）。违例逐包列报文：路径违例与
@@ -1514,7 +1514,7 @@ function failureOf(err) {
 }
 
 /**
- * up S1 出包单点（fix-5 缺陷 A——哈希序）：先出包到暂存目录 `out/.staging-<pid>-<now>`
+ * up S1 出包单点（哈希序）：先出包到暂存目录 `out/.staging-<pid>-<now>`
  * （assembleRelease 含 freshness 逐包构建，会改写 dist），构建完成后才计算内容哈希，
  * 再把暂存目录改名为 `out/<哈希前 12 位>`——哈希永远取自实际出包内容，源码刚改过的
  * 首次 up 不再失准。目标目录已存在 = 同内容重复 up：删除暂存、复用既有目录（不重复
@@ -1619,7 +1619,7 @@ export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
       pnpmBin,
       bundleDir,
     })
-    // S9：启动 + 120s 校验窗（fix-6——启动前自选空闲端口，--port 写真实值，state 同值）
+    // S9：启动 + 120s 校验窗（启动前自选空闲端口，--port 写真实值，state 同值）
     deps.fs.mkdirSync(paths.logsDir, { recursive: true })
     logFile = join(paths.logsDir, `boot-${String(deps.now())}.log`)
     const port = await pickFreePort(deps)
@@ -1661,7 +1661,7 @@ export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
         `校验失败：\n${verified.violations.map((v) => v.detail).join('\n')}`,
       )
     }
-    // S10：提取上线行 → 定位长命宿主 pid（fix-7 缺陷 A——state 不记短命启动器壳）→
+    // S10：提取上线行 → 定位长命宿主 pid（state 不记短命启动器壳）→
     // 写 state → 末行 JSON。任何失败都先回收本次启动的进程树，不写指向已亡进程的状态。
     let bootMatch = null
     for (const m of verified.output.matchAll(BOOT_URL_LINE)) bootMatch = m

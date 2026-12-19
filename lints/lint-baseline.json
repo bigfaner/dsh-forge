@@ -11,11 +11,11 @@
       }
     },
     "lints/lint-all.mjs": {
-      "sha256": "e6559b4ba60c2fcba1af65b741b4cdb2df1311195c6229a01bc08bb5e3df9af7",
+      "sha256": "b2bfd718009331c97345e02e445dd7357c6c0ee277de0b39c9d85cbf361decb6",
       "approved": {
-        "question": "bug 30680ac9 同缝第 2 次复发，沉淀机械拦截 lint-optional-service-access：为何修改 lint-all.mjs？",
-        "answer": "用户 2026-12-16 01:33（Asia/Shanghai）显式批准（经主会话转达）：「我允许修改必要的lint，我现在要睡觉了，事后报备即可」。主会话亲自落地：lint 链在 lint:imports 之后增 lint:optional-service-access 一步（AGENTS §4 链描述与 package.json 同名脚本同步）。",
-        "date": "2026-12-15"
+        "question": "新 lint lint-comment-task-id 接入根 lint 链：为何修改 lint-all.mjs？",
+        "answer": "同上条用户 2026-12-20 批准：lint:comment-task-id 一步插在 lint:comment-density 之后；链描述头注释同步。",
+        "date": "2026-12-19"
       }
     },
     "lints/lint-baseline.mjs": {
@@ -35,27 +35,27 @@
       }
     },
     "lints/lint-package-json.mjs": {
-      "sha256": "3722b2e0d3df308b5444f246cc8c3fff8fef4a726957261fd380a5b8fa679a74",
+      "sha256": "ec762e6307beb696eaf3939e330d461e4ad6c4ab86ea006c017f6980e4423cb9",
       "approved": {
-        "question": "lints/lint-package-json.mjs 以当前内容入哈希基线，是否批准？",
-        "answer": "批准（推荐）",
-        "date": "2026-12-07"
+        "question": "存量清零：剥除注释里的编号，为何修改 lint-package-json.mjs？",
+        "answer": "同上条用户 2026-12-20 批准的存量清零范围：仅剥注释里的 bug 编号（1 处），语义保留，规则本体零改动。",
+        "date": "2026-12-19"
       }
     },
     "lints/lint-platform.mjs": {
-      "sha256": "86374e45eaa61b508523c5778ca173313fc982c17ecb801f6abd8ad1d6b659bb",
+      "sha256": "b023dca0410f69d6b58b15f4a27ab44bb2d3074fb22814df0251473f0bfc81ae",
       "approved": {
-        "question": "lint-platform 扫描器不识别 shebang，导致新 lint 被误报。是否批准修复 lints/lint-platform.mjs？",
-        "answer": "用户回复（2026-12-08）：批准修复扫描器（推荐）——在 lint-platform.mjs 把 #! 行按注释处理，并补正负样例自证；批准复述记入基线。（bug 0213a160）",
-        "date": "2026-12-08"
+        "question": "存量清零：剥除注释里的编号，为何修改 lint-platform.mjs？",
+        "answer": "同上条用户 2026-12-20 批准的存量清零范围：仅剥注释里的 bug 编号（2 处），语义保留，规则本体零改动。",
+        "date": "2026-12-19"
       }
     },
     "lints/lint-selftest.mjs": {
-      "sha256": "c4fa7d9223c6a88fed7e69ebd3a7227123c02f2d7c9195c4e48cc657f44a59ae",
+      "sha256": "d8b434902b77f32775683907d921811752c6edd00391d81f50ea26b1e3495fb9",
       "approved": {
-        "question": "任务 forge-workbench-panorama/30：为 lint-imports 新禁令补正负样例自证，为何修改受保护的 lint-selftest.mjs？",
-        "answer": "同上一条追认（用户 2026-12-16 答复「采纳」）。范围 = 8 条夹具：业务目录引 page/layout/skeleton/数据通道/其他插件为负样例，detail/ 引业务目录为负样例，合法引用为正样例。自测全命中。",
-        "date": "2026-12-16"
+        "question": "task-id-lint 负样例自证接入 lint:selftest：为何修改 lint-selftest.mjs？",
+        "answer": "同上条用户 2026-12-20 批准：新增 3 条夹具（两条带编号注释的负样例 _lintneg_taskid_localid/_lintneg_taskid_ledger，一条数据字面量正样例 _lintpos_taskid_clean）与对应断言块；样例编号经插值拼出（本文件自身也受该 lint 扫描）。",
+        "date": "2026-12-19"
       }
     },
     "lints/lint-shell-spawn.mjs": {
@@ -99,11 +99,11 @@
       }
     },
     "lints/lint-git-head.mjs": {
-      "sha256": "7a7b5c11d34e827d1ec2f6aa3a38b1c532a4d76551be26d5657a6495e774a6ec",
+      "sha256": "c4c548ae89866ded6e504436d2ae33cc614d593e7c409b936f70d05f9b7db2fa",
       "approved": {
-        "question": "这是一条值得记进工作区约定的纪律：worker 不得检出提交，要对比历史用 git show 或 git diff <提交> -- <路径>。要我登记成一条 bug 并写进约定吗？",
-        "answer": "用户回复（2026-12-08）：记录bug，在本项目增加一条lint。新增 HEAD 归属守卫 lint-git-head.mjs（bug 36c1827e）；主会话按 lint-platform 规则把路径大小写归一移入 win32 判分支（if 块形态）、并把提示文案里的斜杠改写为「或」（绕开 lint-platform 扫描器 shebang 盲区，另行登记）后重算哈希。",
-        "date": "2026-12-08"
+        "question": "存量清零：剥除注释里的编号，为何修改 lint-git-head.mjs？",
+        "answer": "同上条用户 2026-12-20 批准的存量清零范围：仅剥头注释里的 bug 编号（1 处），语义保留，规则本体零改动。",
+        "date": "2026-12-19"
       }
     },
     "lints/lint-weak-assertions.mjs": {
@@ -123,11 +123,11 @@
       }
     },
     "lints/lint-comment-density.mjs": {
-      "sha256": "6d3f4cf4b5926192c924d4a1120210f43165e2859bc074c3a87665428692edc1",
+      "sha256": "9d208b49f7fd3cb32b57eb363f35363d9bf6d8c0a129f20ed5eaf2f327441619",
       "approved": {
-        "question": "是否批准修改 lints/lint-type-escape.mjs、lints/lint-comment-density.mjs、lints/lint-selftest.mjs：as never 与 <never> 判定、分类计数、追加 tests/e2e 扫描根、冻结目录登记白名单、自证夹具？",
-        "answer": "批准修改（2026-12-15 在 ask_user_question 选择「批准修改（推荐）」）。本卡（M13b 2.1）实际改动：collectScanFiles 加可选第二参 extraRoots（默认值等于现行 ['plugins','lib']，其余两条 lint 单参调用行为不变）；lint-type-escape.mjs 写基线入口补冻结目录登记白名单回调。NOTE：brief 中「不上线 as never 判定（归 2.1）」为笔误，应为归 2.2；本卡只做扩根参数、白名单回调与冻结登记，lints/lint-selftest.mjs 本卡未改动。",
-        "date": "2026-12-15"
+        "question": "存量清零：剥除注释里的编号，为何修改 lint-comment-density.mjs？",
+        "answer": "同上条用户 2026-12-20 批准的存量清零范围：仅剥注释内的 bug 编号（3 处），语义子句保留，规则本体零改动。",
+        "date": "2026-12-19"
       }
     },
     "lints/lint-long-function.mjs": {
@@ -152,6 +152,14 @@
         "question": "bug 29a7ab8e（Desktop 重启后工作台入口消失）：可选服务取法改为优先 ctx.inject 子 fiber。为何修改 lint-optional-service-access.mjs？",
         "answer": "用户 2026-12-16 01:33 显式批准修改必要的 lint（事后报备）；2026-12-16 11:30 明示口径「优先通过 ctx 调用具名服务，优先使用 inject」。主会话落地：declaredInjected 把运行期 ctx.inject([...], cb) 调用形也计为已声明注入边；头注释与报错文案改为「优先 ctx.inject 子 fiber 内具名直读，ctx.get 现查次之」。规则本体不变。",
         "date": "2026-12-16"
+      }
+    },
+    "lints/lint-comment-task-id.mjs": {
+      "sha256": "fb3274ce25f807ade8c3cca041b3272ac6719ded93f581200b92d6f03d18cb5c",
+      "approved": {
+        "question": "新增 lints/lint-comment-task-id.mjs：拦截注释里的任务号/排查编号（disc-N/fix-N/N-x/C-x/E-x/台账与 bug 编号），为何新增受保护 lint 文件？",
+        "answer": "用户 2026-12-20 经 ask_user_question 批准新增（受保护文件改动）：注释里写任务号/排查编号已两次复发（R6 清过一次、性能批又新引入），AGENTS §1.11 同类错误复发即沉淀机械拦截；oxlint/eslint 生态无现成规则（注释文本 + 项目词表形态无法表达），自写 lint 进 lints/ 并接入根 lint 链，负样例自证接入 lint:selftest。",
+        "date": "2026-12-19"
       }
     }
   }

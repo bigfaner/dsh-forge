@@ -1,7 +1,7 @@
 // e2e 知识面自持库访问面（knowledge-stage1-foundation 1.8——core 知识域退役后 kb 预置
 // 通道）：打开 knowledge 插件自持库 + 热度事件预置/索引零行化（recall_logs 携
 // project_id；WAL 活写兼容 app 在场）。
-// fix-1（v4 schema 对齐）：注册表 projects → knowledge_registry（含 v3 project_id 列）；
+// v4 schema 对齐轮：注册表 projects → knowledge_registry（含 v3 project_id 列）；
 // knowledge_entries 改全局 slug id 键（无 ws_path 列）——热度预置按 title 查 rowid
 //（recall_logs.entry_id = 新表 rowid——service.ts ENTRY_COLUMNS 同口径），索引零行化
 // 按注册行 knowledge_dir 域清 entries/versions/fts（service.projectEntryIds 同口径 JS

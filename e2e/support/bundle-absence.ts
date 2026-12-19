@@ -1,4 +1,4 @@
-// CT-NPM-03 零缺席判据（bug 47af0d8c · fix-8 收窄）——区分「合法 pending」与「真缺席」。
+// CT-NPM-03 零缺席判据（收窄轮）——区分「合法 pending」与「真缺席」。
 //
 // 背景：原锚 `stderr.includes('@dsh-forge')` 过宽，命中宿主激活诊断
 // 「N entries did not activate … (@dsh-forge/x): pending (waiting for service …)」——
@@ -11,7 +11,7 @@
 // - 真缺席（判 FAIL）：did not activate 块内非 pending 的 @dsh-forge entry 行
 //   （import 失败/解析失败/装载失败），以及任意 failed to import / 模块解析失败线索行。
 //
-// 锚定纪律（fix-4/fix-6/fix-7 同族）：锚稳定行为（五件解析装载 + 版本双校验），
+// 锚定纪律（同族判例）：锚稳定行为（五件解析装载 + 版本双校验），
 // 不锁宿主背板形态（headless/web 背板差异、pending 服务清单随宿主 profile 变化不触发断言翻转）。
 
 /** 合法 pending entry 行（等待宿主服务——装载本体存活，非缺席） */

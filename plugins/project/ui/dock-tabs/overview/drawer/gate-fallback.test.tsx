@@ -1,4 +1,4 @@
-// gate-task-type-retirement 补钉（bug 3fde75bc 覆盖真空）：历史 gate 行（词表外旧值）
+// gate-task-type-retirement 补钉（覆盖真空）：历史 gate 行（词表外旧值）
 // 在 drawer 读面的回落——简要形态类型行直渲原串 `gate` + 壳色族类回落 generic 中性；
 // 时间线不含质量门现状条目（kind 'gate' 已退役）、事件流渲染零抛错。
 // 渲染面 = renderToStaticMarkup（drawer/index.test.tsx、timeline.test.tsx 同形制）。

@@ -3,7 +3,7 @@
 // e2e spec sidebar-loop-tri-state-1-6 改调 helper 兼作验收旅程，不在此重复。
 import { describe, expect, it, vi } from 'vitest'
 
-// realpathSync.native 打桩（test-strategy §4.3——bug 9d2905a4 防回归点：双侧归一）
+// realpathSync.native 打桩（test-strategy §4.3——防回归点：双侧归一）
 const realpathImpl = vi.hoisted(() => ({ fn: (p: string): string => p }))
 vi.mock('node:fs', () => ({
   realpathSync: { native: (p: string) => realpathImpl.fn(p) },
