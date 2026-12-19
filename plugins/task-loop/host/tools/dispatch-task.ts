@@ -496,6 +496,7 @@ async function dispatchTaskRun(
   }
   const projectKey = deps.resolveProjectKey(exec)
   const { driver, registry } = deps.loop
+  await deps.loop.ensureAwaitingRebuilt?.() // N-5① 懒重建——读等待处理册前触发
   const pool = await poolSnapshotOf(deps, projectKey, slug)
   const source: ContainerRef = { slug }
 

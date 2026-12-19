@@ -413,7 +413,7 @@ export interface TaskLoopAssembly {
   readonly projectKeyOfCwd: (workspaceDir: string) => string
   /**
    * 循环登记表（双册单例——活循环册 + 等待处理册）：驱动器/工具壳消费活循环册；
-   * 启动重建径把等待处理的登记写回等待处理册（reconcile 内）。
+   * 等待处理的登记由懒重建径（ensureRebuilt——首次消费时点）写回等待处理册。
    */
   readonly registry: LoopAwaitingRegistry
   /**
@@ -423,6 +423,9 @@ export interface TaskLoopAssembly {
   readonly settings?: Pick<ForgeSettingsService, 'get'>
   /** 启动对账（reconcileInterrupted 全域——fail-soft 降级不阻载，诊断留痕）。 */
   readonly reconcile: () => Promise<void>
+  /** 等待处理登记懒重建（N-5①——启动期零重建）：幂等 memoized，首调扫描重建入册。
+   *  消费点 = 等待处理册读数方（dispatch_task / stop_task_loop / task_stats）读前 await。 */
+  readonly ensureRebuilt: () => Promise<void>
   /** 库句柄关闭（插件 disposer 透传）。 */
   readonly dispose: () => void
 }
@@ -692,7 +695,8 @@ export function assembleTaskLoopServices(
     ...(retroMaterialsOf !== undefined ? { retroMaterialsOf } : {}),
     projectKeyOfCwd,
     registry,
-    reconcile: reconcileOf(db, tasks, rebuildAwaiting, diag),
+    reconcile: reconcileOf(db, tasks, diag),
+    ensureRebuilt: memoizedAwaitingRebuild(rebuildAwaiting),
     dispose(): void {
       detachLogListener?.()
       db.db.close()
@@ -700,11 +704,10 @@ export function assembleTaskLoopServices(
   }
 }
 
-/** 启动对账（装配时点进程内循环登记表恒空 = registryEmpty true）+ 重建步追加 */
+/** 启动对账（reconcileInterrupted 全域；重建登记已拆出为懒径 ensureRebuilt） */
 function reconcileOf(
   db: DomainDb,
   tasks: TasksService,
-  rebuildAwaiting: () => Promise<void>,
   diag?: AssemblyDiag,
 ): () => Promise<void> {
   return async (): Promise<void> => {
@@ -720,8 +723,17 @@ function reconcileOf(
         )
       }
     }
-    // 重建步（对账后追加）：等待处理的登记按 loop-state 重建
-    await rebuildAwaiting()
+  }
+}
+
+/** 懒重建 memoized 包装（首次调用执行、在途共享、此后零操作——幂等单次语义） */
+function memoizedAwaitingRebuild(
+  rebuildAwaiting: () => Promise<void>,
+): () => Promise<void> {
+  let done: Promise<void> | undefined
+  return (): Promise<void> => {
+    done ??= rebuildAwaiting()
+    return done
   }
 }
 
@@ -939,7 +951,7 @@ function emitLoopRebuildLog(
 }
 
 /**
- * 启动重建等待处理的登记（reconcile 对账后追加步）：
+ * 等待处理登记懒重建（N-5①——首次消费时点执行，启动期零重建）：
  * 逐容器（task_tasks 去重枚举）读 dispatch.jsonl 取最后一条 loop-state——
  * · finish-all/timeout/halt/suspend：重建为等待处理的登记，发起会话与接管集取自事件；
  * 计数（taskStats）、阻塞信息（blocked 结算行 + 任务目录派生）与飞轮指标
@@ -948,9 +960,7 @@ function emitLoopRebuildLog(
  * · 容器内循环来源的已挂起任务不论 verb 一律入 rebuild.leftoverSuspended（循环级「遗留」行）；
  * · startup/stop/无事件：不重建。
  * 多条登记按事件时间先后排序入册；全径 fail-soft——单容器失败 warn 留痕不阻载。
- * loop-rebuild 状态日志：逐容器发射缝在场即发一条
- * 容器、最后一条 loop-state 的 verb 与 scenario、是否重建；不产生诊断日志（落盘前提
- * 缺席的告警归写者既有径）。
+ * loop-rebuild 状态日志逐容器一条（发射缝在场即发；不产生诊断日志）。
  */
 /** 候选登记行（容器 + 事件时间 + 容器目录——入册排序键） */
 interface RebuildCandidate {

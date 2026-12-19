@@ -405,8 +405,8 @@ function forgeNotifyEmittersOf(input: ToolFamilyAssemblyInput): {
 }
 
 /**
- * 循环内核单装接线（registry 双册单例 = services.registry——重建径
- * （default-assembly reconcile）写等待处理册与工具壳门控/注入消费面必须是同一实例）：
+ * 循环内核单装接线（registry 双册单例 = services.registry——懒重建径
+ * （default-assembly ensureRebuilt）写等待处理册与工具壳门控/注入消费面必须是同一实例）：
  * narrator（指引读缝装配）、triage
  * （两信号同源 recurrence face）与 createLoopDriver 全量 deps。forgeEvents 在场时逐员包
  * execute 的目录记忆缝不在本段（工具清单阶段）——本段只内核。
@@ -583,6 +583,8 @@ function toolDefinitionsOf(deps: {
   readonly loop: {
     driver: LoopDriver
     registry: LoopAwaitingRegistry
+    /** 等待处理登记懒重建触发缝（N-5①——读等待处理册前先触发） */
+    ensureAwaitingRebuilt: () => Promise<void>
     events?: NonNullable<TaskLoopAssembly['forgeEvents']>
     containerDirOf?: TaskLoopAssembly['containerDirOf']
     diag?: ForgeDiagEmitFace
@@ -619,12 +621,12 @@ function toolDefinitionsOf(deps: {
       expertQueryEmitOf: deps.expertQueryEmitOf,
     }),
     createListTasksTool({ verbDeps, resolveProjectKey }),
-    // 循环清单读缝（registry 双册单例 + 编排链提示
-    // 与通知径同参；每次调用现查不缓存；diagEmit = 兜底 warn 缝。缺席 = loops 恒空零行为变化）
+    // 循环清单读缝（registry 双册单例，每次现查；缺席 = loops 恒空零行为变化）
     createTaskStatsTool({
       verbDeps,
       resolveProjectKey,
       registry: loop.registry,
+      ensureAwaitingRebuilt: loop.ensureAwaitingRebuilt,
       ...(deps.diagEmit !== undefined ? { diag: deps.diagEmit } : {}),
     }),
     createTransitionTaskTool({ verbDeps, resolveProjectKey, loop }),
@@ -782,6 +784,7 @@ export function assembleTaskLoopToolFamily(
   const loop = {
     driver,
     registry,
+    ensureAwaitingRebuilt: services.ensureRebuilt,
     ...(services.forgeEvents !== undefined
       ? { events: services.forgeEvents }
       : {}),

@@ -229,7 +229,7 @@ async function seedContainer(harness: Harness, slug: string): Promise<void> {
   })
 }
 
-describe('重启重建等待处理的登记（装配 reconcile 重建步）', () => {
+describe('重启重建等待处理的登记（懒重建径 ensureRebuilt）', () => {
   it('AC1 · finish-all 最后一条 → 重建为等待处理：发起/接管取自事件，计数与飞轮现算入登记', async () => {
     const harness = build()
     await seedContainer(harness, 'rebuild-finish')
@@ -240,7 +240,7 @@ describe('重启重建等待处理的登记（装配 reconcile 重建步）', ()
       ownerSessionId: OWNER,
       takeoverSessions: [TAKER],
     })
-    await harness.services.reconcile()
+    await harness.services.ensureRebuilt()
     const record = harness.registry.awaitingBySlug('rebuild-finish')
     if (record === undefined)
       throw new Error('expected awaiting record: rebuild-finish')
@@ -282,7 +282,7 @@ describe('重启重建等待处理的登记（装配 reconcile 重建步）', ()
       ownerSessionId: OWNER,
       takeoverSessions: [],
     })
-    await harness.services.reconcile()
+    await harness.services.ensureRebuilt()
     const suspendRecord = harness.registry.awaitingBySlug('rebuild-suspend')
     if (suspendRecord === undefined)
       throw new Error('expected awaiting record: rebuild-suspend')
@@ -337,7 +337,7 @@ describe('重启重建等待处理的登记（装配 reconcile 重建步）', ()
       ownerSessionId: OWNER,
       takeoverSessions: [],
     })
-    await harness.services.reconcile()
+    await harness.services.ensureRebuilt()
     const leftoverRecord = harness.registry.awaitingBySlug('rebuild-leftover')
     if (leftoverRecord === undefined)
       throw new Error('expected awaiting record: rebuild-leftover')
@@ -364,7 +364,7 @@ describe('重启重建等待处理的登记（装配 reconcile 重建步）', ()
       ownerSessionId: OWNER,
       takeoverSessions: [],
     })
-    await harness.services.reconcile()
+    await harness.services.ensureRebuilt()
     expect(harness.registry.awaitingAll()).toEqual([])
     harness.services.dispose()
   })
@@ -393,7 +393,7 @@ describe('重启重建等待处理的登记（装配 reconcile 重建步）', ()
       ownerSessionId: OWNER,
       takeoverSessions: [],
     })
-    await harness.services.reconcile()
+    await harness.services.ensureRebuilt()
     // 最后一条 loop-state 为 stop → 不重建（不跳过它去捞更早的 suspend）
     expect(harness.registry.awaitingAll()).toEqual([])
     harness.services.dispose()
@@ -409,7 +409,7 @@ describe('重启重建等待处理的登记（装配 reconcile 重建步）', ()
       ownerSessionId: OWNER,
       takeoverSessions: [TAKER],
     })
-    await harness.services.reconcile()
+    await harness.services.ensureRebuilt()
     expect(harness.services.forgeEvents?.dirOf(OWNER)).toBe(
       harness.containerDir,
     )
@@ -459,7 +459,7 @@ describe('重启重建等待处理的登记（装配 reconcile 重建步）', ()
       ownerSessionId: OWNER,
       takeoverSessions: [],
     })
-    await harness.services.reconcile()
+    await harness.services.ensureRebuilt()
     // 越阈判定与 threshold 落值读 settings 当前值（2）——非默认 6
     const thresholdRecord = harness.registry.awaitingBySlug(slug)
     if (thresholdRecord === undefined)
@@ -485,7 +485,7 @@ describe('重启重建等待处理的登记（装配 reconcile 重建步）', ()
         ownerSessionId: OWNER,
         takeoverSessions: [],
       })
-      await harness.services.reconcile()
+      await harness.services.ensureRebuilt()
       const fallbackRecord = harness.registry.awaitingBySlug(slug)
       if (fallbackRecord === undefined)
         throw new Error(`expected awaiting record: ${slug}`)
@@ -518,7 +518,7 @@ describe('重启重建等待处理的登记（装配 reconcile 重建步）', ()
       ownerSessionId: OWNER,
       takeoverSessions: [],
     })
-    await harness.services.reconcile()
+    await harness.services.ensureRebuilt()
     expect(harness.registry.awaitingAll().map((r) => r.source.slug)).toEqual([
       slugEarly,
       slugLate,
@@ -645,11 +645,9 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     h.services.set('forgeSettings', {
       get: async () => ({ flywheel: { reviewWaveThreshold: threshold } }),
     })
-    // 第一次装配：重建阈值取设置当前值（2 波即越阈——非默认 6）
+    // 第一次装配：重建阈值取设置当前值（2 波即越阈——非默认 6）；重建为懒径，显式触发
     const first = apply(h.ctx, home, tasksHome)
-    await vi.waitFor(() =>
-      expect(first.registry.awaitingBySlug(SLUG)).toBeInstanceOf(Object),
-    )
+    await assemblyCapture.last?.ensureRebuilt()
     const firstRecord = first.registry.awaitingBySlug(SLUG)
     if (firstRecord === undefined)
       throw new Error('expected awaiting record after first apply')
@@ -662,9 +660,7 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     // 改设置（core 单门改完即生效语义——重建读面每消费点现查不缓存）后重启重建 → 阈值随之变化
     threshold = 5
     const second = apply(h.ctx, home, tasksHome)
-    await vi.waitFor(() =>
-      expect(second.registry.awaitingBySlug(SLUG)).toBeInstanceOf(Object),
-    )
+    await assemblyCapture.last?.ensureRebuilt()
     const secondRecord = second.registry.awaitingBySlug(SLUG)
     if (secondRecord === undefined)
       throw new Error('expected awaiting record after second apply')
@@ -681,9 +677,7 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     const tasksHome = tempRoot('task-loop-live-')
     await seed(home, tasksHome)
     const only = apply(createAssemblyCtx().ctx, home, tasksHome)
-    await vi.waitFor(() =>
-      expect(only.registry.awaitingBySlug(SLUG)).toBeInstanceOf(Object),
-    )
+    await assemblyCapture.last?.ensureRebuilt()
     const onlyRecord = only.registry.awaitingBySlug(SLUG)
     if (onlyRecord === undefined)
       throw new Error('expected awaiting record with settings absent')

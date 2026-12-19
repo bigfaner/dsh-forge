@@ -147,6 +147,7 @@ export function createStopTaskLoopTool(
       )
     }
     const { driver, registry } = deps.loop
+    await deps.loop.ensureAwaitingRebuilt?.() // N-5① 懒重建——读等待处理册前触发
     const record =
       targetSlug !== undefined
         ? registry.bySlug(targetSlug)
