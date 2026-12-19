@@ -9,9 +9,10 @@
 // · 豁免键逐条带理由（见 RULE_A_EXTRA_EXEMPT / RULE_B_CONSTANT_EXEMPT）——capture 样本
 //   未含的判别联合变体键、客户端窄面 DTO 不消费的宿主键、lib-api 镜像缺键（漂移已登记）。
 // capture 自身经 WireLoose 投影 satisfies 契约类型（lib/api 宿主契约 / 客户端窄面 DTO）
-// 防 capture 自身漂移——JSON 模块导入把字符串字面量宽化为 string（TS resolveJsonModule
-// 语义），词表窄化不经编译面复核，结构面（必填键缺失/标量类型漂移）仍编译红。
-// DTO 演进时重采集：node scripts/capture-wire-faces.mjs（隔离宿主端点直调）。
+// 防 capture 自身漂移——capture 为键集投影形态（标量 = 类型名占位），标量种别/词表校验
+// 随值剥除不经编译面复核，结构面（必填键缺失/嵌套形态漂移）仍编译红。
+// capture 为键集投影形态（对象留键、数组留一个元素形态、标量记类型名），采集经
+// node scripts/capture-wire-faces.mjs（隔离宿主端点直调）；DTO 演进时重采集。
 import { describe, expect, it } from 'vitest'
 import type { BugCard, BugWorkbenchPage } from '@dsh-forge/lib-api/dto/bugs'
 import type {
@@ -54,13 +55,17 @@ import worktreeResolve from './wire-captures/worktree.resolve.json'
 
 // ── capture satisfies 契约类型（防 capture 自身漂移；编译期钉住，引用保活）──────────
 
-/** 契约类型逐词宽化投影：字面量词表 → 基元标量（JSON 模块导入同宽化），结构面保持原形 */
+/**
+ * 契约类型键面投影：标量 → 占位标量并集（capture 为键集投影形态——标量已是类型名占位，
+ * 标量种别/词表校验随值剥除，结构面【必填键在场、对象/数组嵌套形态】保持编译期检查）
+ */
+type WireScalar = string | number | boolean
 type WireLoose<T> = T extends boolean
-  ? boolean
+  ? WireScalar
   : T extends number
-    ? number
+    ? WireScalar
     : T extends string
-      ? string
+      ? WireScalar
       : T extends readonly (infer Element)[]
         ? readonly WireLoose<Element>[]
         : T extends object
@@ -198,6 +203,67 @@ function reconcileKeys(
   return violations
 }
 
+// ── dirs.facts 改名契约（原始出方键 ↔ 客户端 face 键，remote-faces dirFacts 同源）────
+//
+// 客户端 face（WorkbenchDirFactRow）对 wire 原始出方（DirFactRow）做键改名投影——
+// 改名面在此声明为契约并与 capture 原始键机械对账：wire 出方键漂移（改名/新增/删除）
+// 一律红；reachable 为客户端派生键（dir !== null），capture 无对应 wire 键，如实声明。
+
+const DIRS_WIRE_KEY_RENAME: Readonly<Record<string, string>> = {
+  dirKey: 'dirKey',
+  description: 'label',
+  dir: 'path',
+}
+
+const DIRS_CLIENT_DERIVED_KEYS: readonly string[] = ['reachable']
+
+/** dirs.facts 改名契约对账：返回违例描述清单（空 = 对账通过） */
+function reconcileDirsKeys(
+  fixture: JsonValue,
+  capture: JsonValue,
+): readonly string[] {
+  const fixtureBucket = bucketsOf(fixture).get('')
+  const captureBucket = bucketsOf(capture).get('')
+  const violations: string[] = []
+  if (fixtureBucket === undefined)
+    return ['夹具 dirs.facts 行集为空——无形态可对账']
+  if (captureBucket === undefined)
+    return ['capture dirs.facts 行集为空——采集面无形态可对账']
+  const renameTargets = new Set(Object.values(DIRS_WIRE_KEY_RENAME))
+  const derived = new Set(DIRS_CLIENT_DERIVED_KEYS)
+  // capture 原始出方键必须全部被改名契约声明（未声明 = wire 出方键漂移——新增/改名）
+  for (const [key, count] of captureBucket.keys) {
+    const target = DIRS_WIRE_KEY_RENAME[key]
+    if (target === undefined) {
+      violations.push(
+        `capture 原始键 /${key} 未在改名契约声明（wire 出方键漂移）`,
+      )
+      continue
+    }
+    // 契约声明的 wire 键其映射目标必须真实出现在夹具（capture 恒在 → 夹具恒出）
+    const fixtureCount = fixtureBucket.keys.get(target) ?? 0
+    if (count === captureBucket.total && fixtureCount !== fixtureBucket.total)
+      violations.push(
+        `capture 恒在键 /${key}（映射目标 /${target}）夹具${fixtureCount === 0 ? '缺失' : '非恒出'}（${String(fixtureCount)}/${String(fixtureBucket.total)}）`,
+      )
+    else if (fixtureCount === 0)
+      violations.push(`capture 键 /${key} 的映射目标 /${target} 夹具缺失`)
+  }
+  // 改名契约声明的 wire 源键必须全部在 capture 出现（capture 恒在键删除 = 键漂移）
+  for (const source of Object.keys(DIRS_WIRE_KEY_RENAME)) {
+    if (!captureBucket.keys.has(source))
+      violations.push(
+        `capture 缺改名契约声明的 wire 键 /${source}（恒在键漂移）`,
+      )
+  }
+  // 夹具键必须要么是契约映射目标、要么是声明的客户端派生键
+  for (const [key] of fixtureBucket.keys) {
+    if (renameTargets.has(key) || derived.has(key)) continue
+    violations.push(`夹具键 /${key} 既非改名契约目标也非声明的派生键`)
+  }
+  return violations
+}
+
 // ── 豁免登记（逐条带理由；capture 重采集后应复核）───────────────────────────────
 
 /** Rule A 豁免（夹具键 capture 未携带——判别联合变体 / 客户端窄面镜像 / 镜像漂移已登记） */
@@ -214,6 +280,14 @@ const RULE_A_EXTRA_EXEMPT: Readonly<Record<string, readonly string[]>> = {
   ],
   // capture 样本当日 acAlignment 空集（对齐行随登记态变化）——夹具保留真实形态回归锚（三条未覆盖）
   'specs.milestoneDetail': ['/acAlignment'],
+  // 键集投影数组留一个元素形态——首行 spec 未挂里程碑；真实集内其余行携带
+  // （milestone 为 WorkbenchSpecCardDto 合法可选键，夹具形态回归锚保留）
+  'specs.list': [
+    '/milestone',
+    '/milestone/title',
+    '/milestone/seq',
+    '/milestone/roadmapTitle',
+  ],
   // 宿主出方 container 仅 {slug}；lib-api TaskDetail 镜像必填 kind/title（漂移已登记，镜像对齐后收窄）
   'tasks.detail': ['/container/kind', '/container/title'],
 }
@@ -252,8 +326,10 @@ const RULE_B_CONSTANT_EXEMPT: Readonly<Record<string, readonly string[]>> = {
   'specs.docTree': ['/root/specSlug'],
   // WorkbenchSpecDetailDto 窄面不含 doc/transitions（宿主读面恒出——窄面外）
   'specs.detail': ['/doc', '/transitions'],
-  // lib-api TaskCard 镜像缺 containerSlug（宿主 TaskCard 恒出——漂移同 tasks.detail 族）
-  'tasks.list': ['/containerSlug'],
+  // lib-api TaskCard 镜像缺 containerSlug（宿主 TaskCard 恒出——漂移同 tasks.detail 族）；
+  // 键集投影数组留一个元素形态——首行任务卡携带的 priority/sourceTask 可选键
+  // （真实集内非恒出，投影后呈恒出假象），夹具 TaskCard 窄面不消费
+  'tasks.list': ['/containerSlug', '/priority', '/sourceTask'],
   // lib-api TaskDetail/TaskRecordEntry 镜像缺 containerSlug/brief/scope/loopSourced（同族漂移）
   'tasks.detail': [
     '/containerSlug',
@@ -285,15 +361,12 @@ interface FaceCase {
   readonly face: string
   readonly fixture: () => Promise<JsonValue>
   readonly capture: JsonValue
+  /** 非默认键集对账引擎的对账（如 dirs.facts 改名契约）——缺省走 reconcileKeys */
+  readonly reconcile?: (
+    fixture: JsonValue,
+    capture: JsonValue,
+  ) => readonly string[]
 }
-
-interface DirFactWireRow {
-  readonly dirKey: string
-  readonly dir: string | null
-  readonly description: string
-}
-
-const dirFactRows: readonly DirFactWireRow[] = dirsFacts
 
 const FACE_CASES: readonly FaceCase[] = [
   {
@@ -418,17 +491,11 @@ const FACE_CASES: readonly FaceCase[] = [
     capture: normalize(projectsList),
   },
   {
-    // dirs 读面经 remote-faces dirFacts 同映射（description→label、dir→path/reachable）
+    // dirs 读面经 remote-faces dirFacts 键改名投影——capture 消费原始出方，改名面契约对账
     face: 'dirs.facts',
     fixture: async () => normalize(await handles.dirs.facts(PROJECT)),
-    capture: normalize(
-      dirFactRows.map((row) => ({
-        dirKey: row.dirKey,
-        label: row.description,
-        path: row.dir ?? '',
-        reachable: row.dir !== null,
-      })),
-    ),
+    capture: normalize(dirsFacts),
+    reconcile: reconcileDirsKeys,
   },
 ]
 
@@ -442,12 +509,15 @@ describe('wire-captures 键集对账（夹具读面 ↔ 真机采集）', () => 
   for (const faceCase of FACE_CASES) {
     it(`键集对账：${faceCase.face}`, async () => {
       const fixture = await faceCase.fixture()
-      const violations = reconcileKeys(
-        fixture,
-        faceCase.capture,
-        exemptSetOf(RULE_A_EXTRA_EXEMPT, faceCase.face),
-        exemptSetOf(RULE_B_CONSTANT_EXEMPT, faceCase.face),
-      )
+      const violations =
+        faceCase.reconcile !== undefined
+          ? faceCase.reconcile(fixture, faceCase.capture)
+          : reconcileKeys(
+              fixture,
+              faceCase.capture,
+              exemptSetOf(RULE_A_EXTRA_EXEMPT, faceCase.face),
+              exemptSetOf(RULE_B_CONSTANT_EXEMPT, faceCase.face),
+            )
       expect(violations, `${faceCase.face} 键集对账违例`).toEqual([])
     })
   }

@@ -1,30 +1,9 @@
 [
   {
-    "id": "924e640d-348c-42e5-90b6-1fa76aff6ad5",
-    "workspaceId": "bf4f790d-de63-49fa-b05a-214428986f94",
-    "name": "dsh-forge",
-    "wsPath": "Z:\\project\\dsh\\dsh-forge",
-    "archived": false
-  },
-  {
-    "id": "2db6e4fe-bfcf-41b9-8c3e-061bf545ca9b",
-    "workspaceId": "b56a6559-5914-4573-95d3-fbffec5ce210",
-    "name": "marry",
-    "wsPath": "Z:\\marry",
-    "archived": false
-  },
-  {
-    "id": "7da39912-e647-4dc0-9f54-2f026a49f38b",
-    "workspaceId": "42d190c3-a7b0-45a9-8842-80f658909d61",
-    "name": "forge-studio",
-    "wsPath": "Z:\\project\\dsh\\forge-studio",
-    "archived": false
-  },
-  {
-    "id": "85eea76c-ed7f-4bec-b69c-bc744eb6828b",
-    "workspaceId": "0c3e07ee-b5d1-4378-bdd3-f2f62bbf4216",
-    "name": "proj",
-    "wsPath": "Z:\\project\\dsh\\forge-studio\\.forge\\tmp\\dispatch-e2e\\proj",
-    "archived": false
+    "id": "string",
+    "workspaceId": "string",
+    "name": "string",
+    "wsPath": "string",
+    "archived": "boolean"
   }
 ]

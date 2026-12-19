@@ -1,134 +1,26 @@
 {
   "marks": [
     {
-      "mark": "review-wave-N",
-      "waveSeq": 1,
-      "createdAt": "2026-12-16T11:33:19Z",
-      "baseCommitHash": "cbfe580755db574acebe9ef043b932976978707e",
-      "tasksTotal": 11,
-      "commitsTotal": 11,
-      "fixesTotal": 0,
-      "evidenceDebtsTotal": 0
-    },
-    {
-      "mark": "review-wave-N",
-      "waveSeq": 2,
-      "createdAt": "2026-12-17T04:00:27Z",
-      "baseCommitHash": "bd5cb727",
-      "tasksTotal": 40,
-      "commitsTotal": 35,
-      "fixesTotal": 10,
-      "evidenceDebtsTotal": 0
-    },
-    {
-      "mark": "review-wave-N",
-      "waveSeq": 3,
-      "createdAt": "2026-12-17T07:46:33Z",
-      "baseCommitHash": "682ff75f7c2fd63e0d3c6279eaa0a85778934232",
-      "tasksTotal": 47,
-      "commitsTotal": 41,
-      "fixesTotal": 17,
-      "evidenceDebtsTotal": 0
-    },
-    {
-      "mark": "first-pass-complete",
-      "createdAt": "2026-12-17T16:54:56Z",
-      "baseCommitHash": "858da1f7acebd6702de19caf90ab5ad475665157",
-      "tasksTotal": 59,
-      "commitsTotal": 50,
-      "fixesTotal": 27,
-      "evidenceDebtsTotal": 0
-    },
-    {
-      "mark": "retro-done",
-      "createdAt": "2026-12-17T17:07:50Z",
-      "baseCommitHash": "858da1f7acebd6702de19caf90ab5ad475665157",
-      "tasksTotal": 59,
-      "commitsTotal": 50,
-      "fixesTotal": 27,
-      "evidenceDebtsTotal": 0
-    },
-    {
-      "mark": "review-wave-N",
-      "waveSeq": 4,
-      "createdAt": "2026-12-18T04:16:12Z",
-      "baseCommitHash": "2d9d86f348f4e6ea0ceb5ed2541b1e8bc41b6e9d",
-      "tasksTotal": 62,
-      "commitsTotal": 53,
-      "fixesTotal": 28,
-      "evidenceDebtsTotal": 0
-    },
-    {
-      "mark": "review-wave-N",
-      "waveSeq": 5,
-      "createdAt": "2026-12-18T05:59:00Z",
-      "baseCommitHash": "d0db9bacb072a5789d4e844d14cdaf9d9d40c222",
-      "tasksTotal": 64,
-      "commitsTotal": 55,
-      "fixesTotal": 30,
-      "evidenceDebtsTotal": 0
-    },
-    {
-      "mark": "review-wave-N",
-      "waveSeq": 6,
-      "createdAt": "2026-12-18T09:04:10Z",
-      "baseCommitHash": "9299fb05adfdd44911290cb9f7a60fe81f4f9b06",
-      "tasksTotal": 65,
-      "commitsTotal": 56,
-      "fixesTotal": 31,
-      "evidenceDebtsTotal": 0
-    },
-    {
-      "mark": "review-wave-N",
-      "waveSeq": 7,
-      "createdAt": "2026-12-18T12:11:03Z",
-      "baseCommitHash": "88c28c229c732744e0e816d8d22453b1824aeeef",
-      "tasksTotal": 66,
-      "commitsTotal": 57,
-      "fixesTotal": 32,
-      "evidenceDebtsTotal": 0
-    },
-    {
-      "mark": "review-wave-N",
-      "waveSeq": 8,
-      "createdAt": "2026-12-18T14:11:39Z",
-      "baseCommitHash": "a802a2447f3453326ee13e86395c34bbb2157189",
-      "tasksTotal": 68,
-      "commitsTotal": 59,
-      "fixesTotal": 34,
-      "evidenceDebtsTotal": 0
-    },
-    {
-      "mark": "review-wave-N",
-      "waveSeq": 9,
-      "createdAt": "2026-12-18T15:45:58Z",
-      "baseCommitHash": "00472d576fd15838047b60dea51b09b11c5428a9",
-      "tasksTotal": 69,
-      "commitsTotal": 60,
-      "fixesTotal": 35,
-      "evidenceDebtsTotal": 0
-    },
-    {
-      "mark": "review-wave-N",
-      "waveSeq": 10,
-      "createdAt": "2026-12-18T16:59:42Z",
-      "baseCommitHash": "861b8f61bf34a467bd9a5aa5c8aa40e59da4a7fc",
-      "tasksTotal": 69,
-      "commitsTotal": 60,
-      "fixesTotal": 35,
-      "evidenceDebtsTotal": 0
+      "mark": "string",
+      "waveSeq": "number",
+      "createdAt": "string",
+      "baseCommitHash": "string",
+      "tasksTotal": "number",
+      "commitsTotal": "number",
+      "fixesTotal": "number",
+      "evidenceDebtsTotal": "number"
     }
   ],
   "metrics": {
-    "firstPassRate": 0.8309859154929577,
-    "reworkRatio": 0.13953488372093023,
-    "reviewWaves": 10,
-    "fixDensity": 0.07042253521126761
+    "firstPassRate": "number",
+    "reworkRatio": "number",
+    "reviewWaves": "number",
+    "fixDensity": "number"
   },
   "counts": {
-    "tasks": 75,
-    "settled": 71,
-    "blocked": 16,
-    "bugs": 0
+    "tasks": "number",
+    "settled": "number",
+    "blocked": "number",
+    "bugs": "number"
   }
 }

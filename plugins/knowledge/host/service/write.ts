@@ -169,7 +169,7 @@ function hashFallback(seed: string): string {
 export type SlugSource = 'title' | 'slug-hint' | 'keywords' | 'fallback'
 
 /** slug 生成链：无 CJK title 规范化 → slug_hint → keywords → 域前缀短哈希兜底；
- * 含 CJK 的 title 不抽词（混排标题塌缩单个英文泛化词判例——台账 c8e718a0）；每级产物空落下一级。 */
+ * 含 CJK 的 title 不抽词（混排标题经 slugify 会塌缩成单个英文泛化词，丢 title 全貌）；每级产物空落下一级。 */
 export function generateSlugBase(q: {
   title: string
   slugHint?: string

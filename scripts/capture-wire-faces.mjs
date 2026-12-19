@@ -1,5 +1,7 @@
 // @ts-check
-// wire-captures 采集脚本（disc-31）：经测试宿主端点直调，逐面采集真实响应 JSON
+// wire-captures 采集脚本：经测试宿主端点直调，逐面采集真实响应 JSON，
+// 写盘前做键集投影（对象留键、数组留一个元素形态、标量记类型名）——capture 只承担
+// 键集对账事实源职责，值零贡献；投影后不含真实登记册文本、uuid、会话标识与机器路径。
 // 落 tests/workbench-harness/wire-captures/<face>.json + meta.json（版本/时间注记）。
 // 前置：node scripts/test-host.mjs up（隔离宿主 + 真实登记册只读副本），宿主版本双校验
 // 由 up 的代际双校验承担（packed == loaded）。run-once，直调 node 入口。
@@ -16,6 +18,50 @@ if (token === '')
   )
 
 const OUT = join(process.cwd(), 'tests/workbench-harness/wire-captures')
+
+/** 键集投影：剥值留结构（对象留键、数组留首元素形态、标量记类型名、null 记 'null'） */
+function projectValue(value) {
+  if (Array.isArray(value))
+    return value.length > 0 ? [projectValue(value[0])] : []
+  if (value !== null && typeof value === 'object') {
+    const out = {}
+    for (const [key, sub] of Object.entries(value)) out[key] = projectValue(sub)
+    return out
+  }
+  return value === null ? 'null' : typeof value
+}
+
+const TYPE_NAME_SCALARS = new Set(['null', 'string', 'number', 'boolean'])
+
+function collectScalars(value, sink) {
+  if (Array.isArray(value)) {
+    for (const element of value) collectScalars(element, sink)
+    return
+  }
+  if (value !== null && typeof value === 'object') {
+    for (const sub of Object.values(value)) collectScalars(sub, sink)
+    return
+  }
+  sink.push(value)
+}
+
+// 投影后机器敏感值（uuid/路径/登记册文本）全部剥为类型名——机械自证：任何残留
+// uuid 形态、盘符路径形态或非类型名标量即 fail-loud（meta 的 capturedAt/版本除外）。
+function assertProjectedShape(value, face) {
+  const text = JSON.stringify(value)
+  if (
+    /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/iu.test(text)
+  )
+    throw new Error(`${face} 投影后残留 uuid 形态——投影面缺口`)
+  if (text.includes('\\\\') || /[A-Za-z]:\\/.test(text))
+    throw new Error(`${face} 投影后残留机器路径形态——投影面缺口`)
+  const scalars = []
+  collectScalars(value, scalars)
+  for (const scalar of scalars) {
+    if (typeof scalar === 'string' && !TYPE_NAME_SCALARS.has(scalar))
+      throw new Error(`${face} 投影后残留非类型名标量：${scalar.slice(0, 40)}`)
+  }
+}
 
 function req(method, path, { headers = {}, body } = {}) {
   return new Promise((resolve, reject) => {
@@ -177,7 +223,8 @@ const faces = {
 
 mkdirSync(OUT, { recursive: true })
 for (const [face, run] of Object.entries(faces)) {
-  const value = await run()
+  const value = projectValue(await run())
+  assertProjectedShape(value, face)
   writeFileSync(
     join(OUT, `${face}.json`),
     `${JSON.stringify(value, null, 2)}\n`,
@@ -185,6 +232,8 @@ for (const [face, run] of Object.entries(faces)) {
   console.log(`captured ${face}`)
 }
 
+// meta 保留版本与时间真值作注记，其余键（projectId/anchors）键集投影——
+// 注明「键集投影」，不携带真实 projectId/slug/taskId。
 const forgePkg = JSON.parse(
   readFileSync(join(process.cwd(), 'plugins/forge/package.json'), 'utf8'),
 )
@@ -193,18 +242,17 @@ writeFileSync(
   `${JSON.stringify(
     {
       capturedAt,
-      hostUrlOrigin: base.origin,
       dshForgeVersion: forgePkg.version,
-      projectId: pid,
-      anchors: {
+      projectId: projectValue(pid),
+      anchors: projectValue({
         firstSpecSlug: firstSpec.slug,
         firstRoadmapSlug: firstRoadmap.slug,
         firstMilestoneId: firstMilestone.id,
         firstTaskId: firstTask.taskId,
         bugRowCount: bugRows.length,
-      },
+      }),
       notes:
-        '隔离测试宿主（scripts/test-host.mjs up，真实登记册只读副本）端点直调采集；采集键集对账用，不锁值。follow 流（streamRemote）为帧流协议面，不在此逐帧采集。',
+        '键集投影采集（对象留键、数组留一个元素形态、标量记类型名）；仅 capturedAt 与 dshForgeVersion 保留真值作版本/时间注记。隔离测试宿主（scripts/test-host.mjs up，真实登记册只读副本）端点直调采集；采集键集对账用，不锁值。follow 流（streamRemote）为帧流协议面，不在此逐帧采集。',
     },
     null,
     2,

@@ -1,13 +1,13 @@
 {
   "root": [
     {
-      "name": "spec.md",
-      "kind": "file",
-      "dangling": false,
-      "specSlug": "loop-finished-evidence-report"
+      "name": "string",
+      "kind": "string",
+      "dangling": "boolean",
+      "specSlug": "string"
     }
   ],
-  "registered": 1,
-  "dangling": 0,
-  "countLabel": "1 篇在册 · 0 篇悬空"
+  "registered": "number",
+  "dangling": "number",
+  "countLabel": "string"
 }

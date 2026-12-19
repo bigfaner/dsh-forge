@@ -1,14 +1,13 @@
 {
-  "capturedAt": "2026-12-19T02:09:41.536Z",
-  "hostUrlOrigin": "http://127.0.0.1:7821",
+  "capturedAt": "2026-12-19T03:25:02.193Z",
   "dshForgeVersion": "0.45.1",
-  "projectId": "924e640d-348c-42e5-90b6-1fa76aff6ad5",
+  "projectId": "string",
   "anchors": {
-    "firstSpecSlug": "loop-finished-evidence-report",
-    "firstRoadmapSlug": "tool-contract-define-tool",
-    "firstMilestoneId": "fe455c8a-9f5e-4cef-b650-91e75f52210a",
-    "firstTaskId": "74b97603-4b24-430c-a3e3-f5d0feafc380",
-    "bugRowCount": 443
+    "firstSpecSlug": "string",
+    "firstRoadmapSlug": "string",
+    "firstMilestoneId": "string",
+    "firstTaskId": "string",
+    "bugRowCount": "number"
   },
-  "notes": "隔离测试宿主（scripts/test-host.mjs up，真实登记册只读副本）端点直调采集；采集键集对账用，不锁值。follow 流（streamRemote）为帧流协议面，不在此逐帧采集。"
+  "notes": "键集投影采集（对象留键、数组留一个元素形态、标量记类型名）；仅 capturedAt 与 dshForgeVersion 保留真值作版本/时间注记。隔离测试宿主（scripts/test-host.mjs up，真实登记册只读副本）端点直调采集；采集键集对账用，不锁值。follow 流（streamRemote）为帧流协议面，不在此逐帧采集。"
 }
