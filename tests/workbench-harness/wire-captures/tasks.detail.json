@@ -9,6 +9,12 @@
   "priority": "string",
   "prerequisites": [],
   "sessionCount": "number",
+  "acceptanceCriteria": [
+    "string"
+  ],
+  "sessionIds": [
+    "string"
+  ],
   "sourceTask": {
     "slug": "string",
     "localId": "string"
@@ -23,9 +29,6 @@
       "string"
     ]
   },
-  "acceptanceCriteria": [
-    "string"
-  ],
   "complexity": "string",
   "breaking": "boolean",
   "createdAt": "string",

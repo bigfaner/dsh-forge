@@ -259,6 +259,8 @@ function taskCardOf(task: (typeof TASKS)[number]): TaskCard {
     ...(durMs === undefined ? {} : { actualDurationMs: durMs }),
     prerequisites: [],
     sessionCount: 1,
+    // 装配零 detail 后连线视图会话行取 list 行加性字段——原型每任务恒挂一会话（task.sess）
+    sessionIds: [task.sess],
   }
 }
 

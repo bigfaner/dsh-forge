@@ -244,6 +244,9 @@ const WIRE_TASK: TaskCard = {
   taskStatus: 'in_progress',
   prerequisites: [],
   sessionCount: 1,
+  // list 读面加性扩面（与 TaskDetail 同源同形——装配零 detail 后连线视图取数源）
+  acceptanceCriteria: ['四块区位排布（夹具）'],
+  sessionIds: ['s-wire-fx'],
 }
 
 // 宿主 submit 记录行同形（TaskRecordEntry 列面无 acceptanceCriteria/summary 判据键——
@@ -495,9 +498,11 @@ export function fixtureHandles(): WorkbenchHandles {
     tasks: {
       list: async () => {
         if (!WIRE_REAL_SHAPE) return []
-        await wireArrivalDelay()
-        markWireRealLoaded()
-        return [WIRE_TASK]
+        return countRpc('forgeTasks', 'list', async () => {
+          await wireArrivalDelay()
+          markWireRealLoaded()
+          return [WIRE_TASK]
+        })
       },
       graph: async () => [],
       reviewTimeline: async () => ({ entries: [] }),
@@ -513,8 +518,10 @@ export function fixtureHandles(): WorkbenchHandles {
       }),
       detail: async (_q) => {
         if (!WIRE_REAL_SHAPE) throw new Error('not used')
-        await wireArrivalDelay()
-        return wireTaskDetail()
+        return countRpc('forgeTasks', 'detail', async () => {
+          await wireArrivalDelay()
+          return wireTaskDetail()
+        })
       },
       follow: followFrames,
     },

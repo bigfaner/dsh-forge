@@ -16,6 +16,12 @@
       }
     ],
     "sessionCount": "number",
+    "acceptanceCriteria": [
+      "string"
+    ],
+    "sessionIds": [
+      "string"
+    ],
     "sourceTask": {
       "slug": "string",
       "localId": "string"
