@@ -13,6 +13,14 @@
     ],
     "roadmapStatus": "string",
     "createdAt": "string",
-    "updatedAt": "string"
+    "updatedAt": "string",
+    "milestones": [
+      {
+        "id": "string",
+        "seq": "number",
+        "title": "string",
+        "milestoneStatus": "string"
+      }
+    ]
   }
 ]
