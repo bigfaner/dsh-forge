@@ -11,6 +11,7 @@ import {
   buildSearchFtsMatch,
   composeSearchScore,
   escapeLike,
+  heatByEntryIds,
   keywordDirectHitCount,
   termCoverageOf,
   textSubstringHit,
@@ -126,7 +127,7 @@ function ftsBm25Map(
 }
 
 function scoreRows(
-  ctx: Pick<ServiceContext, 'selectHeatByEntry'>,
+  ctx: Pick<ServiceContext, 'db'>,
   args: {
     rows: readonly EntryRow[]
     text: string
@@ -136,8 +137,10 @@ function scoreRows(
   },
 ): { entry: EntryRow; score: number; weakFragment: boolean }[] {
   const { rows, text, substringTerms } = args
-  const heatByEntry = new Map(
-    ctx.selectHeatByEntry.all().map((r) => [r.entry_id, r.heat] as const),
+  // 热度按候选行集限定（N-6——idx_krl_entry 索引驱动，不做全表 GROUP BY）
+  const heatByEntry = heatByEntryIds(
+    ctx.db,
+    rows.map((r) => r.rid),
   )
   const keywordsOf = (r: EntryRow): string[] => splitKeywords(r.keywords)
   const coverageOf = (r: EntryRow): number =>

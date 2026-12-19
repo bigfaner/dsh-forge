@@ -6,7 +6,6 @@ import type { SQLInputValue } from 'node:sqlite'
 import type Database from '@dsh-forge/lib-db'
 import type {
   DomainNode,
-  KnowledgeCard,
   RecallGroup,
   RecallQuerySnapshot,
   RecallVerb,
@@ -138,6 +137,69 @@ export function prepareHeatByEntry(
   >(
     `SELECT entry_id, ${KNOWLEDGE_HEAT_TERM} AS heat FROM knowledge_recall_logs
      WHERE entry_id IS NOT NULL GROUP BY entry_id ORDER BY entry_id`,
+  )
+}
+
+/** IN 行集分块上限（scoped 聚合语句占位符上界——超块分批再合并，语义 = 逐条等值） */
+const HEAT_IN_CHUNK = 500
+
+/**
+ * 行集限定热度（N-6——按请求行集装饰，索引 idx_krl_entry 驱动，不做全表 GROUP BY）：
+ * entry_id / frontmatter_id 两列共享同一 KNOWLEDGE_HEAT_TERM 单源字面量；空行集零 SQL。
+ */
+function heatByChunkedIds<K extends number | string>(
+  db: Database.Database,
+  ids: readonly K[],
+  column: 'entry_id' | 'frontmatter_id',
+): Map<K, number> {
+  const out = new Map<K, number>()
+  for (let i = 0; i < ids.length; i += HEAT_IN_CHUNK) {
+    const chunk = ids.slice(i, i + HEAT_IN_CHUNK)
+    const placeholders = chunk.map(() => '?').join(', ')
+    const rows = db
+      .prepare<SQLInputValue | undefined, { key: K; heat: number }>(
+        `SELECT ${column} AS key, ${KNOWLEDGE_HEAT_TERM} AS heat FROM knowledge_recall_logs
+       WHERE ${column} IS NOT NULL AND ${column} IN (${placeholders})
+       GROUP BY ${column}`,
+      )
+      .all(...chunk)
+    for (const r of rows) out.set(r.key, r.heat)
+  }
+  return out
+}
+
+/** 行集限定热度（条目 rowid 键——search/listEntries/sessionRecall 装饰面消费） */
+export function heatByEntryIds(
+  db: Database.Database,
+  ids: readonly number[],
+): Map<number, number> {
+  return heatByChunkedIds(db, ids, 'entry_id')
+}
+
+/** 行集限定热度（frontmatter id 键——sessionRecall 兜底装饰面消费） */
+export function heatByFrontmatterIds(
+  db: Database.Database,
+  ids: readonly string[],
+): Map<string, number> {
+  return heatByChunkedIds(db, ids, 'frontmatter_id')
+}
+
+/**
+ * 召回账 digest（heatByEntry 全表动词的有界缓存失效锚——行数/最大 id/feedback 合
+ * 三标量单查询；召回账只增改不删行内容，三标量覆盖插行与 feedback 更新两类变更）。
+ */
+export function prepareRecallDigest(
+  db: Database.Database,
+): Database.Statement<
+  SQLInputValue | undefined,
+  { rows_n: number; max_id: number; feedback_sum: number }
+> {
+  return db.prepare<
+    SQLInputValue | undefined,
+    { rows_n: number; max_id: number; feedback_sum: number }
+  >(
+    `SELECT COUNT(*) AS rows_n, IFNULL(MAX(id), 0) AS max_id, IFNULL(SUM(feedback), 0) AS feedback_sum
+     FROM knowledge_recall_logs`,
   )
 }
 
@@ -496,7 +558,7 @@ export const byDomainTreeOrder = (
 }
 
 export function aggregateDomainTree(
-  cards: readonly KnowledgeCard[],
+  cards: readonly { domainPath: string; status: string }[],
 ): DomainNode[] {
   const counts = new Map<string, number>()
   const unconfirmed = new Map<string, number>()

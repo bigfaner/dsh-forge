@@ -6,7 +6,7 @@ import type { RecallVerb } from '@dsh-forge/lib-api/dto/knowledge'
 import { createKnowledgeRegistry } from '../storage/registry.js'
 import {
   prepareHeatByEntry,
-  KNOWLEDGE_HEAT_TERM,
+  prepareRecallDigest,
   type RecallRow,
 } from './internal.js'
 import { createWriteGateway } from './write.js'
@@ -129,9 +129,17 @@ export interface ServiceContext {
     SQLInputValue | undefined,
     { entry_id: number; heat: number }
   >
-  readonly selectHeatByFrontmatterId: Database.Statement<
+  /** 召回账 digest（heatByEntry 全表动词有界缓存失效锚——internal prepareRecallDigest 单源） */
+  readonly selectRecallDigest: ReturnType<typeof prepareRecallDigest>
+  /**
+   * heatByEntry 全表动词的有界缓存（单槽——digest 未变直接复用上次全表聚合；
+   * 召回账写入改 digest 即失效，N-6）。
+   */
+  heatCache: { digest: string; map: ReadonlyMap<number, number> | undefined }
+  /** 域树窄行（browse 树聚合——实体表两标量列，零 FTS JOIN 零逐卡派生，N-6） */
+  readonly selectTreeRows: Database.Statement<
     SQLInputValue | undefined,
-    { frontmatter_id: string; heat: number }
+    { domain_path: string; status: string }
   >
   readonly insertRecallLog: Database.Statement
   readonly selectSessionRows: Database.Statement<[string, string], RecallRow>
@@ -231,9 +239,10 @@ export function createServiceContext(
       `SELECT version_ts, file_path FROM knowledge_entry_versions WHERE id = ? ORDER BY version_ts DESC`,
     ),
     selectHeatByEntry: prepareHeatByEntry(db),
-    selectHeatByFrontmatterId: db.prepare(
-      `SELECT frontmatter_id, ${KNOWLEDGE_HEAT_TERM} AS heat FROM knowledge_recall_logs
-       WHERE frontmatter_id IS NOT NULL GROUP BY frontmatter_id`,
+    selectRecallDigest: prepareRecallDigest(db),
+    heatCache: { digest: '', map: undefined },
+    selectTreeRows: db.prepare(
+      `SELECT domain AS domain_path, status FROM knowledge_entries`,
     ),
     insertRecallLog: db.prepare(
       `INSERT INTO knowledge_recall_logs (

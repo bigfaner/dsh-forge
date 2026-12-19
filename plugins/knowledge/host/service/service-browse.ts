@@ -23,6 +23,7 @@ import {
   applyStatusFilter,
   byDomainTreeOrder,
   escapeLike,
+  heatByEntryIds,
   normalizeUpdated,
 } from './internal.js'
 import { splitKeywords, writeRecallLog } from './service-recall-log.js'
@@ -125,35 +126,45 @@ const listEntries = async (
   rows = applyStatusFilter(rows, q.statusFilter)
 
   const keyword = q.keyword?.trim().toLowerCase() ?? ''
-  const heatByEntry = new Map(
-    ctx.selectHeatByEntry.all().map((r) => [r.entry_id, r.heat] as const),
+  const filtered = rows.filter((row) => {
+    if (keyword === '') return true
+    const keywords = splitKeywords(row.keywords)
+    return keywords.some((k) => k.toLowerCase().includes(keyword))
+  })
+  // 热度按请求行集限定（N-6——只装饰最终行集，idx_krl_entry 索引驱动，不全表 GROUP BY）
+  const heatByEntry = heatByEntryIds(
+    ctx.db,
+    filtered.map((r) => r.rid),
   )
 
-  return rows
-    .filter((row) => {
-      if (keyword === '') return true
-      const keywords = splitKeywords(row.keywords)
-      return keywords.some((k) => k.toLowerCase().includes(keyword))
-    })
-    .map((row) => ({
-      entryId: row.rid,
-      title: row.title,
-      summary: row.summary,
-      keywords: splitKeywords(row.keywords),
-      status: row.status,
-      domainPath: row.domain_path,
-      updated: readCardUpdated(ctx, row),
-      heat: heatByEntry.get(row.rid) ?? 0,
-      scope: scopeBySlug.get(row.id) ?? 'project',
-    }))
+  return filtered.map((row) => ({
+    entryId: row.rid,
+    title: row.title,
+    summary: row.summary,
+    keywords: splitKeywords(row.keywords),
+    status: row.status,
+    domainPath: row.domain_path,
+    updated: readCardUpdated(ctx, row),
+    heat: heatByEntry.get(row.rid) ?? 0,
+    scope: scopeBySlug.get(row.id) ?? 'project',
+  }))
 }
 
 async function browseNodes(
   ctx: ServiceContext,
   projectId: string,
 ): Promise<DomainNode[]> {
-  const { knowledgeDir } = await requireProject(ctx, projectId)
-  const nodes = aggregateDomainTree(await listEntries(ctx, { projectId }))
+  const { wsPath, knowledgeDir } = await requireProject(ctx, projectId)
+  // 域树只吃 domain/status 两标量列（N-6——实体表窄行直读，零 FTS JOIN 零逐卡
+  // updated/heat 派生）；行空且盘面无条目 = 索引缺失，静默重建后重读（listEntries 同径）。
+  let treeRows = ctx.selectTreeRows.all()
+  if (treeRows.length === 0 && countProjectEntries(ctx, knowledgeDir) === 0) {
+    await rebuildMissingIndex(ctx, projectId, wsPath)
+    treeRows = ctx.selectTreeRows.all()
+  }
+  const nodes = aggregateDomainTree(
+    treeRows.map((r) => ({ domainPath: r.domain_path, status: r.status })),
+  )
   const byPath = new Map(nodes.map((node) => [node.domainPath, node]))
   for (const domain of listDomainDirs(
     knowledgeDir,
