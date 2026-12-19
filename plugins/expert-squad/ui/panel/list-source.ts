@@ -25,6 +25,23 @@ export interface ListFetcher {
 /** 轻轮询周期（§6 D2 钉死 5s）。 */
 const PANEL_POLL_MS = 5000
 
+interface VisibilityFace {
+  hidden(): boolean
+  addListener(listener: () => void): void
+  removeListener(listener: () => void): void
+}
+
+function documentVisibility(): VisibilityFace | undefined {
+  if (typeof document === 'undefined') return undefined
+  return {
+    hidden: () => document.hidden,
+    addListener: (listener) =>
+      document.addEventListener('visibilitychange', listener),
+    removeListener: (listener) =>
+      document.removeEventListener('visibilitychange', listener),
+  }
+}
+
 /**
  * 面板列表控制器：start（即时拉取 + 周期轮询）/ stop（停轮询 + 代际失效）/ retry
  * （错误态复位重拉）。语义：
@@ -38,6 +55,17 @@ export class ExpertListController {
   private timer: ReturnType<typeof setInterval> | undefined
   private running = false
   private generation = 0
+  private readonly visibility = documentVisibility()
+  private readonly onVisibilityChange = (): void => {
+    if (this.visibility?.hidden() === true) {
+      this.pauseTimer()
+      return
+    }
+    if (this.running) {
+      void this.load(false) // 恢复可见立即补一次拉取（隐藏期事件不积压）
+      this.startTimer()
+    }
+  }
 
   constructor(
     private readonly fetcher: ListFetcher,
@@ -55,24 +83,36 @@ export class ExpertListController {
     }
   }
 
-  /** 即时拉取一次 + 启动轻轮询（幂等——重复 start 不叠加定时器）。 */
+  /** 即时拉取一次 + 启动轻轮询（幂等——重复 start 不叠加定时器）；页签不可见期暂停轮询。 */
   start(): void {
     if (this.running) return
     this.running = true
-    void this.load(true)
-    this.timer = setInterval(() => {
-      void this.load(false)
-    }, this.pollMs)
+    if (this.visibility?.hidden() !== true) {
+      void this.load(true)
+      this.startTimer()
+    }
+    this.visibility?.addListener(this.onVisibilityChange)
   }
 
   /** 停轮询并失效在途响应（幂等）。 */
   stop(): void {
     this.running = false
     this.generation += 1
-    if (this.timer !== undefined) {
-      clearInterval(this.timer)
-      this.timer = undefined
-    }
+    this.pauseTimer()
+    this.visibility?.removeListener(this.onVisibilityChange)
+  }
+
+  private startTimer(): void {
+    if (this.timer !== undefined) return
+    this.timer = setInterval(() => {
+      void this.load(false)
+    }, this.pollMs)
+  }
+
+  private pauseTimer(): void {
+    if (this.timer === undefined) return
+    clearInterval(this.timer)
+    this.timer = undefined
   }
 
   /** 错误态重试（复位 loading 重拉——错误条「重试」入口）。 */
