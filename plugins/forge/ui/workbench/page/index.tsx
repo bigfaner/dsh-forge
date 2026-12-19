@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import type {
   BugCard,
+  BugCardSummary,
   BugWorkbenchPage,
   BugWorkbenchQuery,
 } from '@dsh-forge/lib-api/dto/bugs'
@@ -218,8 +219,8 @@ function useBugsLookupRead(
   handles: WorkbenchHandles | undefined,
   projectId: string | null,
   active: boolean,
-): ReturnType<typeof useBlockRead<readonly BugCard[]>> {
-  return useBlockRead<readonly BugCard[]>({
+): ReturnType<typeof useBlockRead<readonly BugCardSummary[]>> {
+  return useBlockRead<readonly BugCardSummary[]>({
     service: 'forgeBugs.workbenchPage',
     projectId,
     active,
@@ -349,7 +350,7 @@ export function useMilestoneModal(
   ]
 }
 
-function useBugModal(
+export function useBugModal(
   handles: WorkbenchHandles | undefined,
   projectId: string | null,
 ): [BugModalState | undefined, (bugId: string) => void, () => void] {
@@ -364,24 +365,17 @@ function useBugModal(
     let disposed = false
     void readViaFace(
       handles?.bugs,
-      'forgeBugs.workbenchPage',
+      'forgeBugs.get',
       handles?.diag,
       pid,
-      (face) => face.workbenchPage({ projectId: pid, limit: 200 }),
+      (face) => face.get({ projectId: pid, bugId }),
     )
-      .then((page) => {
+      .then((res) => {
         if (disposed) return
-        const row = page.rows.find((entry) =>
-          entry.chain.some((bug) => bug.bugId === bugId),
-        )
-        setState(
-          row === undefined
-            ? { bug: null, chain: [] }
-            : {
-                bug: row.chain.find((bug) => bug.bugId === bugId) ?? null,
-                chain: [...row.chain],
-              },
-        )
+        setState({
+          bug: res.card,
+          chain: res.chain === undefined ? [res.card] : [...res.chain.entries],
+        })
       })
       .catch(() => {
         if (!disposed) setState({ bug: null, chain: [] })

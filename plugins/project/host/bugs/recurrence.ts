@@ -10,6 +10,7 @@
 // · parseTaskContainerSlug：退役兼容层——harness `t-` 形制纯函数边界保留。
 import type {
   BugCard,
+  BugCardSummary,
   BugChainContext,
   BugRecurrenceScope,
   GetBugResponse,
@@ -75,6 +76,32 @@ export function projectBug(row: BugRow): BugCard {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
+}
+
+export function summaryOfCard(card: BugCard): BugCardSummary {
+  return {
+    bugId: card.bugId,
+    summary: card.summary,
+    errorType: card.errorType,
+    bugStatus: card.bugStatus,
+    commitHash: card.commitHash,
+    worktree: card.worktree,
+    branch: card.branch,
+    sourceTaskId: card.sourceTaskId,
+    reportSessionId: card.reportSessionId,
+    fixSessionId: card.fixSessionId,
+    reporter: card.reporter,
+    fixer: card.fixer,
+    recurrenceOf: card.recurrenceOf,
+    closeKind: card.closeKind,
+    duplicateOf: card.duplicateOf,
+    createdAt: card.createdAt,
+    updatedAt: card.updatedAt,
+  }
+}
+
+export function projectBugSummary(row: BugRow): BugCardSummary {
+  return summaryOfCard(projectBug(row))
 }
 
 // ── 链算法（getBug 投影 + findRecurrenceCandidates 计数双口径）──

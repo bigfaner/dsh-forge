@@ -1,7 +1,9 @@
 import type {
-  BugCard,
+  BugCardSummary,
   BugWorkbenchPage,
   BugWorkbenchQuery,
+  GetBugQuery,
+  GetBugResponse,
   ListBugsQuery,
 } from '@dsh-forge/lib-api/dto/bugs'
 import type {
@@ -177,6 +179,7 @@ export interface TasksReadFace {
   list(q: {
     readonly projectId: string
     readonly slug?: string
+    readonly status?: readonly TaskCard['taskStatus'][]
   }): Promise<readonly TaskCard[]>
   graph(q: {
     readonly projectId: string
@@ -201,7 +204,8 @@ export interface TasksReadFace {
 
 export interface BugsReadFace {
   workbenchPage(q: BugWorkbenchQuery): Promise<BugWorkbenchPage>
-  list(q: ListBugsQuery): Promise<BugCard[]>
+  list(q: ListBugsQuery): Promise<readonly BugCardSummary[]>
+  get(q: GetBugQuery): Promise<GetBugResponse>
 }
 
 export interface ProjectsReadFace {

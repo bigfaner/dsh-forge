@@ -1,5 +1,7 @@
 import type {
   BugWorkbenchQuery,
+  GetBugQuery,
+  GetBugResponse,
   ListBugsQuery,
 } from '@dsh-forge/lib-api/dto/bugs'
 import type {
@@ -52,13 +54,15 @@ interface FollowFrame {
 function tasksListQueryOf(q: {
   projectId: string
   slug?: string
+  status?: readonly TaskCard['taskStatus'][]
 }): TasksChannelRequests['list'] {
-  return q.slug === undefined
-    ? { projectId: q.projectId }
-    : {
-        projectId: q.projectId,
-        source: { kind: 'feature', slug: q.slug },
-      }
+  return {
+    projectId: q.projectId,
+    ...(q.slug === undefined
+      ? {}
+      : { source: { kind: 'feature', slug: q.slug } }),
+    ...(q.status === undefined ? {} : { statusFilter: [...q.status] }),
+  }
 }
 
 export type WorkbenchRemoteFace = {
@@ -282,6 +286,10 @@ export function createWorkbenchReadFaces(): {
     list: (q) =>
       workbenchRpcCore.invokeRemote('forgeBugs', 'list', [
         q satisfies ListBugsQuery,
+      ]),
+    get: (q) =>
+      workbenchRpcCore.invokeRemote<GetBugResponse>('forgeBugs', 'get', [
+        q satisfies GetBugQuery,
       ]),
   }
   const projects: ProjectsReadFace = {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { BugCard } from '@dsh-forge/lib-api/dto/bugs'
+import type { BugCardSummary } from '@dsh-forge/lib-api/dto/bugs'
 import type { TaskCard } from '@dsh-forge/lib-api/dto/forge'
 import type {
   AttentionBugItem,
@@ -437,20 +437,19 @@ export function useAttentionDomains(
         handles?.diag,
         pid,
         async (face) =>
-          (await face.list({ projectId: pid }))
-            .filter(
-              (task: TaskCard): boolean =>
-                task.taskStatus === 'blocked' ||
-                task.taskStatus === 'interrupted',
-            )
-            .map(
-              (task): AttentionTaskItem => ({
-                slug: task.slug,
-                localId: task.localId,
-                title: task.title,
-                status: task.taskStatus,
-              }),
-            ),
+          (
+            await face.list({
+              projectId: pid,
+              status: ['blocked', 'interrupted'],
+            })
+          ).map(
+            (task: TaskCard): AttentionTaskItem => ({
+              slug: task.slug,
+              localId: task.localId,
+              title: task.title,
+              status: task.taskStatus,
+            }),
+          ),
       ),
   })
   const bugs = useBlockRead<readonly AttentionBugItem[]>({
@@ -468,7 +467,7 @@ export function useAttentionDomains(
           (
             await face.list({ projectId: pid, status: ['open', 'unresolved'] })
           ).map(
-            (bug: BugCard): AttentionBugItem => ({
+            (bug: BugCardSummary): AttentionBugItem => ({
               bugId: bug.bugId,
               summary: bug.summary,
               status: bug.bugStatus,

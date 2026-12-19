@@ -161,6 +161,30 @@ async function seed(fx: ReturnType<typeof makeFixture>) {
 }
 
 describe('工作台缺陷读面（D3/D9 服务端承载）', () => {
+  it('列表轻投影：行卡不含 UI 卡片不用的大文本字段（详情走 getBug 单条全卡读面）', async () => {
+    const fx = makeFixture()
+    await seed(fx)
+    const page = await fx.service.bugWorkbenchPage({
+      projectId: 'p-1',
+      limit: 10,
+    })
+    const serialized = JSON.stringify(page.rows)
+    for (const field of [
+      'bugDesc',
+      'triggerDesc',
+      'expected',
+      '"actual"',
+      'suspected',
+      'unresolvedReason',
+      'fixApproach',
+      'closeReason',
+    ]) {
+      expect(serialized).not.toContain(field)
+    }
+    expect(serialized).toContain('"summary"')
+    expect(serialized).toContain('"bugStatus"')
+  })
+
   it('按链根分页整链随根返回：跨页链不截断，行携来源字段与复发/未关闭计数', async () => {
     const fx = makeFixture()
     const ids = await seed(fx)

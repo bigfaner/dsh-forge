@@ -9,7 +9,11 @@ import type {
 import type { BugsServiceDeps } from './service.js'
 import type { BugRow } from '../db/row-types.js'
 import { bugSearchKeys } from './service-verbs.js'
-import { projectBug, recurrenceChainsOf } from './recurrence.js'
+import {
+  projectBug,
+  projectBugSummary,
+  recurrenceChainsOf,
+} from './recurrence.js'
 
 export const BUG_WORKBENCH_STATUS_ORDER: readonly BugStatus[] = [
   'open',
@@ -93,8 +97,8 @@ function chainRowOf(
   const members = ids.map((id) => byId.get(id)!)
   const root = members[0]!
   return {
-    root: projectBug(root),
-    chain: members.map(projectBug),
+    root: projectBugSummary(root),
+    chain: members.map(projectBugSummary),
     recurrenceCount: members.length - 1,
     unclosedCount: members.filter((m) => isUnclosed(m.bugStatus)).length,
     ...(root.sourceTaskId !== null ? { source: root.sourceTaskId } : {}),

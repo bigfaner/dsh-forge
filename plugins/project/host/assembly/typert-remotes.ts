@@ -28,11 +28,14 @@ import type {
   ProjectsServicePort,
 } from '@dsh-forge/lib-api/ports'
 import type {
-  BugCard,
+  BugCardSummary,
   BugWorkbenchPage,
   BugWorkbenchQuery,
+  GetBugQuery,
+  GetBugResponse,
   ListBugsQuery,
 } from '@dsh-forge/lib-api/dto/bugs'
+import { summaryOfCard } from '../bugs/recurrence.js'
 import type { DeriveTaskStoreDirResult } from '@dsh-forge/lib-api/dto/forge'
 import type {
   DirFactRow,
@@ -243,13 +246,24 @@ export class ForgeBugsRemote extends TypertRemoteService {
     this.diagEmit = deps.diagEmit
   }
 
-  /** Bug 台账清单（Bug 面板/tab 现查读面） */
+  /** Bug 台账清单（现查读面——列表轻投影：大文本字段不回，详情走 get 单条全卡） */
   @Remote
-  async list(query: ListBugsQuery, signal?: AbortSignal): Promise<BugCard[]> {
+  async list(
+    query: ListBugsQuery,
+    signal?: AbortSignal,
+  ): Promise<BugCardSummary[]> {
     signal?.throwIfAborted()
     const port = this.port()
     if (port === undefined) throw unavailable('list', 'bugs')
-    return await port.listBugs(query)
+    return (await port.listBugs(query)).map(summaryOfCard)
+  }
+
+  @Remote
+  async get(query: GetBugQuery, signal?: AbortSignal): Promise<GetBugResponse> {
+    signal?.throwIfAborted()
+    const port = this.port()
+    if (port === undefined) throw unavailable('get', 'bugs')
+    return await port.getBug(query)
   }
 
   @Remote

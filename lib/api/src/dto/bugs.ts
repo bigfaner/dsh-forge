@@ -253,9 +253,21 @@ export interface BugWorkbenchQuery {
   readonly limit?: number
 }
 
+export type BugCardSummary = Omit<
+  BugCard,
+  | 'bugDesc'
+  | 'triggerDesc'
+  | 'expected'
+  | 'actual'
+  | 'suspected'
+  | 'unresolvedReason'
+  | 'fixApproach'
+  | 'closeReason'
+>
+
 export interface BugChainRow {
-  readonly root: BugCard
-  readonly chain: readonly BugCard[]
+  readonly root: BugCardSummary
+  readonly chain: readonly BugCardSummary[]
   readonly recurrenceCount: number
   readonly unclosedCount: number
   readonly source?: string

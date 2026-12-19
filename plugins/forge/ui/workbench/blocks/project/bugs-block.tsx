@@ -65,6 +65,8 @@ export function ensureBugsBlockStyles(): void {
 const DEFAULT_PAGE_LIMIT = 10
 const PAGE_LIMIT_STEP = 10
 
+const BUG_KEYWORD_DEBOUNCE_MS = 300
+
 const BUG_ALL_VALUE = '__all__'
 
 export interface BugsBlockProps {
@@ -283,13 +285,23 @@ function useBugWorkbenchPage(
   const seqRef = useRef(0)
   const readPageRef = useRef(readPage)
   readPageRef.current = readPage
+  const [debouncedKeyword, setDebouncedKeyword] = useState(keyword)
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setDebouncedKeyword(keyword),
+      BUG_KEYWORD_DEBOUNCE_MS,
+    )
+    return () => clearTimeout(timer)
+  }, [keyword])
   useEffect(() => {
     if (!active) return
     const seq = seqRef.current + 1
     seqRef.current = seq
     const query: BugWorkbenchQuery = {
       projectId,
-      ...(keyword.trim() === '' ? {} : { search: keyword.trim() }),
+      ...(debouncedKeyword.trim() === ''
+        ? {}
+        : { search: debouncedKeyword.trim() }),
       ...(statusValues.length > 0
         ? { status: selectedStatusesOf(statusValues) }
         : {}),
@@ -315,7 +327,7 @@ function useBugWorkbenchPage(
   }, [
     active,
     projectId,
-    keyword,
+    debouncedKeyword,
     statusValues,
     source,
     errorType,

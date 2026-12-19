@@ -109,9 +109,51 @@ describe('端点面 pin（gateway SRC 端点真源——strict 生成贡献锁�
     ])
   })
 
-  it('forgeBugs：list + workbenchPage 双端点（workbenchPage = D3/D9 工作台读面单端点）', () => {
+  it('forgeBugs：list + get + workbenchPage 三端点（get = 弹窗按需单条全卡读面；workbenchPage = D3/D9 工作台读面单端点）', () => {
     const svc = new ForgeBugsRemote(fakeCtx(), {})
-    expect(endpointsOf(svc)).toEqual(['list', 'workbenchPage'])
+    expect(endpointsOf(svc)).toEqual(['list', 'get', 'workbenchPage'])
+  })
+
+  it('forgeBugs.list 列表轻投影：返回行不含卡片不用的大文本字段（详情走 getBug 单条全卡读面）', async () => {
+    const svc = new ForgeBugsRemote(fakeCtx(), {
+      bugs: () => ({
+        ...stubBugsService(),
+        listBugs: async () => [
+          {
+            bugId: 'b1',
+            summary: '摘要',
+            bugDesc: '完整描述全文',
+            triggerDesc: '触发全文',
+            expected: '期望全文',
+            actual: '实际全文',
+            suspected: 'src/x.ts:1',
+            bugStatus: 'open',
+            fixApproach: '修法总结全文',
+            unresolvedReason: '无法复现全文',
+            closeReason: '关闭理由全文',
+            reporter: 'tester',
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+          },
+        ],
+      }),
+    })
+    const rows = await svc.list({ projectId: 'p-light' })
+    expect(rows).toHaveLength(1)
+    const serialized = JSON.stringify(rows)
+    for (const field of [
+      'bugDesc',
+      'triggerDesc',
+      '"expected"',
+      '"actual"',
+      'suspected',
+      'fixApproach',
+      'unresolvedReason',
+      'closeReason',
+    ]) {
+      expect(serialized).not.toContain(field)
+    }
+    expect(serialized).toContain('"summary"')
   })
 
   it('workbenchPage 读失败：diagEmit event=project-bugs-workbench-page 留痕（携带 projectId 与失败因）+ 原错上抛（稳态失败零静默——disc-30）', async () => {

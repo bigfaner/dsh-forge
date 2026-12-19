@@ -595,6 +595,9 @@ export function fixtureHandles(): WorkbenchHandles {
           }
         }),
       list: async () => [],
+      get: async (_q) => {
+        throw new Error('fixture bugs get not used')
+      },
     },
     sessionSummary: {
       summaryOf: (sessionId) => ({ title: sessionId, ended: false }),

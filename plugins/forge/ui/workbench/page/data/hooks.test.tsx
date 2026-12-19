@@ -456,6 +456,38 @@ describe('useBlockRead（空串 projectId 归一为未就绪）', () => {
 })
 
 describe('useAttentionDomains（三域独立降级）', () => {
+  it('需关注块 tasks.list 携带宿主 statusFilter（blocked/interrupted 服务端过滤，零全量客户端过滤）', async () => {
+    diagLog.length = 0
+    const captured: Array<{
+      readonly projectId: string
+      readonly slug?: string
+      readonly status?: readonly string[]
+    }> = []
+    const handles: WorkbenchHandles = {
+      ...BASE_HANDLES,
+      tasks: {
+        ...BASE_HANDLES.tasks,
+        list: async (q: {
+          readonly projectId: string
+          readonly slug?: string
+          readonly status?: readonly string[]
+        }) => {
+          captured.push(q)
+          return []
+        },
+      },
+    }
+    const probe = mountProbe(() => {
+      const domains = useAttentionDomains(handles, 'p1', true)
+      return `${domains.tasks.phase}|${domains.bugs.phase}|${domains.flows.phase}`
+    })
+    await act(async () => {})
+    expect(probe.text()).toBe('ready|ready|ready')
+    expect(captured).toHaveLength(1)
+    expect(captured[0]?.status).toEqual(['blocked', 'interrupted'])
+    probe.unmount()
+  })
+
   it('单域读面失败只降级该域，其余域照常（handles 键已必需——缺席降级归 presence 层）', async () => {
     diagLog.length = 0
     const handles: WorkbenchHandles = {

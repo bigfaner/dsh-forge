@@ -181,6 +181,50 @@ describe('缺陷块读失败不循环（请求风暴回归钉）', () => {
   })
 })
 
+describe('关键词 300ms 去抖', () => {
+  it('连续击键窗口内零查询，停顿 300ms 后恰好一次', async () => {
+    vi.useFakeTimers()
+    try {
+      let calls = 0
+      const probe = mountBugsBlock(() => ({
+        projectId: 'p1',
+        readPage: async () => {
+          calls += 1
+          return emptyPage()
+        },
+      }))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      const initialCalls = calls
+      expect(initialCalls).toBe(1)
+      const input = document.querySelector(
+        '[data-dswf-search="bugs"] input',
+      ) as HTMLInputElement | null
+      expect(input).not.toBeNull()
+      const nativeValueSetter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value',
+      )!.set!
+      for (const next of ['a', 'ab', 'abc']) {
+        await act(async () => {
+          nativeValueSetter.call(input!, next)
+          input!.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+      }
+      expect(probe.html()).toContain('data-dswf-search-reset')
+      expect(calls).toBe(initialCalls)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(300)
+      })
+      expect(calls).toBe(initialCalls + 1)
+      probe.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('空 projectId 守卫（不可用态而非悬挂加载）', () => {
   const EMPTY_QUERY: BugWorkbenchQuery = { projectId: '', limit: 10 }
 

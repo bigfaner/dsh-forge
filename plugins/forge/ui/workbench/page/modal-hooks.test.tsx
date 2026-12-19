@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { ReactNode } from 'react'
 import { act, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { useMilestoneModal, useRoadmapModal } from './index.js'
+import { useBugModal, useMilestoneModal, useRoadmapModal } from './index.js'
 import type {
   WorkbenchHandles,
   WorkbenchMilestoneDetailDto,
@@ -131,6 +131,93 @@ function countingMilestoneDetail(
     return value
   }
 }
+
+describe('缺陷弹窗读径', () => {
+  const BUG_CARD = {
+    bugId: 'b1',
+    summary: '链根摘要',
+    bugDesc: '完整描述',
+    triggerDesc: '触发',
+    expected: '期望',
+    actual: '实际',
+    bugStatus: 'open' as const,
+    reporter: 'tester',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  }
+
+  it('点击缺陷打开弹窗：单条 get 读径，零 workbenchPage 全量调用', async () => {
+    let workbenchPageCalls = 0
+    const getCalls: string[] = []
+    const base = handlesWithCallCounter(
+      async () => {
+        throw new Error('not used')
+      },
+      async () => {
+        throw new Error('not used')
+      },
+    )
+    const handles = {
+      ...base,
+      bugs: {
+        workbenchPage: async () => {
+          workbenchPageCalls += 1
+          return {
+            total: 0,
+            unfilteredTotal: 0,
+            rows: [],
+            sourceOptions: [],
+            stats: {
+              recurrenceChains: [],
+              pending: {
+                unclosed: 0,
+                open: 0,
+                unresolved: 0,
+                recurrenceUnclosed: 0,
+              },
+              errorTypes: [],
+            },
+          }
+        },
+        list: async () => [],
+        get: async (q: { readonly bugId: string }) => {
+          getCalls.push(q.bugId)
+          return {
+            card: BUG_CARD,
+            chain: {
+              entries: [BUG_CARD],
+              currentIndex: 0,
+              length: 1,
+              rootBugId: 'b1',
+            },
+          }
+        },
+      },
+    }
+    function Consumer(): ReactNode {
+      const [state, open] = useBugModal(handles, 'proj-1')
+      const opened = useRef(false)
+      useEffect(() => {
+        if (opened.current) return
+        opened.current = true
+        open('b1')
+      }, [open])
+      return state === undefined || state.bug === null ? null : (
+        <div data-testid="bug-loaded">{state.bug.summary}</div>
+      )
+    }
+    mount(<Consumer />)
+    for (let i = 0; i < 10; i++) {
+      await act(async () => {
+        await Promise.resolve()
+      })
+    }
+    expect(workbenchPageCalls).toBe(0)
+    expect(getCalls).toEqual(['b1'])
+    const loaded = document.querySelector('[data-testid="bug-loaded"]')
+    expect(loaded?.textContent).toBe('链根摘要')
+  })
+})
 
 describe('详情浮层读径（真实数据形态）', () => {
   const ROADMAP_DETAIL_VALUE: WorkbenchRoadmapDetailDto = {

@@ -9,8 +9,10 @@ import type {
   RemoteStreamHandle,
 } from '@deepseek-ai/dsh-typert-protocol'
 import type {
-  BugCard,
+  BugCardSummary,
   BugWorkbenchPage,
+  GetBugQuery,
+  GetBugResponse,
   ListBugsQuery,
 } from '@dsh-forge/lib-api/dto/bugs'
 import type {
@@ -121,7 +123,11 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
       list: (
         q: ListBugsQuery,
         signal?: AbortSignal,
-      ) => Promise<RemoteResult<BugCard[]>>
+      ) => Promise<RemoteResult<BugCardSummary[]>>
+      get: (
+        q: GetBugQuery,
+        signal?: AbortSignal,
+      ) => Promise<RemoteResult<GetBugResponse>>
       workbenchPage: (
         q: BugWorkbenchQuery,
         signal?: AbortSignal,

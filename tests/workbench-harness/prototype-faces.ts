@@ -11,6 +11,8 @@ import type {
   BugWorkbenchQuery,
   BugChainRow,
   BugStatus,
+  GetBugQuery,
+  GetBugResponse,
   ListBugsQuery,
 } from '@dsh-forge/lib-api/dto/bugs'
 import type {
@@ -88,6 +90,25 @@ function bugCardOf(bug: ProtoBug): BugCard {
 }
 
 const BUG_CARDS: readonly BugCard[] = BUGS_FORGE.map(bugCardOf)
+
+/** getBug 单条全卡 + 链上下文（弹窗按需详情——链成员沿 rec 前驱指针现查，链根在前） */
+function bugGetOf(bugId: string): GetBugResponse {
+  const bug = BUGS_FORGE.find((entry) => entry.id === bugId)
+  if (bug === undefined) throw new Error(`bug 缺席：${bugId}`)
+  const chain = chainsOf(BUGS_FORGE).find((entry) =>
+    entry.some((member) => member.id === bugId),
+  ) ?? [bug]
+  const entries = chain.map(bugCardOf)
+  return {
+    card: entries.find((entry) => entry.bugId === bugId)!,
+    chain: {
+      entries,
+      currentIndex: entries.findIndex((entry) => entry.bugId === bugId),
+      length: entries.length,
+      rootBugId: entries[0]!.bugId,
+    },
+  }
+}
 
 /** 复发链沿 rec 前驱指针展开（链根在前的时间正序；孤条自成一链） */
 function chainsOf(bugs: readonly ProtoBug[]): readonly ProtoBug[][] {
@@ -802,6 +823,7 @@ export function prototypeHandles(): WorkbenchHandles {
             q.status.length === 0 ||
             q.status.includes(bug.bugStatus),
         ),
+      get: async (q: GetBugQuery) => bugGetOf(q.bugId),
     },
     sessionSummary,
     diag: () => undefined,
