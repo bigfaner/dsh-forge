@@ -156,7 +156,7 @@ export interface TaskLoopAssemblyConfig {
   }) => void
 }
 
-type AssemblyDiag = (line: string, level?: DiagLevel) => void
+export type AssemblyDiag = (line: string, level?: DiagLevel) => void
 
 /** worker 规格目录锚点取用的目录键（归 plugins/spec 声明——未装载即缺席，不自拼路径） */
 const SPEC_DIR_KEY = 'spec.dir'
@@ -423,7 +423,7 @@ export interface TaskLoopAssembly {
   readonly settings?: Pick<ForgeSettingsService, 'get'>
   /** 启动对账（reconcileInterrupted 全域——fail-soft 降级不阻载，诊断留痕）。 */
   readonly reconcile: () => Promise<void>
-  /** 等待处理登记懒重建（N-5①——启动期零重建）：幂等 memoized，首调扫描重建入册。
+  /** 等待处理登记懒重建（启动期零重建）：幂等 memoized，首调扫描重建入册。
    *  消费点 = 等待处理册读数方（dispatch_task / stop_task_loop / task_stats）读前 await。 */
   readonly ensureRebuilt: () => Promise<void>
   /** 库句柄关闭（插件 disposer 透传）。 */
@@ -696,7 +696,7 @@ export function assembleTaskLoopServices(
     projectKeyOfCwd,
     registry,
     reconcile: reconcileOf(db, tasks, diag),
-    ensureRebuilt: memoizedAwaitingRebuild(rebuildAwaiting),
+    ensureRebuilt: memoizedAwaitingRebuild(rebuildAwaiting, diag),
     dispose(): void {
       detachLogListener?.()
       db.db.close()
@@ -726,13 +726,25 @@ function reconcileOf(
   }
 }
 
-/** 懒重建 memoized 包装（首次调用执行、在途共享、此后零操作——幂等单次语义） */
-function memoizedAwaitingRebuild(
+/** 懒重建 memoized 包装：首调执行、在途共享、成功后零操作；只缓存成功——失败置回待重建落诊断，下次读前重试，不永久复用 rejected promise。 */
+export function memoizedAwaitingRebuild(
   rebuildAwaiting: () => Promise<void>,
+  diag?: AssemblyDiag,
 ): () => Promise<void> {
   let done: Promise<void> | undefined
   return (): Promise<void> => {
-    done ??= rebuildAwaiting()
+    done ??= (async (): Promise<void> => {
+      try {
+        await rebuildAwaiting()
+      } catch (cause) {
+        done = undefined
+        diag?.(
+          `[task-loop] 等待处理登记懒重建失败（下次读前重试）——${cause instanceof Error ? cause.message : String(cause)}`,
+          'error',
+        )
+        throw cause
+      }
+    })()
     return done
   }
 }
@@ -951,7 +963,7 @@ function emitLoopRebuildLog(
 }
 
 /**
- * 等待处理登记懒重建（N-5①——首次消费时点执行，启动期零重建）：
+ * 等待处理登记懒重建（首次消费时点执行，启动期零重建）：
  * 逐容器（task_tasks 去重枚举）读 dispatch.jsonl 取最后一条 loop-state——
  * · finish-all/timeout/halt/suspend：重建为等待处理的登记，发起会话与接管集取自事件；
  * 计数（taskStats）、阻塞信息（blocked 结算行 + 任务目录派生）与飞轮指标
