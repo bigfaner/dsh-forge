@@ -1,0 +1,461 @@
+// wire-captures 键集对账（家族拦截）：夹具读面响应键集 ↔ wire-captures/*.json 真机采集
+// 逐字段对账（只比键不比值，嵌套递归）——拦「独立壳夹具全绿、真实链路红」家族
+// （wire 缺 source / 夹具漂移 / records 字段错位 / milestoneDetail 旧形态）。
+//
+// 判定规则（capture = 事实源，键集以宿主出方为准）：
+// · Rule A 夹具键 ⊆ capture 键——夹具写出宿主从不发的键即红（宽可选 DTO 手写漂移面）；
+// · Rule B capture 恒在键（该位全部对象携带）夹具必须恒出——夹具缺宿主恒出键即红；
+// · 数组 = 元素对象键并集；夹具该位为空集时 Rule B 跳过（无形态可对账，边界如实声明）；
+// · 豁免键逐条带理由（见 RULE_A_EXTRA_EXEMPT / RULE_B_CONSTANT_EXEMPT）——capture 样本
+//   未含的判别联合变体键、客户端窄面 DTO 不消费的宿主键、lib-api 镜像缺键（漂移已登记）。
+// capture 自身经 WireLoose 投影 satisfies 契约类型（lib/api 宿主契约 / 客户端窄面 DTO）
+// 防 capture 自身漂移——JSON 模块导入把字符串字面量宽化为 string（TS resolveJsonModule
+// 语义），词表窄化不经编译面复核，结构面（必填键缺失/标量类型漂移）仍编译红。
+// DTO 演进时重采集：node scripts/capture-wire-faces.mjs（隔离宿主端点直调）。
+import { describe, expect, it } from 'vitest'
+import type { BugCard, BugWorkbenchPage } from '@dsh-forge/lib-api/dto/bugs'
+import type {
+  CheckpointReadDto,
+  ReviewTimelineDto,
+  TaskCard,
+  TaskDetail,
+  TaskGraph,
+} from '@dsh-forge/lib-api/dto/forge'
+import type { DirFactRow, ProjectSummary } from '@dsh-forge/lib-api/dto/project'
+import type { WorktreeResolveResult } from '@dsh-forge/lib-api/dto/worktree'
+import type {
+  WorkbenchDocTreeDto,
+  WorkbenchMilestoneDetailDto,
+  WorkbenchPendingDecisionDto,
+  WorkbenchRoadmapDetailDto,
+  WorkbenchRoadmapRowDto,
+  WorkbenchSpecCardDto,
+  WorkbenchSpecDetailDto,
+} from '../../plugins/forge/ui/workbench/ports/workbench-faces.js'
+import type { TaskDetailDto } from '../../plugins/task-loop/host/assembly/typert-remotes.js'
+import bugsList from './wire-captures/bugs.list.json'
+import bugsWorkbenchPage from './wire-captures/bugs.workbenchPage.json'
+import dirsFacts from './wire-captures/dirs.facts.json'
+import meta from './wire-captures/meta.json'
+import projectsList from './wire-captures/projects.list.json'
+import specsDetail from './wire-captures/specs.detail.json'
+import specsDocTree from './wire-captures/specs.docTree.json'
+import specsList from './wire-captures/specs.list.json'
+import specsMilestoneDetail from './wire-captures/specs.milestoneDetail.json'
+import specsPendingDecisions from './wire-captures/specs.pendingDecisions.json'
+import specsRoadmapDetail from './wire-captures/specs.roadmapDetail.json'
+import specsRoadmaps from './wire-captures/specs.roadmaps.json'
+import tasksCheckpointRead from './wire-captures/tasks.checkpointRead.json'
+import tasksDetail from './wire-captures/tasks.detail.json'
+import tasksGraph from './wire-captures/tasks.graph.json'
+import tasksList from './wire-captures/tasks.list.json'
+import tasksReviewTimeline from './wire-captures/tasks.reviewTimeline.json'
+import worktreeResolve from './wire-captures/worktree.resolve.json'
+
+// ── capture satisfies 契约类型（防 capture 自身漂移；编译期钉住，引用保活）──────────
+
+/** 契约类型逐词宽化投影：字面量词表 → 基元标量（JSON 模块导入同宽化），结构面保持原形 */
+type WireLoose<T> = T extends boolean
+  ? boolean
+  : T extends number
+    ? number
+    : T extends string
+      ? string
+      : T extends readonly (infer Element)[]
+        ? readonly WireLoose<Element>[]
+        : T extends object
+          ? { readonly [K in keyof T]: WireLoose<T[K]> }
+          : T
+
+const satisfiesPins = {
+  specsList: specsList satisfies WireLoose<readonly WorkbenchSpecCardDto[]>,
+  specsRoadmaps: specsRoadmaps satisfies WireLoose<
+    readonly WorkbenchRoadmapRowDto[]
+  >,
+  specsRoadmapDetail:
+    specsRoadmapDetail satisfies WireLoose<WorkbenchRoadmapDetailDto>,
+  specsMilestoneDetail:
+    specsMilestoneDetail satisfies WireLoose<WorkbenchMilestoneDetailDto>,
+  specsPendingDecisions: specsPendingDecisions satisfies WireLoose<
+    readonly WorkbenchPendingDecisionDto[]
+  >,
+  specsDocTree: specsDocTree satisfies WireLoose<WorkbenchDocTreeDto>,
+  specsDetail: specsDetail satisfies WireLoose<WorkbenchSpecDetailDto>,
+  tasksList: tasksList satisfies WireLoose<TaskCard[]>,
+  tasksGraph: tasksGraph satisfies WireLoose<TaskGraph>,
+  tasksReviewTimeline:
+    tasksReviewTimeline satisfies WireLoose<ReviewTimelineDto>,
+  tasksCheckpointRead:
+    tasksCheckpointRead satisfies WireLoose<CheckpointReadDto>,
+  // 宿主出方类型（task-loop @Remote detail 返回 TaskDetailDto）——capture 与宿主出方同形
+  tasksDetailHost: tasksDetail satisfies WireLoose<TaskDetailDto>,
+  bugsList: bugsList satisfies WireLoose<BugCard[]>,
+  bugsWorkbenchPage: bugsWorkbenchPage satisfies WireLoose<BugWorkbenchPage>,
+  projectsList: projectsList satisfies WireLoose<ProjectSummary[]>,
+  dirsFacts: dirsFacts satisfies WireLoose<DirFactRow[]>,
+  worktreeResolve: worktreeResolve satisfies WireLoose<WorktreeResolveResult>,
+}
+void satisfiesPins
+
+// 已知镜像漂移负样例：lib-api TaskDetail.container 必填 kind/title，而宿主出方（与采集）
+// container 仅 {slug}——本指令钉住该漂移在编译面可见；lib-api 镜像与宿主出方对齐后
+// 此指令失效（tsc 报 unused directive）应随对齐一并移除。
+// @ts-expect-error 已知镜像漂移：lib-api TaskDetail.container 必填 kind/title 而宿主出方（采集）仅 {slug}——对齐后本指令失效应移除
+const _mirrorDriftPin = tasksDetail satisfies WireLoose<TaskDetail>
+void _mirrorDriftPin
+
+// ── 键集对账引擎 ─────────────────────────────────────────────────────────────────
+
+/** 递归封闭 JSON 值（对账比较域——mapped type 形态，同 task-loop TaskRecordJsonValue 先例） */
+type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly JsonValue[]
+  | { readonly [K in string]: JsonValue }
+
+interface KeyBucket {
+  readonly total: number
+  readonly keys: ReadonlyMap<string, number>
+}
+
+const keyBuckets = new Map<
+  string,
+  { total: number; keys: Map<string, number> }
+>()
+
+function collectBuckets(value: JsonValue, path: string): void {
+  if (Array.isArray(value)) {
+    for (const element of value) collectBuckets(element, path)
+    return
+  }
+  if (value === null || typeof value !== 'object') return
+  const bucket = keyBuckets.get(path) ?? {
+    total: 0,
+    keys: new Map<string, number>(),
+  }
+  bucket.total += 1
+  for (const [key, sub] of Object.entries(value)) {
+    bucket.keys.set(key, (bucket.keys.get(key) ?? 0) + 1)
+    collectBuckets(sub, `${path}/${key}`)
+  }
+  keyBuckets.set(path, bucket)
+}
+
+function bucketsOf(value: JsonValue): Map<string, KeyBucket> {
+  keyBuckets.clear()
+  collectBuckets(value, '')
+  return new Map(keyBuckets)
+}
+
+function normalize<T>(value: readonly T[] | T): JsonValue {
+  return JSON.parse(JSON.stringify(value)) as JsonValue
+}
+
+/**
+ * 逐字段键集对账：返回违例描述清单（空 = 对账通过）。
+ * extraExempt = Rule A 豁免键路径（`${path}/${key}`）；constantExempt = Rule B 豁免键路径。
+ */
+function reconcileKeys(
+  fixture: JsonValue,
+  capture: JsonValue,
+  extraExempt: ReadonlySet<string>,
+  constantExempt: ReadonlySet<string>,
+): readonly string[] {
+  const fixtureBuckets = bucketsOf(fixture)
+  const captureBuckets = bucketsOf(capture)
+  const violations: string[] = []
+  // Rule A：夹具键 ⊆ capture 键
+  for (const [path, fixtureBucket] of fixtureBuckets) {
+    const captureBucket = captureBuckets.get(path)
+    for (const [key] of fixtureBucket.keys) {
+      const keyPath = `${path}/${key}`
+      if (captureBucket === undefined) {
+        if (!extraExempt.has(keyPath) && !extraExempt.has(path))
+          violations.push(`夹具多余键 ${keyPath}（capture 该位无对象）`)
+        continue
+      }
+      if (!captureBucket.keys.has(key) && !extraExempt.has(keyPath))
+        violations.push(`夹具多余键 ${keyPath}（capture 未携带）`)
+    }
+  }
+  // Rule B：capture 恒在键夹具必须恒出（夹具该位空集 = 跳过，边界如实）
+  for (const [path, captureBucket] of captureBuckets) {
+    const fixtureBucket = fixtureBuckets.get(path)
+    if (fixtureBucket === undefined) continue
+    for (const [key, count] of captureBucket.keys) {
+      if (count !== captureBucket.total) continue
+      const keyPath = `${path}/${key}`
+      if (constantExempt.has(keyPath)) continue
+      const fixtureCount = fixtureBucket.keys.get(key) ?? 0
+      if (fixtureCount !== fixtureBucket.total)
+        violations.push(
+          `capture 恒在键 ${keyPath}（capture ${String(count)}/${String(captureBucket.total)} 行恒出）夹具${fixtureCount === 0 ? '缺失' : '非恒出'}（${String(fixtureCount)}/${String(fixtureBucket.total)}）`,
+        )
+    }
+  }
+  return violations
+}
+
+// ── 豁免登记（逐条带理由；capture 重采集后应复核）───────────────────────────────
+
+/** Rule A 豁免（夹具键 capture 未携带——判别联合变体 / 客户端窄面镜像 / 镜像漂移已登记） */
+const RULE_A_EXTRA_EXEMPT: Readonly<Record<string, readonly string[]>> = {
+  // capture 样本当日全为 spec 变体——roadmap 变体键为合法 DTO 变体（WorkbenchPendingDecisionDto）
+  'specs.pendingDecisions': ['/roadmapSlug', '/roadmapTitle'],
+  // capture 单样本（首 slug spec）未挂里程碑——milestone 为 WorkbenchSpecDetailDto 合法可选键
+  'specs.detail': [
+    '/createdAt',
+    '/milestone',
+    '/milestone/title',
+    '/milestone/seq',
+    '/milestone/roadmapTitle',
+  ],
+  // capture 样本当日 acAlignment 空集（对齐行随登记态变化）——夹具保留真实形态回归锚（三条未覆盖）
+  'specs.milestoneDetail': ['/acAlignment'],
+  // 宿主出方 container 仅 {slug}；lib-api TaskDetail 镜像必填 kind/title（漂移已登记，镜像对齐后收窄）
+  'tasks.detail': ['/container/kind', '/container/title'],
+}
+
+/** Rule B 豁免（capture 恒在键夹具不呈现——客户端窄面 DTO 不消费 / lib-api 镜像缺键） */
+const RULE_B_CONSTANT_EXEMPT: Readonly<Record<string, readonly string[]>> = {
+  // 判别联合变体行：roadmap 变体行无 spec 键（capture 样本当日全为 spec 变体）
+  'specs.pendingDecisions': ['/specSlug', '/specTitle'],
+  // WorkbenchSpecCardDto 窄面不含 tiers
+  'specs.list': ['/tiers'],
+  // WorkbenchRoadmapRowDto 窄面不含 id/projectKey/createdAt/updatedAt
+  'specs.roadmaps': ['/id', '/projectKey', '/createdAt', '/updatedAt'],
+  // 客户端窄面 DTO 不消费宿主审计/水化键与读时派生面（achievement）
+  'specs.roadmapDetail': [
+    '/roadmap/id',
+    '/roadmap/projectKey',
+    '/roadmap/createdAt',
+    '/roadmap/updatedAt',
+    '/milestones/roadmapId',
+    '/milestones/brief',
+    '/milestones/createdAt',
+    '/milestones/updatedAt',
+    '/achievement',
+  ],
+  // WorkbenchMilestoneDetailDto.milestone 仅 {seq,title,milestoneStatus}；goals 行仅 {acs}
+  'specs.milestoneDetail': [
+    '/milestone/id',
+    '/milestone/roadmapId',
+    '/milestone/brief',
+    '/milestone/acJson',
+    '/milestone/createdAt',
+    '/milestone/updatedAt',
+    '/specs/goals/title',
+  ],
+  // WorkbenchDocTreeDto root 行不含 specSlug
+  'specs.docTree': ['/root/specSlug'],
+  // WorkbenchSpecDetailDto 窄面不含 doc/transitions（宿主读面恒出——窄面外）
+  'specs.detail': ['/doc', '/transitions'],
+  // lib-api TaskCard 镜像缺 containerSlug（宿主 TaskCard 恒出——漂移同 tasks.detail 族）
+  'tasks.list': ['/containerSlug'],
+  // lib-api TaskDetail/TaskRecordEntry 镜像缺 containerSlug/brief/scope/loopSourced（同族漂移）
+  'tasks.detail': [
+    '/containerSlug',
+    '/brief',
+    '/scope',
+    '/records/loopSourced',
+  ],
+  // 客户端 face 类型仅 {id,name}——宿主 ProjectSummary 工作区/归档键窄面外
+  'projects.list': ['/workspaceId', '/wsPath', '/archived'],
+}
+
+const exemptSetOf = (
+  table: Readonly<Record<string, readonly string[]>>,
+  face: string,
+): ReadonlySet<string> => new Set(table[face] ?? [])
+
+// ── 夹具读面（wire 真实形态——?wire-shape=real 开启 WIRE 夹具）────────────────────
+
+window.history.replaceState(null, '', '/?wire-shape=real')
+const { fixtureHandles } = await import('./page-faces.js')
+
+const PROJECT = 'fixture-project'
+const SPEC_SLUG = 'forge-workbench-panorama'
+const ROADMAP_SLUG = 'forge-workbench'
+
+const handles = fixtureHandles()
+
+interface FaceCase {
+  readonly face: string
+  readonly fixture: () => Promise<JsonValue>
+  readonly capture: JsonValue
+}
+
+interface DirFactWireRow {
+  readonly dirKey: string
+  readonly dir: string | null
+  readonly description: string
+}
+
+const dirFactRows: readonly DirFactWireRow[] = dirsFacts
+
+const FACE_CASES: readonly FaceCase[] = [
+  {
+    face: 'specs.list',
+    fixture: async () =>
+      normalize(await handles.specs.list({ projectId: PROJECT })),
+    capture: normalize(specsList),
+  },
+  {
+    face: 'specs.roadmaps',
+    fixture: async () =>
+      normalize(await handles.specs.roadmaps({ projectId: PROJECT })),
+    capture: normalize(specsRoadmaps),
+  },
+  {
+    face: 'specs.roadmapDetail',
+    fixture: async () =>
+      normalize(
+        await handles.specs.roadmapDetail({
+          projectId: PROJECT,
+          slug: ROADMAP_SLUG,
+        }),
+      ),
+    capture: normalize(specsRoadmapDetail),
+  },
+  {
+    face: 'specs.milestoneDetail',
+    fixture: async () =>
+      normalize(
+        await handles.specs.milestoneDetail({
+          projectId: PROJECT,
+          roadmapSlug: ROADMAP_SLUG,
+          milestoneId: 'fm-2',
+        }),
+      ),
+    capture: normalize(specsMilestoneDetail),
+  },
+  {
+    face: 'specs.pendingDecisions',
+    fixture: async () =>
+      normalize(await handles.specs.pendingDecisions({ projectId: PROJECT })),
+    capture: normalize(specsPendingDecisions),
+  },
+  {
+    face: 'specs.docTree',
+    fixture: async () =>
+      normalize(await handles.specs.docTree({ projectId: PROJECT })),
+    capture: normalize(specsDocTree),
+  },
+  {
+    face: 'specs.detail',
+    fixture: async () =>
+      normalize(
+        await handles.specs.detail({ projectId: PROJECT, slug: SPEC_SLUG }),
+      ),
+    capture: normalize(specsDetail),
+  },
+  {
+    face: 'tasks.list',
+    fixture: async () =>
+      normalize(await handles.tasks.list({ projectId: PROJECT })),
+    capture: normalize(tasksList),
+  },
+  {
+    // 夹具 graph 读面返回边集（remote-faces 同映射 graph.edges）——capture 取边集对账
+    face: 'tasks.graph',
+    fixture: async () =>
+      normalize(
+        await handles.tasks.graph({ projectId: PROJECT, slug: SPEC_SLUG }),
+      ),
+    capture: normalize(tasksGraph.edges),
+  },
+  {
+    face: 'tasks.reviewTimeline',
+    fixture: async () =>
+      normalize(
+        await handles.tasks.reviewTimeline({
+          projectId: PROJECT,
+          slug: SPEC_SLUG,
+        }),
+      ),
+    capture: normalize(tasksReviewTimeline),
+  },
+  {
+    face: 'tasks.checkpointRead',
+    fixture: async () =>
+      normalize(
+        await handles.tasks.checkpointRead({
+          projectId: PROJECT,
+          slug: SPEC_SLUG,
+        }),
+      ),
+    capture: normalize(tasksCheckpointRead),
+  },
+  {
+    face: 'tasks.detail',
+    fixture: async () =>
+      normalize(
+        await handles.tasks.detail({
+          projectId: PROJECT,
+          slug: SPEC_SLUG,
+          taskId: 'wire-t1',
+        }),
+      ),
+    capture: normalize(tasksDetail),
+  },
+  {
+    face: 'bugs.workbenchPage',
+    fixture: async () =>
+      normalize(await handles.bugs.workbenchPage({ projectId: PROJECT })),
+    capture: normalize(bugsWorkbenchPage),
+  },
+  {
+    face: 'bugs.list',
+    fixture: async () =>
+      normalize(await handles.bugs.list({ projectId: PROJECT })),
+    capture: normalize(bugsList),
+  },
+  {
+    face: 'projects.list',
+    fixture: async () => normalize(await handles.projects.list()),
+    capture: normalize(projectsList),
+  },
+  {
+    // dirs 读面经 remote-faces dirFacts 同映射（description→label、dir→path/reachable）
+    face: 'dirs.facts',
+    fixture: async () => normalize(await handles.dirs.facts(PROJECT)),
+    capture: normalize(
+      dirFactRows.map((row) => ({
+        dirKey: row.dirKey,
+        label: row.description,
+        path: row.dir ?? '',
+        reachable: row.dir !== null,
+      })),
+    ),
+  },
+]
+
+describe('wire-captures 键集对账（夹具读面 ↔ 真机采集）', () => {
+  it('采集注记在场（版本 + 采集时间锚）', () => {
+    expect(meta.capturedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+    expect(meta.dshForgeVersion).toBeTypeOf('string')
+    expect(meta.projectId).toBeTypeOf('string')
+  })
+
+  for (const faceCase of FACE_CASES) {
+    it(`键集对账：${faceCase.face}`, async () => {
+      const fixture = await faceCase.fixture()
+      const violations = reconcileKeys(
+        fixture,
+        faceCase.capture,
+        exemptSetOf(RULE_A_EXTRA_EXEMPT, faceCase.face),
+        exemptSetOf(RULE_B_CONSTANT_EXEMPT, faceCase.face),
+      )
+      expect(violations, `${faceCase.face} 键集对账违例`).toEqual([])
+    })
+  }
+
+  it('wire 真实形态夹具在场（tasks.list 非空集——空集面无形态可对账须显式声明）', async () => {
+    const rows = await handles.tasks.list({ projectId: PROJECT })
+    expect(rows.length, 'wire 真实形态夹具 tasks.list 应有行').toBeGreaterThan(
+      0,
+    )
+  })
+})

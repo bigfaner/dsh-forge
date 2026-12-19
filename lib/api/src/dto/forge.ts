@@ -285,6 +285,7 @@ export interface TaskRecordEntry {
   /** 修改文件分组（files_json v2 解码形——历史扁平行键缺席） */
   filesModified?: string[]
   /** AC 逐项核验结果（task_records.ac_json 解码形——与 tasks.ac_json 定义侧镜像成对；旧行键缺席） */
+  // 同名异义互指：TaskDetail.acceptanceCriteria = 详情出参顶层判据文本清单；本字段 = records 行的逐项核验结果——宿主 records 列面实际不携带判据键。
   acceptanceCriteria?: TaskAcResult[]
   /** 关键决策（record_fields_json 解码形——旧行键缺席；以下同族） */
   keyDecisions?: string[]
@@ -364,6 +365,7 @@ export interface TaskDetail extends TaskCard {
   complexity: TaskComplexity
   blockedReason?: string
   breaking: boolean
+  // 同名异义互指：TaskRecordEntry.acceptanceCriteria = records 行逐项核验结果（ac_json 解码形）；本字段 = 详情出参顶层判据文本清单。
   acceptanceCriteria?: string[]
   /** ISO-8601 */
   createdAt: string

@@ -1,0 +1,1628 @@
+{
+  "entries": [
+    {
+      "kind": "task-created",
+      "at": "2026-12-16T06:55:03Z",
+      "tasks": [
+        {
+          "taskId": "12232f60-8ae6-47ec-8e51-77f49957b86c",
+          "slug": "forge-workbench-panorama",
+          "localId": "1",
+          "title": "lib 上提 layoutDag 与 swimColumnsOf（D14）"
+        },
+        {
+          "taskId": "05b35690-03f0-4f2b-a607-a0d6940c2f9a",
+          "slug": "forge-workbench-panorama",
+          "localId": "10",
+          "title": "项目概览布局：三行四块、388/388/444 最小高度、900 断点与滚动约束"
+        },
+        {
+          "taskId": "e71dc0e4-231d-4c1b-9ddb-46eb2b4dd62b",
+          "slug": "forge-workbench-panorama",
+          "localId": "11",
+          "title": "Roadmap 全景块：两行列表与里程碑卡片"
+        },
+        {
+          "taskId": "d5ced3cf-bad9-4b7f-95f4-c548dde97997",
+          "slug": "forge-workbench-panorama",
+          "localId": "12",
+          "title": "Roadmap 与里程碑详情浮层：左右两列连线、未承载/未覆盖、悬停高亮"
+        },
+        {
+          "taskId": "ec083f65-a47a-4742-8337-b3f7cb873e77",
+          "slug": "forge-workbench-panorama",
+          "localId": "13",
+          "title": "Spec 列表块：两行、行尾「任务」按钮、空态与展开更多"
+        },
+        {
+          "taskId": "4c0def54-15f6-44cd-880d-5d1327af121d",
+          "slug": "forge-workbench-panorama",
+          "localId": "14",
+          "title": "目标与任务·AC 连线视图：行渲染与判据对齐规则"
+        },
+        {
+          "taskId": "bbd6cdb2-f14f-4faa-b5c2-2ebb46cb1e7b",
+          "slug": "forge-workbench-panorama",
+          "localId": "15",
+          "title": "目标与任务·三视图切换卡头与连线交互：收起锚点、悬停高亮、900 隐藏"
+        },
+        {
+          "taskId": "0eb62413-201e-4cda-bc8f-ec2d6aed9afc",
+          "slug": "forge-workbench-panorama",
+          "localId": "16",
+          "title": "任务详情：行内展开与任务详情浮层（会话概要）"
+        },
+        {
+          "taskId": "43bbeebc-75d3-458f-b166-af2132d6ab68",
+          "slug": "forge-workbench-panorama",
+          "localId": "17",
+          "title": "任务弹窗：官方 Modal 1120px、标题行、三视图切换与 0 任务态"
+        },
+        {
+          "taskId": "b787621e-759b-4566-8d34-64a0138b5755",
+          "slug": "forge-workbench-panorama",
+          "localId": "18",
+          "title": "DAG 与泳道视图（lib 布局）及 DESIGN.md dsw-raw 登记"
+        },
+        {
+          "taskId": "79136a39-4e10-4832-bbc0-83fc00ec2f64",
+          "slug": "forge-workbench-panorama",
+          "localId": "19",
+          "title": "需关注块：三域纯读面轻组合、灰点置底与下钻"
+        },
+        {
+          "taskId": "37151c56-9821-4aab-81bd-e0fbe940a797",
+          "slug": "forge-workbench-panorama",
+          "localId": "2",
+          "title": "spec host 读面：判据对齐、里程碑所挂 Spec 直接关联、关联文档清单（D4/D10/D11）"
+        },
+        {
+          "taskId": "f4b42f23-7299-4ecb-819e-1017a4e8ca7f",
+          "slug": "forge-workbench-panorama",
+          "localId": "20",
+          "title": "缺陷块列表：左右两栏、状态点行、复发链折叠与来源下拉"
+        },
+        {
+          "taskId": "82620e7b-9de6-4f0f-b264-5124d461f0aa",
+          "slug": "forge-workbench-panorama",
+          "localId": "21",
+          "title": "缺陷详情浮层与统计栏三面板"
+        },
+        {
+          "taskId": "e5818bec-ca07-4bcc-adf9-211457e1878e",
+          "slug": "forge-workbench-panorama",
+          "localId": "22",
+          "title": "Spec 详情页骨架与基本信息卡：248px 两栏字段网格"
+        },
+        {
+          "taskId": "809598cd-2b88-41c1-8443-8046f886d2a3",
+          "slug": "forge-workbench-panorama",
+          "localId": "23",
+          "title": "关联文档目录树：N 篇计数、页签打开、悬空引用与内滚"
+        },
+        {
+          "taskId": "3ee13a13-7881-4063-af9c-fbafaef3f989",
+          "slug": "forge-workbench-panorama",
+          "localId": "24",
+          "title": "复盘卡：时间线原地展开、阻塞处置/缺陷条目与流程计数"
+        },
+        {
+          "taskId": "a3b798ec-f723-4df2-869b-263af230d504",
+          "slug": "forge-workbench-panorama",
+          "localId": "25",
+          "title": "页面装配：项目跟随与竞态守卫、读面注入与在场现查、降级、四态与下钻定位"
+        },
+        {
+          "taskId": "95f1a223-d0ae-404f-82c6-9693013fd9ef",
+          "slug": "forge-workbench-panorama",
+          "localId": "26",
+          "title": "测试旅程：M2 独立壳真浏览器旅程文档"
+        },
+        {
+          "taskId": "8f8d8984-d162-4aa3-b3c6-f37494b2d12e",
+          "slug": "forge-workbench-panorama",
+          "localId": "27",
+          "title": "测试契约：M2 真浏览器可判定行为基准"
+        },
+        {
+          "taskId": "57ead7af-3e4f-4e86-90bc-2ae555d85569",
+          "slug": "forge-workbench-panorama",
+          "localId": "28",
+          "title": "独立壳 Playwright 真浏览器自动化：M2 Fixture 场景与几何/交互断言"
+        },
+        {
+          "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+          "slug": "forge-workbench-panorama",
+          "localId": "29",
+          "title": "原型对照：独立壳同数据集逐页段截图逐像素比对"
+        },
+        {
+          "taskId": "38580dec-94b8-4651-8b39-4121d7244d38",
+          "slug": "forge-workbench-panorama",
+          "localId": "3",
+          "title": "project host 缺陷读面：服务端筛选、来源字段、按链根分页与统计聚合（D3/D9）"
+        },
+        {
+          "taskId": "69b21fa4-28c9-4341-86cd-0144e6964c57",
+          "slug": "forge-workbench-panorama",
+          "localId": "30",
+          "title": "lint-imports：业务目录与 detail/ 自身的引用禁令及负样例"
+        },
+        {
+          "taskId": "d8c04cec-09b8-450f-b5ea-7cb0fd11f7e0",
+          "slug": "forge-workbench-panorama",
+          "localId": "31",
+          "title": "dsh web 真机取证：工作台服务缺席零差异、非空 DOM 与 Desktop 欠账申报"
+        },
+        {
+          "taskId": "eb74e735-3544-411b-ab36-4a865c2290e5",
+          "slug": "forge-workbench-panorama",
+          "localId": "32",
+          "title": "版本递增与 forge-v 标签"
+        },
+        {
+          "taskId": "f1618e1d-6706-4649-97dd-0ca244ca409e",
+          "slug": "forge-workbench-panorama",
+          "localId": "4",
+          "title": "task-loop host 读面：复盘时间线归并（D5）与检查点界面读端点（D8）"
+        },
+        {
+          "taskId": "0381b44d-7c0b-4363-8d4f-082d46d39a22",
+          "slug": "forge-workbench-panorama",
+          "localId": "5",
+          "title": "注入接口边界：文档页签打开（D6）、会话概要（D12）、目录可达性探测（D13）"
+        },
+        {
+          "taskId": "be411873-a1dc-40f8-bfa1-0e3c1dd6d02b",
+          "slug": "forge-workbench-panorama",
+          "localId": "6",
+          "title": "筛选原子（一）：卡头、条数口径、状态多选下拉与状态枚举"
+        },
+        {
+          "taskId": "5dc15fcb-7e51-484a-a379-5cd8206308e8",
+          "slug": "forge-workbench-panorama",
+          "localId": "7",
+          "title": "筛选原子（二）：即时刷新、MenuSurface 浮面键盘、搜索框与重置图标"
+        },
+        {
+          "taskId": "8b585268-626d-49e6-ab0f-3210e6a933b9",
+          "slug": "forge-workbench-panorama",
+          "localId": "8",
+          "title": "顶栏面包屑：项目名称与 Spec slug 胶囊、Tooltip 与复制 Toast"
+        },
+        {
+          "taskId": "67db2cea-790b-435d-a512-81f59a5017c1",
+          "slug": "forge-workbench-panorama",
+          "localId": "9",
+          "title": "浮层基建：detail/ 挂覆盖层宿主、焦点恢复与叠层 Esc 逐层关闭"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T07:27:33Z",
+      "taskId": "0381b44d-7c0b-4363-8d4f-082d46d39a22",
+      "slug": "forge-workbench-panorama",
+      "localId": "5",
+      "title": "注入接口边界：文档页签打开（D6）、会话概要（D12）、目录可达性探测（D13）",
+      "result": "success",
+      "summary": "D6/D12/D13 注入接口边界与官方适配落地：workbench/ports 三件（open-document/session-summary/barrel）+ project host/dirs/reachability 三态探测读面；进程内集成测试 11/11 绿；lint-all 与 tsc -b 全绿；forge 0.45.0（tag forge-v0.45.0）/ project 0.79.0"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T07:49:48Z",
+      "taskId": "8b585268-626d-49e6-ab0f-3210e6a933b9",
+      "slug": "forge-workbench-panorama",
+      "localId": "8",
+      "title": "顶栏面包屑：项目名称与 Spec slug 胶囊、Tooltip 与复制 Toast",
+      "result": "success",
+      "summary": "顶栏面包屑落地：Forge › 项目名称 › Spec slug，胶囊等宽 24px 刻度、项目信息卡（官方 HoverCard）与 slug Tooltip 三行、复制经官方 writeClipboard+Toast 中央上方；Playwright 12/12、vitest 120/120、tsc 与 lint-all 全绿；forge 0.46.0。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T08:03:05Z",
+      "taskId": "12232f60-8ae6-47ec-8e51-77f49957b86c",
+      "slug": "forge-workbench-panorama",
+      "localId": "1",
+      "title": "lib 上提 layoutDag 与 swimColumnsOf（D14）",
+      "result": "success",
+      "summary": "layoutDag 与 swimColumnsOf 上提 lib/ui/src/task-layout 单源，project task-tab 改引 lib，测试随迁回边不炸用例在位，行为零变化全门绿"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T08:27:57Z",
+      "taskId": "37151c56-9821-4aab-81bd-e0fbe940a797",
+      "slug": "forge-workbench-panorama",
+      "localId": "2",
+      "title": "spec host 读面：判据对齐、里程碑所挂 Spec 直接关联、关联文档清单（D4/D10/D11）",
+      "result": "success",
+      "summary": "spec host 三新读面端点（milestoneDetail 直接关联+AC×Goal AC 对齐、docTree 目录树+悬空+计数、pendingDecisions 流转纯读面）+ ac-match 四条规则上提 lib-api 单源；415 定向用例全绿，lint-all/tsc/prettier 全过"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T08:45:09Z",
+      "taskId": "4c0def54-15f6-44cd-880d-5d1327af121d",
+      "slug": "forge-workbench-panorama",
+      "localId": "14",
+      "title": "目标与任务·AC 连线视图：行渲染与判据对齐规则",
+      "result": "success",
+      "summary": "blocks/task-loop AC 连线视图业务组件：左列 Goal 分组目标卡、右列两行任务卡、1px 灰色 SVG 连线，对应关系经 lib ac-match-rules 单源投影；harness 新增 ac-wire Fixture 场景；tsc/lint-all/vitest 全绿。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T09:09:30Z",
+      "taskId": "bbd6cdb2-f14f-4faa-b5c2-2ebb46cb1e7b",
+      "slug": "forge-workbench-panorama",
+      "localId": "15",
+      "title": "目标与任务·三视图切换卡头与连线交互：收起锚点、悬停高亮、900 隐藏",
+      "result": "success",
+      "summary": "目标与任务卡头与连线交互交付：官方 SegmentedControl 三视图切换（常挂载零重取）、收起卡头锚点连线、悬停/点击高亮对端与变淡（详情 .25/弹窗 .22）、<900 容器观测隐藏连线；harness 场景修复为经 blocks 装配并接 Playwright 断言（16/16 绿）。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T09:44:10Z",
+      "taskId": "38580dec-94b8-4651-8b39-4121d7244d38",
+      "slug": "forge-workbench-panorama",
+      "localId": "3",
+      "title": "project host 缺陷读面：服务端筛选、来源字段、按链根分页与统计聚合（D3/D9）",
+      "result": "success",
+      "summary": "D3/D9 工作台缺陷读面交付：forgeBugs.workbenchPage 单端点服务端承载筛选/按链根分页整链随根/来源字段与选项计数/三面板统计聚合；lib-api 0.30.0 + project 0.80.0；集成测试 6 用例覆盖全部 AC，全量 lint 与 1906 用例定向测试全绿"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T10:10:58Z",
+      "taskId": "f1618e1d-6706-4649-97dd-0ca244ca409e",
+      "slug": "forge-workbench-panorama",
+      "localId": "4",
+      "title": "task-loop host 读面：复盘时间线归并（D5）与检查点界面读端点（D8）",
+      "result": "success",
+      "summary": "task-loop host 新增复盘读面：forgeTasks.reviewTimeline（D5 三源归并到秒 + 同秒批量创建合并 + 阻塞处置仅台账原因/根因归类）与 checkpointRead（D8 marks + 四项硬指标 computeMetrics 直调镜像 + 四项流程计数），按 spec 容器取数；lib-api 0.31.0 增复盘 DTO；task-loop 0.86.0。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T10:37:47Z",
+      "taskId": "67db2cea-790b-435d-a512-81f59a5017c1",
+      "slug": "forge-workbench-panorama",
+      "localId": "9",
+      "title": "浮层基建：detail/ 挂覆盖层宿主、焦点恢复与叠层 Esc 逐层关闭",
+      "result": "success",
+      "summary": "detail/ 浮层基建交付：官方 Modal 壳（覆盖层宿主/焦点落浮层与恢复/滚动恢复/Esc 逐层/onKeyDownCapture 缝/叠层 blur 收敛）+ harness 三层叠层场景与 Playwright 断言，forge 0.48.0，全部门禁绿，双主题取证落 .forge/tmp/m2-evidence/9/"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T11:07:18Z",
+      "taskId": "0eb62413-201e-4cda-bc8f-ec2d6aed9afc",
+      "slug": "forge-workbench-panorama",
+      "localId": "16",
+      "title": "任务详情：行内展开与任务详情浮层（会话概要）",
+      "result": "success",
+      "summary": "任务详情行内展开/收起 + detail/ 任务详情浮层（会话概要三态、可点开运行中会话）+ GoalTaskCard openTask 回调与回车/空格键序，全部质量门绿、取证截图落盘、forge 0.49.0 提交并打 tag。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T11:27:23Z",
+      "taskId": "43bbeebc-75d3-458f-b166-af2132d6ab68",
+      "slug": "forge-workbench-panorama",
+      "localId": "17",
+      "title": "任务弹窗：官方 Modal 1120px、标题行、三视图切换与 0 任务态",
+      "result": "success",
+      "summary": "任务弹窗落地：官方 Modal 宽档 1120px、标题「任务 · <Spec 标题>」、slug + N 条任务 + 三视图切换行，主体与详情页中段共用 GoalTaskBody（默认 AC 连线、弹窗变体 .22），0 任务 DAG/泳道空态。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T11:33:07Z",
+      "taskId": "69b21fa4-28c9-4341-86cd-0144e6964c57",
+      "slug": "forge-workbench-panorama",
+      "localId": "30",
+      "title": "lint-imports：业务目录与 detail/ 自身的引用禁令及负样例",
+      "result": "blocked",
+      "blockedReason": "规则本体与负样例自证已完成并提交（commit cbfe5807，分支 plugins），selftest 新增 8 条夹具全 ok、prettier/oxlint 干净；但 lint-all 不可全绿：① 真树既有违规（任务 16/17 交付物，非本卡改动面）：detail/task-modal.tsx 值引 blocks/task-loop/goal-task-card.js（GoalTaskBody）与 ac-links/ac-wire-view-types，detail/task-detail-modal.tsx 值引 blocks/task-loop/task-detail.js（TaskDetailContent）——共 5 处命中新禁令「detail/ 禁引业务目录」。修复需把业务组件改为经 props 由 page/ 装配穿线（重构 detail/、blocks/、page/），超出本卡影响范围（仅 lints/lint-imports.mjs），须主会话拆卡或扩权。② lints/lint-baseline.json 哈希重算需批准复述（worker 不得自行记复述），须主会话取得用户批准后以 lint-baseline.mjs --update --approval 落。证据：{task_dir}/001-detail-imports-blocked/lint-imports-real-tree.txt；进度与续跑说明：{task_dir}/resume.md。",
+      "rootCause": "new-problem"
+    },
+    {
+      "kind": "checkpoint",
+      "at": "2026-12-16T11:33:19Z",
+      "mark": "review-wave-N",
+      "waveSeq": 1,
+      "baseCommitHash": "cbfe580755db574acebe9ef043b932976978707e",
+      "tasksTotal": 11,
+      "commitsTotal": 11,
+      "fixesTotal": 0,
+      "evidenceDebtsTotal": 0
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-16T11:34:21Z",
+      "tasks": [
+        {
+          "taskId": "fb0f653f-7123-4133-9c8e-6546dfec7b0c",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-1",
+          "title": "修复：任务详情浮层改为经 props 注入内容，消除 detail/ 对 blocks/ 的引用"
+        },
+        {
+          "taskId": "5f646d93-d144-4213-a860-6e9eae595b31",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-2",
+          "title": "修复：任务弹窗所需类型上提，消除 detail/ 对 blocks/ 的类型引用"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T12:22:09Z",
+      "taskId": "5f646d93-d144-4213-a860-6e9eae595b31",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-2",
+      "title": "修复：任务弹窗所需类型上提，消除 detail/ 对 blocks/ 的类型引用",
+      "result": "success",
+      "summary": "任务弹窗类型上提完成：AcWireVariant/AcWireGoalView/AcWireTaskView/GoalTaskView/OpenTaskCallback/TaskViewBuilder 移入 ports/ac-wire-view-types.ts，detail/task-modal 与 task-detail-modal 零 blocks/ 引用（lint-imports 0 违规），既有测试全过"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T12:23:33Z",
+      "taskId": "fb0f653f-7123-4133-9c8e-6546dfec7b0c",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-1",
+      "title": "修复：任务详情浮层改为经 props 注入内容，消除 detail/ 对 blocks/ 的引用",
+      "result": "success",
+      "summary": "任务详情浮层 blocks/ 引用已在 HEAD（da5d9568，同简报的兄弟任务 disc-2 落地）消除，本任务逐项验证 AC 达成，无需再改码。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T12:26:34Z",
+      "taskId": "69b21fa4-28c9-4341-86cd-0144e6964c57",
+      "slug": "forge-workbench-panorama",
+      "localId": "30",
+      "title": "lint-imports：业务目录与 detail/ 自身的引用禁令及负样例",
+      "result": "success",
+      "summary": "lint-imports 业务目录(blocks/views/session)与 detail/ 自身引用禁令及负样例自证已落地，lint-all 全绿。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T12:56:39Z",
+      "taskId": "b787621e-759b-4566-8d34-64a0138b5755",
+      "slug": "forge-workbench-panorama",
+      "localId": "18",
+      "title": "DAG 与泳道视图（lib 布局）及 DESIGN.md dsw-raw 登记",
+      "result": "success",
+      "summary": "DAG 与泳道视图落地（lib layoutDag / swimColumnsOf 单源布局）+ DESIGN.md dsw-raw 登记与独立壳真浏览器取证，全部门禁绿"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T13:17:20Z",
+      "taskId": "be411873-a1dc-40f8-bfa1-0e3c1dd6d02b",
+      "slug": "forge-workbench-panorama",
+      "localId": "6",
+      "title": "筛选原子（一）：卡头、条数口径、状态多选下拉与状态枚举",
+      "result": "success",
+      "summary": "筛选原子一落地：卡头条数双口径（N 条 / 命中 / 总数 条）、状态多选「状态：」前缀与「已选 N 项」、「全部」清空其余、forge 三域状态枚举单源（Roadmap 四态 / Spec 七态 / 缺陷四态）；Fixture 场景接入独立壳并双主题截图取证。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T13:28:23Z",
+      "taskId": "05b35690-03f0-4f2b-a607-a0d6940c2f9a",
+      "slug": "forge-workbench-panorama",
+      "localId": "10",
+      "title": "项目概览布局：三行四块、388/388/444 最小高度、900 断点与滚动约束",
+      "result": "success",
+      "summary": "项目概览三行四块布局落地：page/main 装配 Roadmap 通栏｜Spec 列表｜需关注（Spec 在左）｜缺陷通栏（占位数据），layout 块位 kind 标记驱动行最小高 388/388/388/444、卡底与页面底同白 + elev2、缺陷块堆叠态统计栏在上列表在下，harness 接双主题取证截图测试。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T13:55:38Z",
+      "taskId": "e5818bec-ca07-4bcc-adf9-211457e1878e",
+      "slug": "forge-workbench-panorama",
+      "localId": "22",
+      "title": "Spec 详情页骨架与基本信息卡：248px 两栏字段网格",
+      "result": "success",
+      "summary": "Spec 详情页骨架（三卡装配壳，卡间零独立小节标题）+ 基本信息卡（54% 两栏、248px 固定高、6+2 格字段网格格边框分隔线）按 ui-usage §8 交付；harness 接 Spec 详情场景与 Playwright 真浏览器几何/结构断言，双主题 × 并排/堆叠截图取证。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T14:20:38Z",
+      "taskId": "3ee13a13-7881-4063-af9c-fbafaef3f989",
+      "slug": "forge-workbench-panorama",
+      "localId": "24",
+      "title": "复盘卡：时间线原地展开、阻塞处置/缺陷条目与流程计数",
+      "result": "success",
+      "summary": "复盘卡（任务 24）：blocks/task-loop/retro-card.tsx 左时间线右指标、560px 上限、竖线贯通、阻塞处置/缺陷标签与行内两行、原地展开详情与键盘交互（键盘逻辑纯函数单测），harness 接 retro 场景与 5 条 Playwright 取证断言，forge 0.53.0→0.54.0"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T14:45:15Z",
+      "taskId": "5dc15fcb-7e51-484a-a379-5cd8206308e8",
+      "slug": "forge-workbench-panorama",
+      "localId": "7",
+      "title": "筛选原子（二）：即时刷新、MenuSurface 浮面键盘、搜索框与重置图标",
+      "result": "success",
+      "summary": "筛选原子（二）完成：下拉按钮定宽 132px（来源 280px wide 档）、MenuSurface 与按钮等宽（box-sizing border-box）、多选行补选中底色标记、焦点移出根即收起（onBlur focusout）；SearchInput 增 active/onReset 与「清除全部筛选」可访问名称、搜索框宽上限 280px；harness 夹具接关键词过滤与全量重置并新增任务 7 Playwright 断言与双主题取证"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T15:01:48Z",
+      "taskId": "79136a39-4e10-4832-bbc0-83fc00ec2f64",
+      "slug": "forge-workbench-panorama",
+      "localId": "19",
+      "title": "需关注块：三域纯读面轻组合、灰点置底与下钻",
+      "result": "success",
+      "summary": "需关注块：三域纯读面轻组合、灰点置底与下钻（blocks/attention 四文件 + harness 两场景），forge 0.56.0"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T15:33:38Z",
+      "taskId": "809598cd-2b88-41c1-8443-8046f886d2a3",
+      "slug": "forge-workbench-panorama",
+      "localId": "23",
+      "title": "关联文档目录树：N 篇计数、页签打开、悬空引用与内滚",
+      "result": "success",
+      "summary": "基本信息卡右栏关联文档树：doc-tree-model 纯模型（展开态投影/缩进/子树计数）+ doc-tree.tsx 自含面板组件（卡头「N 篇在册 · M 篇悬空」、树行缩进 14+16×层行高 32 零分隔线、目录行计数在图标左、点目录展开/收起、点文件与悬空文件经 onOpenFile 打开文档缝回调、悬空琥珀胶囊+红字文件名、列表内滚）；harness 接 doc-tree 场景 + 5 条 Playwright 几何/交互断言，双主题截图落 .forge/tmp/m2-evidence/23/；forge bump 0.57.0。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T16:02:49Z",
+      "taskId": "e71dc0e4-231d-4c1b-9ddb-46eb2b4dd62b",
+      "slug": "forge-workbench-panorama",
+      "localId": "11",
+      "title": "Roadmap 全景块：两行列表与里程碑卡片",
+      "result": "success",
+      "summary": "Roadmap 全景块落地 blocks/spec/：两行行形态 + 展开里程碑卡（活跃优先排序、单行省略）+ D10 所挂 Spec 直关联行与三个下钻回调，独立壳 61 项 Playwright 全绿，双主题取证落 .forge/tmp/m2-evidence/11/"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T16:43:46Z",
+      "taskId": "d5ced3cf-bad9-4b7f-95f4-c548dde97997",
+      "slug": "forge-workbench-panorama",
+      "localId": "12",
+      "title": "Roadmap 与里程碑详情浮层：左右两列连线、未承载/未覆盖、悬停高亮",
+      "result": "success",
+      "summary": "Roadmap 与里程碑详情浮层落地：detail/link-column 两列连线列（承载指向/判据对齐两浮层共用）、roadmap-detail（未承载徽标）、milestone-detail（未覆盖/暂无 Goal AC），1120 上限随窗口拉伸、行单行省略、悬停双向高亮；harness 接场景与 65 用例 Playwright 断言 + 双主题截图取证。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T17:08:00Z",
+      "taskId": "ec083f65-a47a-4742-8337-b3f7cb873e77",
+      "slug": "forge-workbench-panorama",
+      "localId": "13",
+      "title": "Spec 列表块：两行、行尾「任务」按钮、空态与展开更多",
+      "result": "success",
+      "summary": "Spec 列表块两行行形态 + 行尾「任务」钮交付：新建 empty-list.tsx（三列表统一空态 EmptyState + 清除过滤）与 spec-list.tsx（SpecListBlock，活跃优先排序、默认 10 条展开更多），接入独立壳 spec-list 场景与 4 条 Playwright 真浏览器断言，取证截图落 .forge/tmp/m2-evidence/13/。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T17:32:03Z",
+      "taskId": "f4b42f23-7299-4ecb-819e-1017a4e8ca7f",
+      "slug": "forge-workbench-panorama",
+      "localId": "20",
+      "title": "缺陷块列表：左右两栏、状态点行、复发链折叠与来源下拉",
+      "result": "success",
+      "summary": "缺陷块（blocks/project）落地：左右两栏各半（左列表右统计栏占位）、列表行 StateDot+摘要+error_type 标签（无编号/位置/时间）、复发链折叠一行带「复发 N 次」徽标、链根展开/收起子行（定位词 链根/复发N）、点孤条或子行开详情回调、卡头「来源：」单选下拉带计数与状态多选/关键词全部走任务 3 服务端读面（按链根分页、命中/总数 条口径、请求序号守卫）。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T18:08:03Z",
+      "taskId": "82620e7b-9de6-4f0f-b264-5124d461f0aa",
+      "slug": "forge-workbench-panorama",
+      "localId": "21",
+      "title": "缺陷详情浮层与统计栏三面板",
+      "result": "success",
+      "summary": "缺陷详情浮层（detail/bug-detail-modal）与统计栏三面板（blocks/project/bug-stats）交付，bugs-block 接入 host 聚合统计、errorType 筛选与链行定位，harness 断言与双主题取证齐备"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T19:29:29Z",
+      "taskId": "a3b798ec-f723-4df2-869b-263af230d504",
+      "slug": "forge-workbench-panorama",
+      "localId": "25",
+      "title": "页面装配：项目跟随与竞态守卫、读面注入与在场现查、降级、四态与下钻定位",
+      "result": "success",
+      "summary": "页面装配落地：page/data 读面注入层（调用点在场现查不缓存 + forge-workbench.* 诊断）、请求序号守卫与项目跟随、四块真实组件装配与单块四态降级、页内导航与下钻定位、containerWidth 测试驱动 props 移除（bug 7f1762c5）"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T19:33:01Z",
+      "taskId": "95f1a223-d0ae-404f-82c6-9693013fd9ef",
+      "slug": "forge-workbench-panorama",
+      "localId": "26",
+      "title": "测试旅程：M2 独立壳真浏览器旅程文档",
+      "result": "success",
+      "summary": "M2 旅程测试文档落 .forge/testing/forge-workbench-panorama/journey.md：七条旅程覆盖四块布局与断点、面包屑悬停与复制 Toast、Roadmap/里程碑连线浮层、缺陷块筛选与复发链、任务三视图几何、任务弹窗三层叠开 Esc、Spec 详情三卡与文档树；断言锚一律 data-dswf-*（策略 §4.2 意向锚）。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T19:37:18Z",
+      "taskId": "8f8d8984-d162-4aa3-b3c6-f37494b2d12e",
+      "slug": "forge-workbench-panorama",
+      "localId": "27",
+      "title": "测试契约：M2 真浏览器可判定行为基准",
+      "result": "success",
+      "summary": "M2 e2e 契约文档落 .forge/testing/forge-workbench-panorama/contracts/m2-e2e-contracts.md：16 条六面条目（J1–J7 全旅程 + 视觉比对）含 Outcome 穷举与双态锚总表（意向锚=实现义务、既有机械锚写实），原型对照三要素（10 页段清单、prototype-dataset 单源、逐像素容差与确定性前提）与官方件映射豁免（SegmentedControl↔.tt-seg）、结构替代段登记；显式登记三层叠开第三层以夹具弹窗替代（任务 28 不得绑真实状态切换弹窗）与实连模式本期不落地。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T20:04:19Z",
+      "taskId": "57ead7af-3e4f-4e86-90bc-2ae555d85569",
+      "slug": "forge-workbench-panorama",
+      "localId": "28",
+      "title": "独立壳 Playwright 真浏览器自动化：M2 Fixture 场景与几何/交互断言",
+      "result": "blocked",
+      "blockedReason": "M2 Fixture 接入与 Playwright 断言已交付并提交（da12821d），全量套件 88 用例：85 过 / 3 红。两条红为真浏览器取证坐实的产品缺陷（已登记台账 open，守卫按纪律保持红不弱化，待 fix 链修复后即绿）：① 10e59e56——Spec 列表块 data-dswf-block-kind='spec' 与 CSS 选择器 'specs'（layout/styles.ts:52）不一致，三行最小高 388px 未在 Spec 列表生效（实测 392px，违反 spec.md L79）；② a5cc33d3——page/index.tsx:599/616 块级加载覆盖层条件 phase==='loading' && data!==null 恒假（hook 语义中 loading 蕴含 data===null），项目快速切换期间「冻结既有展示面经覆盖层提示」（spec.md L80）的覆盖层从不出现（数据冻结本身生效）。第 3 条红为任务 7 既有「键盘与焦点」用例已知偶发超时（commit 846a4233 在案），串行复跑通过，非本任务回归。完整输出与截图留痕 .forge/tmp/m2-evidence/28/",
+      "rootCause": "new-problem"
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-16T20:04:52Z",
+      "tasks": [
+        {
+          "taskId": "afa88223-00e9-4580-ad6d-83bc9b83983e",
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-1",
+          "title": "修复 M2 真浏览器取证坐实的两处产品缺陷：Spec 列表块 388px 最小高与块级加载覆盖层恒假条件"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T20:42:34Z",
+      "taskId": "afa88223-00e9-4580-ad6d-83bc9b83983e",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-1",
+      "title": "修复 M2 真浏览器取证坐实的两处产品缺陷：Spec 列表块 388px 最小高与块级加载覆盖层恒假条件",
+      "result": "success",
+      "summary": "修复两处 M2 真浏览器坐实缺陷：①10e59e56——block kind 字面与最小高选择器统一到 atomic/block-kind 单源（DOM 锚 'spec' 为准，Record 穷尽映射+styles.test 守卫防再漂移）；②a5cc33d3——概览块改消费 hooks.loading（loading&&data!==null 语义）且覆盖层下沉块 section，快速切换期间覆盖层真实出现。e2e 88 实跑 87 绿（唯一红为 AC 豁免的键盘焦点偶发），tsc/lint/单元 254 全绿，插件 patch bump 0.58.2，两缺陷各自一批提交并 resolve 回填。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T20:49:24Z",
+      "taskId": "57ead7af-3e4f-4e86-90bc-2ae555d85569",
+      "slug": "forge-workbench-panorama",
+      "localId": "28",
+      "title": "独立壳 Playwright 真浏览器自动化：M2 Fixture 场景与几何/交互断言",
+      "result": "success",
+      "summary": "M2 Fixture 独立壳收口：fix-1 两缺陷修复后全量 Playwright 复跑取证全绿（88 执行 = 87 过 + 1 已知偶发串行复跑绿），本轮零代码改动仅复验取证。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T21:50:16Z",
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "slug": "forge-workbench-panorama",
+      "localId": "29",
+      "title": "原型对照：独立壳同数据集逐页段截图逐像素比对",
+      "result": "blocked",
+      "blockedReason": "对照机械层已交付并提交（606dac1c：prototype-dataset 单源 + prototype-faces 投影 + prototype-visual.spec 11 用例 + 原型直录基线 + visual-delta 注入），但最终运行 9 段超容差红、2 段带因跳过、0 段在容差内——差异归因属实现在偏（非豁免子件），按任务简报不改产品代码凑像素，以 blocked 上报：①Roadmap 展开体缺 380px 内滚上限（原型 .rm-scroll max-height:380，壳块体 388→461）；②Spec 列表/需关注块 13 行列表撑高块体（388→715/734，无列表内滚约束）；③详情基本信息卡 248px 固定高落在整卡而非卡体（原型总高 286）；④壳详情页未接三视图切换卡头（GoalTaskCard 仅任务弹窗接入，页装配用 GoalTaskBody，段 9 DAG/泳道无法经 UI 进入，带因跳过）；⑤需关注行构成与原型派生集不同（三域分组 11 条 vs 原型扁平 15 条）；⑥其余段内容级排版差异 0.04–0.09。台账 673ce378；逐段归因与证据 .forge/tmp/m2-evidence/29/attribution.md。反例注入留痕：padding/font 档均改变 diff 像素集（51369→51208/51258），证明阈值响应真实视觉差；「弄坏→红→复原→绿」的绿态证明在基线全红时不可得，随实现收敛后补齐。",
+      "rootCause": "new-problem"
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-16T21:52:12Z",
+      "tasks": [
+        {
+          "taskId": "a950a1bf-f7f9-47fc-95c3-034ff221e777",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-3",
+          "title": "修复：概览块列表内滚约束——Roadmap 展开体上限、Spec/需关注定高内滚"
+        },
+        {
+          "taskId": "85486e49-72a1-47be-92ff-0dc0d42d9ed5",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-4",
+          "title": "修复：卡头筛选与 chip 形态对齐原型（概览整段段 1/2 排版差）"
+        },
+        {
+          "taskId": "b99c35aa-f214-430e-9e43-f837772bb357",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-5",
+          "title": "修复：缺陷块高度与统计栏三面板排版对齐原型（段 6）"
+        },
+        {
+          "taskId": "e4186e26-b5da-4124-a41f-cac47400a3e7",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-6",
+          "title": "修复：基本信息卡 248px 落在卡体而非整卡（段 7）"
+        },
+        {
+          "taskId": "af2ea35b-fd40-4b29-ada0-bc5a0ad971d3",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-7",
+          "title": "修复：AC 连线视图行高与密度对齐原型（段 8）"
+        },
+        {
+          "taskId": "3db45d49-3cc1-41e5-9412-2a3911aaebf2",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-8",
+          "title": "修复：Spec 详情页接三视图切换卡头，DAG/泳道可经 UI 进入（段 9）"
+        },
+        {
+          "taskId": "2d81bb56-aeb1-46e3-9125-017409ee50f2",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-9",
+          "title": "修复：复盘卡指标百分数呈现与时间线行排版对齐原型（段 10）"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T22:19:08Z",
+      "taskId": "2d81bb56-aeb1-46e3-9125-017409ee50f2",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-9",
+      "title": "修复：复盘卡指标百分数呈现与时间线行排版对齐原型（段 10）",
+      "result": "blocked",
+      "blockedReason": "retro-card.tsx 可对齐项已全部落地并提交（9453f45e），段 10 差值 24539→20831 px（0.04），容差 0.005 仍不可达：①读面数据差三处（检查点行缺 desc 显示「提交 0000000」、blocked 行缺 tl 文本、fix-1「创建修复任务」被 prototype-faces 投影为 blocked）——落点在 prototype-faces.ts/lib DTO，超出本任务「仅改 retro-card.tsx」改动面；②原型对照机件 fitPrototypeViewport 因原型页宽度响应非线性收敛在 1071 而壳 1079（8px 宽差全局平移文本位）——落点在 prototype-visual.spec.ts（卡 29 机械层）。两处均按改动范围红线不动产品码/机件凑像素，逐位归因与证据见 .forge/tmp/m2-evidence/disc-9/attribution.md，进度见任务目录 resume.md。",
+      "rootCause": "same-family-recurrence"
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-16T22:20:34Z",
+      "tasks": [
+        {
+          "taskId": "d912d58c-f22e-4863-883a-3c079b50b36d",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-10",
+          "title": "修复：对照夹具投影结构化——消除文本正则反推与缺字段（上游数据噪声）"
+        },
+        {
+          "taskId": "77f561b8-fc85-4571-8dcf-d4e14d276ef8",
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-2",
+          "title": "修复：原型对照壳侧 6–8px 全局宽差——定根因并修在真实来源"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T22:48:27Z",
+      "taskId": "77f561b8-fc85-4571-8dcf-d4e14d276ef8",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-2",
+      "title": "修复：原型对照壳侧 6–8px 全局宽差——定根因并修在真实来源",
+      "result": "success",
+      "summary": "原型对照壳侧 6–8px 全局宽差根因定案并修在壳侧夹具：①页面容器内距 12px vs 原型 16px（差 8px）+ ②概览块双层卡包装描边（差 2px），fit 线性收敛实测无损；全部页段壳侧宽度 1077/1079→1071/530 与基线一致，反例注入三段式留痕；tsc/prettier/lint-all/harness vitest 全绿，Playwright 全量 87 过（9 视觉段残余内容差为 673ce378 既有实现偏、1 已知偶发焦点用例串行复跑绿、2 带因跳过），提交 68716f69；缺陷台账 0b9c2856 记 fixed（recurrence_of 673ce378）。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T23:17:19Z",
+      "taskId": "d912d58c-f22e-4863-883a-3c079b50b36d",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-10",
+      "title": "修复：对照夹具投影结构化——消除文本正则反推与缺字段（上游数据噪声）",
+      "result": "success",
+      "summary": "对照夹具投影结构化：时间线/checkpointRead 行语义全部取自数据集字段（task.fix/blocked/blockedInfo/PROTO_CHECKPOINTS），移除文本正则反推；新增逐字段相等测试（29 条全量字面量 + 壳侧文本与原型逐行相等），反例注入三段式留痕；门禁全绿（tsc/prettier/lint-all/vitest 9 用例）。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T23:23:49Z",
+      "taskId": "2d81bb56-aeb1-46e3-9125-017409ee50f2",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-9",
+      "title": "修复：复盘卡指标百分数呈现与时间线行排版对齐原型（段 10）",
+      "result": "blocked",
+      "blockedReason": "呈现修复已在前轮 9453f45e 落位（指标百分数/时间线排版/格式断言，卡 24 用例 15 绿），本轮在两个 blocker（disc-10 夹具投影结构化、fix-2 宽差）完成后复跑段 10 验证：差值 0.04→0.03（16330 px，仍超容差 0.005）。逐行探针（.forge/tmp/m2-evidence/disc-9/row-diff.log）证明残余差全部为读面数据差而非排版差：①检查点行 desc——原型「首过完成 · 首轮结算完成」vs 壳「首过完成 · 提交 —」，lib DTO ReviewTimelineEntry checkpoint 变体无 desc 字段，补齐需改 lib-api + task-loop host + 夹具，超本任务改动面（仅 retro-card.tsx）；②未到达检查点 pending 行（原型 32 行 vs 壳 28 行的 3 行缺口）——checkpointRead 只含已到达 marks，读面无未到达清单，同上超改动面；③阻塞行行首「3.1 结算被阻塞」vs 原型数据集 tl 文本——host blocked 分支不产 summary、夹具未带 summary，修法跨 host + 夹具，超改动面。三项均系卡 29 复发链（台账 673ce378）既有归因的读面缺口，本任务范围内无进一步可修项，blocked 上报由主会话裁决扩面（DTO/host 读面补 desc 与未到达检查点清单）。",
+      "rootCause": "same-family-recurrence"
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-16T23:25:23Z",
+      "tasks": [
+        {
+          "taskId": "d0f0e563-22ed-4aa2-9a55-83e6868d312f",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-12",
+          "title": "修复：主区水平内距对齐原型并撤掉壳侧覆盖（消除被掩盖的产品偏差）"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-16T23:43:38Z",
+      "taskId": "2d81bb56-aeb1-46e3-9125-017409ee50f2",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-9",
+      "title": "修复：复盘卡指标百分数呈现与时间线行排版对齐原型（段 10）",
+      "result": "blocked",
+      "blockedReason": "本卡改动面（retro-card.tsx）内两处模板偏已修复且门禁全绿，但段 10 原型对照仍 16344 px（ratio 0.03 > 容差 0.005）；残余为读面数据差：①checkpointRead 只投影已到达 marks，原型 3 行未到达检查点（稳定/合并/派生子项）整行缺席；②原型数据集 desc 具体内容与阻塞原因短句为叙事数据，壳 desc 由 mark 推出、blockedReason 为真实台账长文本——两项修法需 lib DTO（CheckpointReadDto 补未到达清单 / desc 承载字段）+ task-loop host 读面 + 夹具，超出本卡改动面（modified 仅 retro-card.tsx），按简报指令逐带列出像素占比与归属上报裁决",
+      "rootCause": "new-problem"
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-17T01:00:05Z",
+      "tasks": [
+        {
+          "taskId": "9f2fdb05-7a4e-47ed-9a6c-7dcabf6e2db7",
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-3",
+          "title": "对照前提补齐：原型页套用壳字族并重录 11 段基线（用户裁决 A）"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T01:20:51Z",
+      "taskId": "9f2fdb05-7a4e-47ed-9a6c-7dcabf6e2db7",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-3",
+      "title": "对照前提补齐：原型页套用壳字族并重录 11 段基线（用户裁决 A）",
+      "result": "success",
+      "summary": "原型页对照已套用壳侧字族（正文 --dsw-font-family 解析值、等宽 --mono 与 --ds-font-family-code 双覆盖）并经 computedStyle 探针逐段断言一致留证；9 枚可录基线在字族对齐环境重录入 git（seg-09×2 带因跳过、本就无基线）；重录前后逐段 diff 像素比对照表与 visual-delta 三档可红性留痕落 .forge/tmp/m2-evidence/fix-3/rebaseline-notes.md。残余 9 段容差外全为实现偏（台账 673ce378 家族，像素占比逐段在案供主会话定后续卡），字族注入零新增差异；发现登记：visual-delta radius 档在被比容器上零可见像素差（fix-2 抹块面后圆角不可见），归后续卡。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T01:53:48Z",
+      "taskId": "2d81bb56-aeb1-46e3-9125-017409ee50f2",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-9",
+      "title": "修复：复盘卡指标百分数呈现与时间线行排版对齐原型（段 10）",
+      "result": "success",
+      "summary": "复盘卡段 10 原型对照转绿（容差 0.005 内）：恢复时间线行 margin-left:4px（整像素互相关定位的 4px 左栏偏移）并将中缝分隔线移回左栏 border-right，阻塞行首去原因本体消除与 rt-sub 的整段重复；两处简报残余（检查点 desc、阻塞行模板）核实已在第 2 轮落地并经本轮文本逐字对照验证。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T02:08:48Z",
+      "taskId": "3db45d49-3cc1-41e5-9412-2a3911aaebf2",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-8",
+      "title": "修复：Spec 详情页接三视图切换卡头，DAG/泳道可经 UI 进入（段 9）",
+      "result": "success",
+      "summary": "Spec 详情页中段接 GoalTaskCard 三视图切换卡头（官方 SegmentedControl，DAG/泳道可经 UI 进入），段 9 原型对照恢复可执行并落基线；超容差属 DAG/泳道样式偏差如实上报待另立卡。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T02:29:05Z",
+      "taskId": "d0f0e563-22ed-4aa2-9a55-83e6868d312f",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-12",
+      "title": "修复：主区水平内距对齐原型并撤掉壳侧覆盖（消除被掩盖的产品偏差）",
+      "result": "success",
+      "summary": "主区水平内距改 --dsw-radius-lg(16px) 对齐原型、包装层卡面托平移入产品（:has 条件），删除 harness.css prototype 场景两条覆盖；删除后与基线 stash 对照逐像素同值（宽度 530 不变），tsc/prettier/lint-all/vitest(254) 全绿，双主题取证 .forge/tmp/m2-evidence/disc-12/。forge 0.58.4→0.58.5。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T02:35:35Z",
+      "taskId": "d8c04cec-09b8-450f-b5ea-7cb0fd11f7e0",
+      "slug": "forge-workbench-panorama",
+      "localId": "31",
+      "title": "dsh web 真机取证：工作台服务缺席零差异、非空 DOM 与 Desktop 欠账申报",
+      "result": "blocked",
+      "blockedReason": "真机取证零执行——出包链被阻断，版本下限不可满足：①既有发布树 bundle-release-wba（2026-12-16 04:50）早于任务 25 提交 da746f2b（2026-12-17 03:28），内容核验缺任务 25 页面锚（data-dswf-crumb-chip / data-dswf-goal-task-card 不在 forge client face），按纪律版本不符立即停、不采任何取证；②新鲜出包 node scripts/package-release.mjs 在 freshness 门被 @dsh-forge/spec generate-typert 拦死：TypertAnalysisError assembly/typert-remotes.ts:977 MilestoneDetailDto must be exported from a public non-root type subpath（单包 node scripts/generate-typert.mjs 确定性复现 exit 1）；③破坏引入提交 = 74e28064（早于任务 25），故含任务 25 实现的全部提交均无法出包。已登记 bug 台账 2e98e4d3-59f5-46a5-b93e-17e9cb832e04（build-chain-broken）。实际执行数 = 0（CT-WBA-G1/G2 零执行，零执行不算通过——如实申报）。环境自备：dsh 代际核对 PASS（shim→Z:\\project\\github\\deepseek-harness，apps/cli 0.2.2-rc.5 @ d593e5270b = 仓内锚），测试宿主 status running=false（未 up）。Desktop 欠账申报（按简报要求如实申报，两项均未取证）：①「点关联文档在真实 DSH 文档页签打开」——需要用户在 Desktop 真壳内打开 Forge 工作台，进入 Spec 详情页点任一关联文档链接，确认其在真实 DSH 文档页签（非系统浏览器）打开；②「Desktop 真机真实数据承载与主题切换抽验」——需要用户在 Desktop 真壳加载真实项目数据的会话中查看工作台页（真实读面数据呈现）并在设置中切换浅/深主题，观察工作台框架底色与文本令牌跟随。证据落盘：.forge/tmp/m2-evidence/31/（001-pack-fail.log / 002-spec-typert-repro.log / 003-dsh-generation-check.txt）；断点续跑指引 {task_dir}/resume.md。",
+      "rootCause": "new-problem"
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-17T02:36:28Z",
+      "tasks": [
+        {
+          "taskId": "3ea4c291-995e-47cd-b466-ddccae2ab221",
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-4",
+          "title": "修复 spec typert 远端边界类型导出：MilestoneDetailDto 走公开非根类型子路径，恢复打包链"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T02:53:38Z",
+      "taskId": "3ea4c291-995e-47cd-b466-ddccae2ab221",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-4",
+      "title": "修复 spec typert 远端边界类型导出：MilestoneDetailDto 走公开非根类型子路径，恢复打包链",
+      "result": "success",
+      "summary": "Fix spec typert remote boundary type export gap (bug 2e98e4d3): host/types.ts gains six boundary type exports per task-loop precedent; generate-typert/tsc/package-release/lint all green; also fix new regression in scripts/plugin-bundle.mjs applyGuard stub (missing apply trap broke forge client guard on esc-seam.tsx top-level createContext). Commits 31390772 and 14c84fc9; evidence at .forge/tmp/m2-evidence/31/fix-4-typert-green/"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T03:05:16Z",
+      "taskId": "d8c04cec-09b8-450f-b5ea-7cb0fd11f7e0",
+      "slug": "forge-workbench-panorama",
+      "localId": "31",
+      "title": "dsh web 真机取证：工作台服务缺席零差异、非空 DOM 与 Desktop 欠账申报",
+      "result": "success",
+      "summary": "dsh web 真机自动守通过：bundle-workbench-absent 套件 2 用例执行 2 过 0 失败 0 跳过（G1 装载不挂起+零报错+零缺席线索，G2 五成员视图装配+data-dswf 非空 DOM 快照）；版本双校验六包 packed=loaded、出包 0.58.5 晚于任务 25 提交、dsh shim=0.2.2-rc.5 与锚一致；Desktop 真壳两项人工走查如实申报欠账。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T04:00:13Z",
+      "taskId": "85486e49-72a1-47be-92ff-0dc0d42d9ed5",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-4",
+      "title": "修复：卡头筛选与 chip 形态对齐原型（概览整段段 1/2 排版差）",
+      "result": "blocked",
+      "blockedReason": "原型对照段 1/2 大幅收敛（seg-01 0.06→0.03、seg-02 0.09→0.08）但未达容差 0.01：剩余差异超出本卡改动面——①Roadmap/Spec 卡头筛选条未装配（blocks/spec，原型三卡头均有筛选条，需新卡装配）；②harness.spec.ts:172「并排次要块完整呈现内容高 672px」断言与原型三行固定 388px（列表内滚，proto-track 实测轨道恒 388）语义冲突，需主会话裁决 Goal 2「最小高」口径；③堆叠态 data-collapsed 336 折叠（frame.tsx）与原型不折叠冲突；④673ce378 读面内容差家族。逐项归属与取证见 Z:\\project\\dsh\\dsh-forge\\.forge\\tmp\\m2-evidence\\disc-4\\attribution.md 与 resume.md。",
+      "rootCause": "same-family-recurrence"
+    },
+    {
+      "kind": "checkpoint",
+      "at": "2026-12-17T04:00:27Z",
+      "mark": "review-wave-N",
+      "waveSeq": 2,
+      "baseCommitHash": "bd5cb727",
+      "tasksTotal": 40,
+      "commitsTotal": 35,
+      "fixesTotal": 10,
+      "evidenceDebtsTotal": 0
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-17T04:02:05Z",
+      "tasks": [
+        {
+          "taskId": "87f50536-2ae6-4cb9-913d-e3d944561763",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-13",
+          "title": "修复：Roadmap 与 Spec 列表卡头装配筛选条（AC 六-1 缺口）"
+        }
+      ]
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-17T04:16:34Z",
+      "tasks": [
+        {
+          "taskId": "39e0d031-0eb7-4f7e-9a99-ea4946c40715",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-14",
+          "title": "修复：堆叠态退役 M1 折叠规则，四块不折叠（用户裁决 A）"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T04:39:33Z",
+      "taskId": "a950a1bf-f7f9-47fc-95c3-034ff221e777",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-3",
+      "title": "修复：概览块列表内滚约束——Roadmap 展开体上限、Spec/需关注定高内滚",
+      "result": "success",
+      "summary": "概览块体内滚约束落地：块体定高 388 收束、列表区内滚、Roadmap 展开体 380 上限；段 3/4/5 块体几何与原型基线一致，残余像素差归因卡头筛选条未装配与 seg-05 行构成裁决（范围外）"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T05:02:27Z",
+      "taskId": "af2ea35b-fd40-4b29-ada0-bc5a0ad971d3",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-7",
+      "title": "修复：AC 连线视图行高与密度对齐原型（段 8）",
+      "result": "success",
+      "summary": "段 8 AC 连线视图行高与密度对齐原型：Goal 卡头/AC 行/任务卡刻度与列距逐项对齐原型 CSS，Goal 卡默认收起态由上游声明；容器高 724→1050（目标 1130）、diff 0.07→0.06，残余差异逐项列明归属。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T05:39:22Z",
+      "taskId": "87f50536-2ae6-4cb9-913d-e3d944561763",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-13",
+      "title": "修复：Roadmap 与 Spec 列表卡头装配筛选条（AC 六-1 缺口）",
+      "result": "success",
+      "summary": "Roadmap 全景块与 Spec 列表块卡头装配筛选条（atomic 既有件复用、枚举单源、客户端过滤、条数切「命中 / 总数 条」），harness 两块筛选用例全绿，seg-01 原型差 0.08→0.03"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T05:51:07Z",
+      "taskId": "39e0d031-0eb7-4f7e-9a99-ea4946c40715",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-14",
+      "title": "修复：堆叠态退役 M1 折叠规则，四块不折叠（用户裁决 A）",
+      "result": "success",
+      "summary": "堆叠态退役 M1 折叠规则：frame.tsx 移除堆叠态 data-collapsed 输出、styles.ts 删收窄规则（arrange.ts 无折叠分支无需改），harness.spec:178 折叠用例按裁决 A 改写（无折叠标记/块体≥最小高且完整呈现/缺陷列表 340px 内滚，逐条说明），并排态不变；几何取证修前块2/3 body 336px 收窄→修后 642/719 完整呈现，seg-02 复跑修前 32077(0.07)→修后 31494(0.07)（既有红，容差与基线未改），证据落 .forge/tmp/m2-evidence/disc-14/。tsc 0、lint-all 全绿、vitest layout 42 绿、pin-19 6 绿、Playwright 布局组 5 绿；@dsh-forge/forge 0.58.9→0.58.10。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T05:59:59Z",
+      "taskId": "85486e49-72a1-47be-92ff-0dc0d42d9ed5",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-4",
+      "title": "修复：卡头筛选与 chip 形态对齐原型（概览整段段 1/2 排版差）",
+      "result": "success",
+      "summary": "卡头筛选与 chip 形态对齐原型收口：修复已落地（bd5cb727），后续阻塞项 disc-13/disc-14 亦落地；HEAD f217f6e7 复核 seg-01 21082px(0.03)/seg-02 31494px(0.07)，容差外残差逐项归因 R4 内容差家族（台账 673ce378），不属本卡改动面"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T06:47:56Z",
+      "taskId": "b99c35aa-f214-430e-9e43-f837772bb357",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-5",
+      "title": "修复：缺陷块高度与统计栏三面板排版对齐原型（段 6）",
+      "result": "success",
+      "summary": "seg-06 缺陷块原型对照转绿（容差 0.005 内，修前 0.07）：块尺寸两侧 1071×444 一致（简报所记 2px 高差/6px 宽差已被 disc-4/14 消解），统计三面板补 12px 间距与正文 22px 行高家族、修复丢失底色（官方 bg-module-platform / color-mix 10% 错误底）、链行状态点按链代表态、夹具读面排序与 errorTypes 口径对齐 host；卡 28 用例保持绿，无回归。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T07:09:45Z",
+      "taskId": "e4186e26-b5da-4124-a41f-cac47400a3e7",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-6",
+      "title": "修复：基本信息卡 248px 落在卡体而非整卡（段 7）",
+      "result": "blocked",
+      "blockedReason": "段 7 原型对照超容差的残余 diff（3851px，容差 ≈1531px）全部来自子栏「关联文档」文档树壳侧缺位：BasicInfoCard 的 bi-sub-body 为设计内占位栏（接入属后续任务），接入需改 page/index.tsx（传 bundle.docs，数据已加载）并渲染 DocTree，超出本卡影响范围（basic-info-card.tsx + tests/workbench-harness），按范围红线停止改码上报裁决。",
+      "rootCause": "new-problem"
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-17T07:12:17Z",
+      "tasks": [
+        {
+          "taskId": "2af45c21-1fc9-4445-b97b-da3d84f0ad05",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-15",
+          "title": "修复：基本信息卡装配关联文档树（DocTree 零消费方，AC 八-6～九 未落地）"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T07:46:20Z",
+      "taskId": "2af45c21-1fc9-4445-b97b-da3d84f0ad05",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-15",
+      "title": "修复：基本信息卡装配关联文档树（DocTree 零消费方，AC 八-6～九 未落地）",
+      "result": "success",
+      "summary": "DocTree 装配进基本信息卡右栏：BasicInfoCard 增 docs/onOpenDoc 插槽、page 装配层喂入 bundle.docs 与 openDocument 缝回调、prototype-faces docTree 改聚合目录树投影、doc-tree 样式对齐原型 blk-h 刻度；独立壳新增详情页树渲染/展开/计数/打开缝与 prototype 喂入用例；seg-07 残差证实为卡 22 范围存量红（HEAD 3851→2047 px，树区 12977→1866 exact px 已对齐）"
+    },
+    {
+      "kind": "checkpoint",
+      "at": "2026-12-17T07:46:33Z",
+      "mark": "review-wave-N",
+      "waveSeq": 3,
+      "baseCommitHash": "682ff75f7c2fd63e0d3c6279eaa0a85778934232",
+      "tasksTotal": 47,
+      "commitsTotal": 41,
+      "fixesTotal": 17,
+      "evidenceDebtsTotal": 0
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T08:06:41Z",
+      "taskId": "e4186e26-b5da-4124-a41f-cac47400a3e7",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-6",
+      "title": "修复：基本信息卡 248px 落在卡体而非整卡（段 7）",
+      "result": "success",
+      "summary": "disc-6 收口：段 7 原型对照转绿（容差 0.005），卡 1071×286、卡体 248px 断言成立；残余三处内容差（Roadmap 显标题、创建/更新日期格式、目录计数直接子文件）逐位对齐原型，@dsh-forge/forge 0.58.13"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T08:15:29Z",
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "slug": "forge-workbench-panorama",
+      "localId": "29",
+      "title": "原型对照：独立壳同数据集逐页段截图逐像素比对",
+      "result": "blocked",
+      "blockedReason": "终轮全段复比：7 段仍在容差外，全部为已知实现偏家族（台账 673ce378-af20-435c-80d6-80907f654e66）延续——seg-01 0.03 / seg-02 0.07（尺寸已对齐，卡头行+块内文本差）、seg-03 0.02 / seg-04 0.02（块高 388 已达标，行文本/里程碑明细区差）、seg-05 0.05（几何一致；残差=契约 §2.4 豁免范畴的原型侧契约外 4 行 + 左列文本差）、seg-08 0.06（宽度差已消；壳 pane 矮 80px）、seg-09 DAG 0.04（+26px）/ 泳道 0.02（-164px）。3 段转绿（seg-06/07/10，前序修复卡效果实证）。radius 档可红性复核：注入生效（壳块 computed radius 12px→11px 探针实证）但逐段 diff 像素数与复原态逐段全同 → 仍不可红；真实成因修正为 1px 圆角差被 YIQ threshold 0.2 吸收（fix-3 时「容器抹平」归因前提已随 disc-12 失效）。不改产品代码、不改容差、不改策略正本档位幅度，按简报约定以 blocked 结算；裁决项：radius 档加大幅度或角部守卫单独降 threshold（须改 test-strategy §8.4）。证据：.forge/tmp/m2-evidence/29/（notes.md + run-A-final-compare/ 含 diff-bands.txt 逐行列差带分析 + run-C-delta-radius-final/）。",
+      "rootCause": "same-family-recurrence"
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-17T10:35:13Z",
+      "tasks": [
+        {
+          "taskId": "769aeda5-6aec-4190-8846-13a1204627df",
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-5",
+          "title": "修复：AC 连线视图目标/AC 行卡高对齐原型（段 8，差 80px）"
+        },
+        {
+          "taskId": "cebb4df8-8ddb-46a2-a27f-722278d4464a",
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-6",
+          "title": "修复：DAG 与泳道内容区高度对齐原型（段 9，差 26px / 164px）"
+        },
+        {
+          "taskId": "889483d6-ab9f-4b0c-b604-55d0c1a5f2a2",
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-7",
+          "title": "修复：Roadmap 展开态里程碑明细与 Spec 列表行文本形态对齐原型（段 3/4）"
+        },
+        {
+          "taskId": "2898ce2d-3a5d-4c0e-8dbd-3dd6919744d9",
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-8",
+          "title": "修复：可红性守卫 radius 档幅度加大到 −4px（空门，用户裁决）"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T10:48:31Z",
+      "taskId": "2898ce2d-3a5d-4c0e-8dbd-3dd6919744d9",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-8",
+      "title": "修复：可红性守卫 radius 档幅度加大到 −4px（空门，用户裁决）",
+      "result": "blocked",
+      "blockedReason": "radius 档幅度加大到 −4px 后空门依旧：弄坏态与复原态逐段 diff 像素数逐段全同（证据对照表见 .forge/tmp/m2-evidence/fix-8/README.md）。根因不是幅度而是颜色性质——壳块背景与页面背景同色（bg-base），可见差异仅 0.5px 描边与阴影的圆角弧线，622 个原始差像素全部低于 pixelmatch YIQ threshold 0.2（过阈=0，实测量化）。加大幅度无法使其可红；需用户再裁决（例如换注入语义使色差过阈，或对该档改判别机制）。",
+      "rootCause": "new-problem"
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-17T11:00:00Z",
+      "tasks": [
+        {
+          "taskId": "9d27ab5e-b858-4c51-9b0c-254573c21948",
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-9",
+          "title": "修复：可红性守卫第三档由 radius 改为色档（用户裁决 A）"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T11:18:04Z",
+      "taskId": "769aeda5-6aec-4190-8846-13a1204627df",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-5",
+      "title": "修复：AC 连线视图目标/AC 行卡高对齐原型（段 8，差 80px）",
+      "result": "blocked",
+      "blockedReason": "段 8 高差已修完（容器 1041×1130 与原型逐位相等，AC 行 38px/卡头 41px/任务行 70px 全等，取证 .forge/tmp/m2-evidence/fix-5/），但视觉容差 0.005 不可达：残差 55305 px（0.05）来自 AC met 态依赖件——原型 .mk 达成符列（14px，致 AC 文本列 22px 位移）、卡头「N/N 达成 · N 被承载」计数、锚点达成/未达成/未覆盖三态色。渲染这些件需 AC met 状态，产品连线面 DTO（WorkbenchSpecDetailDto.goals[].acs）只有 criterion 文本——扩 DTO 落 spec host 读面，在本卡影响范围（task-loop blocks + tests/workbench-harness）之外，按改动范围红线不自改；无 met 数据也不能伪造状态渲染（所见即所得禁令）。需主会话裁决扩 DTO 后由后续卡补渲染件。",
+      "rootCause": "same-family-recurrence"
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-17T11:19:00Z",
+      "tasks": [
+        {
+          "taskId": "af3601aa-eef0-4232-bee6-b4c2a9dd856c",
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-10",
+          "title": "对照前提补齐：原型页隐藏 AC 逐条达成符与计数（spec 明文排除项）"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T11:55:26Z",
+      "taskId": "889483d6-ab9f-4b0c-b604-55d0c1a5f2a2",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-7",
+      "title": "修复：Roadmap 展开态里程碑明细与 Spec 列表行文本形态对齐原型（段 3/4）",
+      "result": "success",
+      "summary": "段 3/4 原型对照收口进容差（seg-03/seg-04 passed @0.005）：Spec 排序位次、里程碑卡头行高/文字色/M 前缀、计数徽标居中、筛选钮值位与「任务」钮行高四处根因逐位对齐原型；harness 既有用例绿（AC-2 断言阈值按原型 28px 更新）。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T12:37:41Z",
+      "taskId": "cebb4df8-8ddb-46a2-a27f-722278d4464a",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-6",
+      "title": "修复：DAG 与泳道内容区高度对齐原型（段 9，差 26px / 164px）",
+      "result": "success",
+      "summary": "段 9 DAG（壳 386→360=原型）与泳道（壳 626→790=原型）内容区高度逐项对齐原型刻度，两快照复跑在容差内；harness 泳道/DAG 用例绿（含 AC-4 粘顶判据按 sticky 容器同步校正）。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T12:56:08Z",
+      "taskId": "9d27ab5e-b858-4c51-9b0c-254573c21948",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-9",
+      "title": "修复：可红性守卫第三档由 radius 改为色档（用户裁决 A）",
+      "result": "success",
+      "summary": "visual-delta 第三档由 radius 退役改为色档 tint（被比块底色注入 --dsw-static-blue-500），策略 §8.4 / 契约 §2.3 / 脚本头注同步；run-once 实测 tint 档 11 段全红且各段 diff 像素数与复原态全部不同，padding/font 复证成立，阈值与容差未动。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T13:32:29Z",
+      "taskId": "af3601aa-eef0-4232-bee6-b4c2a9dd856c",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-10",
+      "title": "对照前提补齐：原型页隐藏 AC 逐条达成符与计数（spec 明文排除项）",
+      "result": "blocked",
+      "blockedReason": "AC「段 8 复跑在容差内」未达成：达成符/计数/锚点三态色隐藏已落地并探针留证（0.05→0.03），残余 23759px（0.03 > 0.005）根因是壳侧文本基线较原型垂直低 2px（波及卡头标题/AC 行/任务卡 meta，ASCII 逐像素证实）与壳侧 wires 默认 pin AC 1.2 的状态高亮——均属壳侧产品代码（ac-wire-styles.ts / ac-wire-view.tsx），本卡明文不动产品代码。已登记台账 bug 84dba8db（recurrence_of 673ce378），已完成部分 commit cc7a8a9c，续跑指引见 resume.md",
+      "rootCause": "same-family-recurrence"
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-17T13:33:54Z",
+      "tasks": [
+        {
+          "taskId": "30e2c4b7-53c5-450e-aba0-7d53dd1e18d2",
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-11",
+          "title": "修复：AC 连线文本基线低 2px 与默认高亮态（段 8 残余）"
+        },
+        {
+          "taskId": "5b7f7dfb-d0ef-469f-8db5-1c61ce9dc475",
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-12",
+          "title": "修复：需关注块三类行文本形态对齐原型（段 5 残余）"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T14:42:56Z",
+      "taskId": "30e2c4b7-53c5-450e-aba0-7d53dd1e18d2",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-11",
+      "title": "修复：AC 连线文本基线低 2px 与默认高亮态（段 8 残余）",
+      "result": "success",
+      "summary": "段 8 残余两处归位：AC 徽标裸 span 行盒抬升致文本低 2px（display:contents+令牌/锚点/端点对齐原型）与「默认 pin」实为悬停残影（截图前中和），seg-08 复跑容差内通过"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T15:17:36Z",
+      "taskId": "5b7f7dfb-d0ef-469f-8db5-1c61ce9dc475",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-12",
+      "title": "修复：需关注块三类行文本形态对齐原型（段 5 残余）",
+      "result": "blocked",
+      "blockedReason": "简报所列行形态各项已逐项对齐并有探针证据，AC 派生豁免行已按 fix-10 同机制过滤重渲染；段 5 复跑 17457→10221px（0.05）仍超容差 0.005。残余为简报范围外的规格驱动结构差：①壳侧三域子区块标题 ×3（panorama spec D2 要求，business-page 原型平铺无此结构）致全部行 y 错位；②条目数差（壳 8 缺陷行 vs 原型分页切片 3 行、原型遗留诊断/已了结 4 行）——契约 §2.4「条目数不计入差异」与机械 pixelmatch 无法同时成立。归因 bug e5d613d9-bc8d-4b09-9a6e-e23d578a475e（同族复发：台账 673ce378）。需主会话裁决：A) §2.4 增登段 5 结构豁免并以几何/形态断言替代；B) 原型页注入三域分组镜像壳侧（不建议）。已完成部分已提交 a433226e4087b87859c89d22fa8a7b3f4c617dd9（@dsh-forge/forge 0.58.18），续跑指引见 resume.md。",
+      "rootCause": "same-family-recurrence"
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-17T15:18:55Z",
+      "tasks": [
+        {
+          "taskId": "495ed96f-ff86-465e-9c2c-2738bcccc26b",
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-13",
+          "title": "对照口径：段 5 登记为结构替代段（几何/行形态断言替代逐像素）"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T15:21:33Z",
+      "taskId": "af3601aa-eef0-4232-bee6-b4c2a9dd856c",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-10",
+      "title": "对照前提补齐：原型页隐藏 AC 逐条达成符与计数（spec 明文排除项）",
+      "result": "success",
+      "summary": "复验通过：段 8 AC 达成符隐藏注入（cc7a8a9c）在 fix-11（c069bd0c）修复壳侧残余后段 8 复跑容差内通过，其余段无新增红，fix-10 卡结算成功"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T15:30:22Z",
+      "taskId": "769aeda5-6aec-4190-8846-13a1204627df",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-5",
+      "title": "修复：AC 连线视图目标/AC 行卡高对齐原型（段 8，差 80px）",
+      "result": "success",
+      "summary": "段 8 goal-pane 80px 高差在当前 HEAD 不复现——已被 blockers fix-10/fix-11 吸收：逐项量高两侧完全一致（goal-pane 1130、卡头 41、AC 行 38、任务卡 70），seg-08 复跑容差内通过，harness 92/93（1 红为复盘卡布局既有红，与本卡无关），零代码改动无需提交。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T15:50:13Z",
+      "taskId": "495ed96f-ff86-465e-9c2c-2738bcccc26b",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-13",
+      "title": "对照口径：段 5 登记为结构替代段（几何/行形态断言替代逐像素）",
+      "result": "success",
+      "summary": "段 5 登记为结构替代段（fix-13）：prototype-visual.spec.ts 对 seg-05 跳过 toHaveScreenshot 并以 annotations 带因留痕，新增 attentionGeometryProbe 几何/行形态断言组（块 border-box 530×388±1、壳侧列表区内滚、行高/字号/状态点/标签位置与原型一致），契约 §2.4 完成登记（理由+断言清单+占两处名额之一，CT-VIS-01/§2.3 口径同步）；可红性守卫 padding/tint/font 三档对段 5 断言弄坏→红→复原→绿留痕；契约改动落主检出 .forge（仓内未纳管，与先例一致），测试改动提交 9eddbe3f。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T15:59:24Z",
+      "taskId": "5b7f7dfb-d0ef-469f-8db5-1c61ce9dc475",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-12",
+      "title": "修复：需关注块三类行文本形态对齐原型（段 5 残余）",
+      "result": "success",
+      "summary": "需关注块三类行文本形态对齐原型收口：行高/字号/状态点/标签/次行布局已对齐（a433226e），段 5 按裁决登记结构替代段后复跑全绿（seg-05 断言组 passed、tsc 0、lint-all 绿、vitest 12 过）。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T16:21:52Z",
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "slug": "forge-workbench-panorama",
+      "localId": "29",
+      "title": "原型对照：独立壳同数据集逐页段截图逐像素比对",
+      "result": "blocked",
+      "blockedReason": "终轮全段复比（HEAD 9eddbe3f，run-once run-A2）：11 段中 9 段转绿（seg-03/04/06/07/08/09×2/10 容差内、seg-05 结构替代段断言组全过）——fix-5/6/7/10/11/12/13 修复效果全部终证；三档反例注入（padding 8 段红 / tint 11 段红 / font 段 05 等红）可红性复核留痕完毕，git 基线 vs 现势原型 diff=0（基线未过期）。余红仅概览复合段：seg-01（11744px/0.02，容差 0.01）——主体 79%（13214px）为需关注块规格驱动差（壳三域子区块 vs 原型平铺、AC 派生行与条目数不计入差异＝seg-05 已登记豁免范畴，复合段不经过滤注入），余 3563px 为各块容差内残差复合叠加；seg-02（30496px/0.07）——含非豁免实现偏：①堆叠态 Roadmap 展开明细区壳 415px vs 原型 485px（−70px，仅堆叠宽可见）；②堆叠态需关注列表壳 654px vs 原型 378px（原型堆叠 .lst max-height 340 收敛内滚，壳未收敛列表撑高块体）。按简报约定不改产品代码凑像素、不改容差，以 blocked 上报。归因报告与全部证据：Z:\\project\\dsh\\dsh-forge\\.forge\\tmp\\m2-evidence\\29\\notes-final.md（run-A2-final/ 差带与区域归因、run-D/E/F 三档注入态、attr-seg01/02-baseline-vs-fresh.txt 基线新鲜度、probe-block-rects.mjs 块几何对照）。",
+      "rootCause": "same-family-recurrence"
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-17T16:22:42Z",
+      "tasks": [
+        {
+          "taskId": "4f443cee-3ebe-4e53-bc3a-aefb03fbefa3",
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-14",
+          "title": "修复：概览复合段残余——堆叠态列表收敛、Roadmap 明细换行、段 5 过滤贯到复合段"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T16:46:52Z",
+      "taskId": "4f443cee-3ebe-4e53-bc3a-aefb03fbefa3",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-14",
+      "title": "修复：概览复合段残余——堆叠态列表收敛、Roadmap 明细换行、段 5 过滤贯到复合段",
+      "result": "success",
+      "summary": "堆叠态四项实现偏修复（需关注 340 帽/Roadmap 420 帽/块体 min-height:0/列表帽 border-box 口径+卡头行高 22），段 5 过滤与需关注块 mask 贯到 seg-01/02，视觉套件 11/11 全绿。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T16:51:56Z",
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "slug": "forge-workbench-panorama",
+      "localId": "29",
+      "title": "原型对照：独立壳同数据集逐页段截图逐像素比对",
+      "result": "success",
+      "summary": "终轮全段复比 11/11 段全绿（容差内，零归因项）；三档可红性弄坏→红→复原→绿复证齐；bug 673ce378 回填 fixed。"
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-17T16:54:47Z",
+      "taskId": "eb74e735-3544-411b-ab36-4a865c2290e5",
+      "slug": "forge-workbench-panorama",
+      "localId": "32",
+      "title": "版本递增与 forge-v 标签",
+      "result": "success",
+      "summary": "版本递增核对收口：自 forge-v0.58.19（=HEAD 858da1f7，标签已在位）以来成员包 spec/task-loop/project/knowledge/expert-squad/lib/api 零改动，唯一变化面 plugins/forge 已随 fix-14 同提交经 scripts/bump-version.mjs bump 0.58.18→0.58.19（patch）并打注解标签 forge-v0.58.19——无遗漏 bump，无需新提交；pin-19 6 过、lint-package-json 绿。"
+    },
+    {
+      "kind": "checkpoint",
+      "at": "2026-12-17T16:54:56Z",
+      "mark": "first-pass-complete",
+      "baseCommitHash": "858da1f7acebd6702de19caf90ab5ad475665157",
+      "tasksTotal": 59,
+      "commitsTotal": 50,
+      "fixesTotal": 27,
+      "evidenceDebtsTotal": 0
+    },
+    {
+      "kind": "checkpoint",
+      "at": "2026-12-17T17:07:50Z",
+      "mark": "retro-done",
+      "baseCommitHash": "858da1f7acebd6702de19caf90ab5ad475665157",
+      "tasksTotal": 59,
+      "commitsTotal": 50,
+      "fixesTotal": 27,
+      "evidenceDebtsTotal": 0
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-18T00:35:05Z",
+      "tasks": [
+        {
+          "taskId": "d006c907-84ac-449a-8526-a5d5eb766795",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-16",
+          "title": "欠账：复盘卡分隔线 harness 断言校正（套件回全绿）"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-18T00:49:25Z",
+      "taskId": "d006c907-84ac-449a-8526-a5d5eb766795",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-16",
+      "title": "欠账：复盘卡分隔线 harness 断言校正（套件回全绿）",
+      "result": "success",
+      "summary": "复盘卡分隔线 harness 断言校正：改为守 .dswf-retro-left border-right>0 并把竖线贯通收紧为 height≈容器全高；产品代码零改动；workbench-harness 全量 104 passed 0 红；反例注入三段式证明在案。"
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-18T01:02:55Z",
+      "tasks": [
+        {
+          "taskId": "f3738883-cd87-434a-899e-c3e99c71cf23",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-17",
+          "title": "版本回退到「批前 +1 minor」、标签归一与 bump 机械门（用户裁决）"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-18T01:16:29Z",
+      "taskId": "f3738883-cd87-434a-899e-c3e99c71cf23",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-17",
+      "title": "版本回退到「批前 +1 minor」、标签归一与 bump 机械门（用户裁决）",
+      "result": "success",
+      "summary": "版本回退到批前+1 minor（forge 0.45.0/spec 0.52.0/task-loop 0.86.0/project 0.79.0/lib/api 0.29.0，lib/ui 0.16.0 不动），全部经 bump-version.mjs 授权降版；bump 发版守卫（DSH_SESSION_ID 判据 + FORGE_RELEASE_BUMP=1 + --release 理由）落地并 --selftest 7 例自证；删 7 个本批标签，更正提交 bd2f24d6 打注解标签 forge-v0.45.0；lint-all/pin-19/lint-package-json/tsc 全绿。"
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-18T02:29:36Z",
+      "tasks": [
+        {
+          "taskId": "be10769a-2a1e-4ad6-a15a-ef585284fc6d",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-18",
+          "title": "修复：Desktop 真机工作台无数据——projectId 来源链与「空 vs 不可用」不分（台账 6577c509）"
+        },
+        {
+          "taskId": "0170312b-fb3b-4a66-8cb7-60a15458e102",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-19",
+          "title": "修复：首装/重载后工作台首帧块内空白（台账 f6d0cc4d）"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-18T04:15:55Z",
+      "taskId": "be10769a-2a1e-4ad6-a15a-ef585284fc6d",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-18",
+      "title": "修复：Desktop 真机工作台无数据——projectId 来源链与「空 vs 不可用」不分（台账 6577c509）",
+      "result": "success",
+      "summary": "工作台四块无数据根治：读面句柄真身接线（八面 handles 补齐）+ projectId 跟随链桥锚优先/活跃会话自解析补位 + 项目锚缺席呈「暂不可用」不再伪装空态；commit 2d9d86f3，bug 6577c509/1264444f 已回填 fixed；证据落盘 Z:\\\\project\\\\dsh\\\\dsh-forge\\\\.forge\\\\tmp\\\\m2-evidence\\\\disc-18\\\\。"
+    },
+    {
+      "kind": "checkpoint",
+      "at": "2026-12-18T04:16:12Z",
+      "mark": "review-wave-N",
+      "waveSeq": 4,
+      "baseCommitHash": "2d9d86f348f4e6ea0ceb5ed2541b1e8bc41b6e9d",
+      "tasksTotal": 62,
+      "commitsTotal": 53,
+      "fixesTotal": 28,
+      "evidenceDebtsTotal": 0
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-18T05:15:10Z",
+      "taskId": "0170312b-fb3b-4a66-8cb7-60a15458e102",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-19",
+      "title": "修复：首装/重载后工作台首帧块内空白（台账 f6d0cc4d）",
+      "result": "success",
+      "summary": "首装/重载后首帧空白根治于注册接管链（f6d0cc4d，同族 29a7ab8e）：新代 apply 撞旧 generation 登记后不再放弃，旧登记撤销即有界重试补位；web 宿主不可复现已完整取证，Desktop 真机复测留欠账。"
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-18T05:33:30Z",
+      "tasks": [
+        {
+          "taskId": "934817b5-f776-4205-a103-2176fa78868e",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-20",
+          "title": "修复：projectFollow 回退现查、WorkbenchHandles 键必需化、console 收进诊断（评审收敂项）"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-18T05:58:50Z",
+      "taskId": "934817b5-f776-4205-a103-2176fa78868e",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-20",
+      "title": "修复：projectFollow 回退现查、WorkbenchHandles 键必需化、console 收进诊断（评审收敂项）",
+      "result": "success",
+      "summary": "三项评审收敛项落地：projectFollow 回退链改调用期现查（getter + forge-workbench.* 走死诊断）、officialOpenDocument 同形态现查，WorkbenchHandles 九键全必需并补齐全部夹具/测试替身，ui/index.ts 三处 console.warn 收进 diagEmitOf；门禁全绿（tsc 0 / lint-all 0 / 定向 41 文件 295 用例），证据落 .forge/tmp/m2-evidence/disc-20/report.md"
+    },
+    {
+      "kind": "checkpoint",
+      "at": "2026-12-18T05:59:00Z",
+      "mark": "review-wave-N",
+      "waveSeq": 5,
+      "baseCommitHash": "d0db9bacb072a5789d4e844d14cdaf9d9d40c222",
+      "tasksTotal": 64,
+      "commitsTotal": 55,
+      "fixesTotal": 30,
+      "evidenceDebtsTotal": 0
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-18T07:48:57Z",
+      "tasks": [
+        {
+          "taskId": "6f9d449e-7c85-4e92-adcb-503af3bcb92d",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-21",
+          "title": "修复：真机详情浮层 AC 显示 UUID 且全「未承载」、详情读取空或约 30s（台账 a129ab9b）"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-18T09:03:52Z",
+      "taskId": "6f9d449e-7c85-4e92-adcb-503af3bcb92d",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-21",
+      "title": "修复：真机详情浮层 AC 显示 UUID 且全「未承载」、详情读取空或约 30s（台账 a129ab9b）",
+      "result": "success",
+      "summary": "台账 a129ab9b 根治：spec 域读面按判据对齐补全里程碑 AC 承载指向（真实数据无 address 不再全「未承载」/零承载误报）、UI 详情左栏以短序号标签替代 UUID 直出、详情浮层读径消除 state 身份依赖级联无限重取；隔离宿主+真实登记册副本实测承载指向补全与秒级读径，独立壳真浏览器截图留证。"
+    },
+    {
+      "kind": "checkpoint",
+      "at": "2026-12-18T09:04:10Z",
+      "mark": "review-wave-N",
+      "waveSeq": 6,
+      "baseCommitHash": "9299fb05adfdd44911290cb9f7a60fe81f4f9b06",
+      "tasksTotal": 65,
+      "commitsTotal": 56,
+      "fixesTotal": 31,
+      "evidenceDebtsTotal": 0
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-18T10:47:26Z",
+      "tasks": [
+        {
+          "taskId": "8d2235e5-b5c0-42fe-af67-242fe23788ee",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-22",
+          "title": "性能：follow 帧合并与在途抑制，实测 RPC 风暴、Failed to fetch 与 M2「未覆盖」核对"
+        }
+      ]
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-18T10:55:36Z",
+      "tasks": [
+        {
+          "taskId": "87d8c0a4-cd32-4df7-8a5c-58b04b0e0b52",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-23",
+          "title": "修复：Desktop 真机 Spec 详情页整页空白（真实链路复现）"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-18T12:10:46Z",
+      "taskId": "8d2235e5-b5c0-42fe-af67-242fe23788ee",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-22",
+      "title": "性能：follow 帧合并与在途抑制，实测 RPC 风暴、Failed to fetch 与 M2「未覆盖」核对",
+      "result": "success",
+      "summary": "follow 帧合并与在途抑制落地（30 帧密集场景修复前 30 次并发全量重读 → 修复后 ≤2 次，独立壳真浏览器 TDD 红转绿）；隔离宿主+真实登记册副本实测 A/B 前后对比、Failed to fetch 定位为官方 operationFailed 换代窗口现象（非本仓缺陷，帧风暴放大器已消）、M2 三条「未覆盖」经真实数据对账属实；顺带修复 forgeTasks/graph 真实页面恒失败（wire 缺 source:ContainerRef）。提交 88c28c22，测试宿主保持运行（127.0.0.1:1232）供复用。"
+    },
+    {
+      "kind": "checkpoint",
+      "at": "2026-12-18T12:11:03Z",
+      "mark": "review-wave-N",
+      "waveSeq": 7,
+      "baseCommitHash": "88c28c229c732744e0e816d8d22453b1824aeeef",
+      "tasksTotal": 66,
+      "commitsTotal": 57,
+      "fixesTotal": 32,
+      "evidenceDebtsTotal": 0
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-18T13:00:17Z",
+      "taskId": "87d8c0a4-cd32-4df7-8a5c-58b04b0e0b52",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-23",
+      "title": "修复：Desktop 真机 Spec 详情页整页空白（真实链路复现）",
+      "result": "success",
+      "summary": "Spec 详情页整页空白根治：forgeTasks/list wire 缺 source:ContainerRef（slug 直投被宿主边界剥离→过滤失效回全项目 1053 任务→装配逐任务 detail 1053 次 RPC→bundle 永不就绪→详情视图 null 整页空白）；remote-faces 单点映射修复（disc-22 graph 同家族同映射点），真实登记册 A/B 实测 1053→19 行，失败测试先行，门禁全绿。"
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-18T13:06:23Z",
+      "tasks": [
+        {
+          "taskId": "09cfa263-bec8-4913-a5e5-dcb07bfcb001",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-24",
+          "title": "机械拦截：远端 wire 入参按宿主契约类型钉死（泛型 invokeRemote + satisfies + 契约镜像用例）"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-18T14:11:28Z",
+      "taskId": "09cfa263-bec8-4913-a5e5-dcb07bfcb001",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-24",
+      "title": "机械拦截：远端 wire 入参按宿主契约类型钉死（泛型 invokeRemote + satisfies + 契约镜像用例）",
+      "result": "success",
+      "summary": "远端 wire 入参按宿主契约类型钉死：invokeRemote/streamRemote 泛型化（args/返回值由官方 TypertRemoteNamespaceMap 推导，显式供型形态保留）+ remote-faces 全部调用点 satisfies 宿主契约类型（契约单源上提 lib-api dto/spec-remote 与 TasksFollowQuery）+ 契约镜像用例与类型等价负样例 + 两条 Minor（graph slug 缺席 fail-loud、detail 去冗余 slug 键）；弄坏即红自证 TS2561 留证复原"
+    },
+    {
+      "kind": "checkpoint",
+      "at": "2026-12-18T14:11:39Z",
+      "mark": "review-wave-N",
+      "waveSeq": 8,
+      "baseCommitHash": "a802a2447f3453326ee13e86395c34bbb2157189",
+      "tasksTotal": 68,
+      "commitsTotal": 59,
+      "fixesTotal": 34,
+      "evidenceDebtsTotal": 0
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-18T15:13:49Z",
+      "tasks": [
+        {
+          "taskId": "2862bd2c-96ff-4f72-a96d-1421630e1585",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-25",
+          "title": "修复：关联文档树以 Spec 所在目录为根、目录计数递归"
+        },
+        {
+          "taskId": "8b52ad09-e7aa-4b81-a5be-34f027692921",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-26",
+          "title": "修复：数据异步到达后连线不出现（Spec AC 连线与 Roadmap 详情）"
+        },
+        {
+          "taskId": "d1ad6149-5a75-4a6a-ad04-dee1fd07e0f1",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-27",
+          "title": "修复：里程碑详情两栏为空（真实数据下 AC 条目与所挂 Spec）"
+        }
+      ]
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-18T15:16:57Z",
+      "tasks": [
+        {
+          "taskId": "72a9f25c-5e57-4f38-a9f3-f7b02c3bda56",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-28",
+          "title": "修复：关联文档页签打开——在屏会话 + 绝对路径的官方地址口径"
+        },
+        {
+          "taskId": "61899d44-4862-4b4f-93b1-b8d456db17a3",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-29",
+          "title": "修复：projectId 为空时不得发缺陷读请求（空即未就绪守卫）"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-18T15:45:03Z",
+      "taskId": "2862bd2c-96ff-4f72-a96d-1421630e1585",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-25",
+      "title": "修复：关联文档树以 Spec 所在目录为根、目录计数递归",
+      "result": "success",
+      "summary": "关联文档树读面以 Spec 登记文档所在目录裁根（spec.md 落根级），目录行计数改递归子孙文件数；TDD 失败测试先行，全门绿，commit 00472d57。"
+    },
+    {
+      "kind": "checkpoint",
+      "at": "2026-12-18T15:45:58Z",
+      "mark": "review-wave-N",
+      "waveSeq": 9,
+      "baseCommitHash": "00472d576fd15838047b60dea51b09b11c5428a9",
+      "tasksTotal": 69,
+      "commitsTotal": 60,
+      "fixesTotal": 35,
+      "evidenceDebtsTotal": 0
+    },
+    {
+      "kind": "task-created",
+      "at": "2026-12-18T15:54:33Z",
+      "tasks": [
+        {
+          "taskId": "74b97603-4b24-430c-a3e3-f5d0feafc380",
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-30",
+          "title": "修复：workbenchPage 对 dsh-forge 稳态失败且客户端失败后循环重取（请求风暴）"
+        }
+      ]
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-18T16:59:27Z",
+      "taskId": "8b52ad09-e7aa-4b81-a5be-34f027692921",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-26",
+      "title": "修复：数据异步到达后连线不出现（Spec AC 连线与 Roadmap 详情）",
+      "result": "blocked",
+      "blockedReason": "台账 bug 3fa59572 ②③ 的量测时机假设经隔离宿主+真实登记册副本实测证伪：延迟读面下两处连线均出现（110 用例绿）。② 真因 = plugins/forge/ui/workbench/page/data/hooks.ts loadSpecTasks 读 records.acceptanceCriteria（宿主 TaskRecordEntry 无此字段，判据在 detail 顶层）→ criteriaByTask 恒空 → planAcWires 零边 → 行渲染而零连线；修在范围外文件（本卡范围=ac-links/link-column/tests），按改动范围红线未改码，待扩范围裁决（一行改：改读 detail.acceptanceCriteria）。③ HEAD wire 实测已出数据（disc-21 补全在场），真机复现不可行（官方 0.2.2-rc.5 web 无 desktopWorkbenches 面，Desktop 越界不可驱动）——真机 0.45.1 仍无连线指向 Desktop 运行代际落后于版本号，需向用户核实重启/重装时点。",
+      "rootCause": "same-family-recurrence"
+    },
+    {
+      "kind": "checkpoint",
+      "at": "2026-12-18T16:59:42Z",
+      "mark": "review-wave-N",
+      "waveSeq": 10,
+      "baseCommitHash": "861b8f61bf34a467bd9a5aa5c8aa40e59da4a7fc",
+      "tasksTotal": 69,
+      "commitsTotal": 60,
+      "fixesTotal": 35,
+      "evidenceDebtsTotal": 0
+    },
+    {
+      "kind": "settlement",
+      "at": "2026-12-18T17:32:08Z",
+      "taskId": "8b52ad09-e7aa-4b81-a5be-34f027692921",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-26",
+      "title": "修复：数据异步到达后连线不出现（Spec AC 连线与 Roadmap 详情）",
+      "result": "success",
+      "summary": "修 c08a4d0d：loadSpecTasks（plugins/forge/ui/workbench/page/data/hooks.ts）判据改读 forgeTasks.detail 顶层 acceptanceCriteria（宿主 detail.ts 直出、wire 实测在场），records 侧读取删除，字段缺席按零边处理不抛。失败测试先行：独立壳新增真实 wire 形态夹具（?wire-shape=real——records 不带判据、detail 顶层带判据，经 lib-api TaskDetail 契约类型显式构造；?delayed=1 延迟 400ms 复现异步到数），修前实跑 RED（0 连线）、修后 GREEN（1 条连线），回退/复原取证落 Z:\\\\project\\\\dsh\\\\dsh-forge\\\\.forge\\\\tmp\\\\m2-evidence\\\\disc-26\\\\003-wire-real-fix\\\\。lib/api TaskDetail 漏声明顶层 acceptanceCriteria（wire 在场、类型面缺席）一并补齐——这是 tsc 未拦截的成因之一；原 records 读法未被拦的另一成因：lib-api TaskRecordEntry.acceptanceCriteria 为可选宽面字段（旧 ac_json 行解码形兼容），`?? []` 合法编译。同形态排查：workbench 全域 grep records/TaskRecordEntry 字段读取点，hooks.ts 该处为唯一，remote-faces.ts 无任何 record 字段读取——结论「无其它同错读取点」。seg-08 原型对照快照随修后任务行判据次行渲染更新（预期视觉变化，+32px）。③ Roadmap 详情浮层：本卡未改，独立壳延迟用例绿，需真壳复验（Desktop 疑未加载含 disc-21 的 generation，待用户核实重启/重装时点）。质量门：tsc 0、lint-all 全过、forge workbench vitest 42 文件 305 用例绿、workbench-harness Playwright 全量 111 用例绿（async-wires 重画与 harness 键盘 2 用例首轮全量红、隔离复跑全绿——负载时序抖动，改动未触其路径，如实记）。"
+    }
+  ]
+}

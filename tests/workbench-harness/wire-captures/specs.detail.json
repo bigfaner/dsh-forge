@@ -1,0 +1,40 @@
+{
+  "slug": "loop-finished-evidence-report",
+  "title": "循环结束通知：呈报段自带证据归拢与 UI 截图要求",
+  "specStatus": "draft",
+  "tiers": [
+    "function",
+    "docs"
+  ],
+  "goalCount": 1,
+  "acCount": 5,
+  "updatedAt": "2026-12-16T01:27:21.973Z",
+  "goals": [
+    {
+      "title": "循环结束通知的呈报段自带证据归拢要求",
+      "brief": "把「收口必须归拢验收证据呈给用户审阅，UI 必须有截图」从工作区约定升为 task-loop 循环结束通知自带的要求，使任何使用 forge 的宿主项目都得到同样的呈报口径。",
+      "acs": [
+        {
+          "criterion": "循环全部完成的通知「③ 呈报」段包含：逐 Goal 归拢可审阅的证据原件（测试/评审结论的落盘路径或关键输出），不得只列测试计数与评审结论。"
+        },
+        {
+          "criterion": "通知「③ 呈报」段包含：交付含 UI 档（任务 tiers 含 ui）时必须有截图（独立壳或真机），经 present 呈现并注明取证方式与被测版本；没有截图时如实写明「无截图」，不以测试全绿代替。"
+        },
+        {
+          "criterion": "通知「③ 呈报」段包含：只有 Desktop 真壳才能取证的项单列为欠账清单，写明需要用户做什么（安装版本、步骤、截图归档位置）。"
+        },
+        {
+          "criterion": "提示词正本改动与既有 expect 夹具同步，loop-finished-all 相关注入测试全绿。"
+        },
+        {
+          "criterion": "AGENTS.md §4 对应条目改写为引用 forge 能力（通知自带该要求），不再重复规则正文。"
+        }
+      ]
+    }
+  ],
+  "doc": {
+    "relPath": ".forge/specs/loop-finished-evidence-report/spec.md",
+    "dangling": false
+  },
+  "transitions": []
+}

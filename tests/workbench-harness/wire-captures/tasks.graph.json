@@ -1,0 +1,2549 @@
+{
+  "tasks": [
+    {
+      "taskId": "74b97603-4b24-430c-a3e3-f5d0feafc380",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-30",
+      "title": "修复：workbenchPage 对 dsh-forge 稳态失败且客户端失败后循环重取（请求风暴）",
+      "taskType": "bug-hunter",
+      "expert": "bug-hunter",
+      "taskStatus": "interrupted",
+      "priority": "P0",
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "21"
+      },
+      "containerSlug": "forge-workbench-panorama"
+    },
+    {
+      "taskId": "61899d44-4862-4b4f-93b1-b8d456db17a3",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-29",
+      "title": "修复：projectId 为空时不得发缺陷读请求（空即未就绪守卫）",
+      "taskType": "feature-builder",
+      "expert": "feature-builder",
+      "taskStatus": "pending",
+      "priority": "P1",
+      "prerequisites": [],
+      "sessionCount": 0,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "25"
+      },
+      "containerSlug": "forge-workbench-panorama"
+    },
+    {
+      "taskId": "72a9f25c-5e57-4f38-a9f3-f7b02c3bda56",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-28",
+      "title": "修复：关联文档页签打开——在屏会话 + 绝对路径的官方地址口径",
+      "taskType": "feature-builder",
+      "expert": "feature-builder",
+      "taskStatus": "pending",
+      "priority": "P1",
+      "prerequisites": [],
+      "sessionCount": 0,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "23"
+      },
+      "containerSlug": "forge-workbench-panorama"
+    },
+    {
+      "taskId": "2862bd2c-96ff-4f72-a96d-1421630e1585",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-25",
+      "title": "修复：关联文档树以 Spec 所在目录为根、目录计数递归",
+      "taskType": "feature-builder",
+      "expert": "feature-builder",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1865288,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "23"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "8b52ad09-e7aa-4b81-a5be-34f027692921",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-26",
+      "title": "修复：数据异步到达后连线不出现（Spec AC 连线与 Roadmap 详情）",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P0",
+      "actualDurationMs": 6369798,
+      "prerequisites": [],
+      "sessionCount": 4,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "12"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "d1ad6149-5a75-4a6a-ad04-dee1fd07e0f1",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-27",
+      "title": "修复：里程碑详情两栏为空（真实数据下 AC 条目与所挂 Spec）",
+      "taskType": "bug-hunter",
+      "expert": "bug-hunter",
+      "taskStatus": "pending",
+      "priority": "P1",
+      "prerequisites": [],
+      "sessionCount": 0,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "12"
+      },
+      "containerSlug": "forge-workbench-panorama"
+    },
+    {
+      "taskId": "09cfa263-bec8-4913-a5e5-dcb07bfcb001",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-24",
+      "title": "机械拦截：远端 wire 入参按宿主契约类型钉死（泛型 invokeRemote + satisfies + 契约镜像用例）",
+      "taskType": "feature-builder",
+      "expert": "feature-builder",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 3896508,
+      "prerequisites": [],
+      "sessionCount": 3,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "disc-18"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 3,
+        "total": 3
+      }
+    },
+    {
+      "taskId": "87d8c0a4-cd32-4df7-8a5c-58b04b0e0b52",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-23",
+      "title": "修复：Desktop 真机 Spec 详情页整页空白（真实链路复现）",
+      "taskType": "bug-hunter",
+      "expert": "bug-hunter",
+      "taskStatus": "completed",
+      "priority": "P0",
+      "actualDurationMs": 2954708,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "22"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "8d2235e5-b5c0-42fe-af67-242fe23788ee",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-22",
+      "title": "性能：follow 帧合并与在途抑制，实测 RPC 风暴、Failed to fetch 与 M2「未覆盖」核对",
+      "taskType": "perf-tuner",
+      "expert": "perf-tuner",
+      "taskStatus": "completed",
+      "priority": "P0",
+      "actualDurationMs": 4982854,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "25"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 4,
+        "total": 4
+      }
+    },
+    {
+      "taskId": "6f9d449e-7c85-4e92-adcb-503af3bcb92d",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-21",
+      "title": "修复：真机详情浮层 AC 显示 UUID 且全「未承载」、详情读取空或约 30s（台账 a129ab9b）",
+      "taskType": "bug-hunter",
+      "expert": "bug-hunter",
+      "taskStatus": "completed",
+      "priority": "P0",
+      "actualDurationMs": 4484468,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "12"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "934817b5-f776-4205-a103-2176fa78868e",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-20",
+      "title": "修复：projectFollow 回退现查、WorkbenchHandles 键必需化、console 收进诊断（评审收敂项）",
+      "taskType": "feature-builder",
+      "expert": "feature-builder",
+      "taskStatus": "completed",
+      "priority": "P0",
+      "actualDurationMs": 1508206,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "disc-18"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 3,
+        "total": 3
+      }
+    },
+    {
+      "taskId": "0170312b-fb3b-4a66-8cb7-60a15458e102",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-19",
+      "title": "修复：首装/重载后工作台首帧块内空白（台账 f6d0cc4d）",
+      "taskType": "bug-hunter",
+      "expert": "bug-hunter",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 3538295,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "25"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "be10769a-2a1e-4ad6-a15a-ef585284fc6d",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-18",
+      "title": "修复：Desktop 真机工作台无数据——projectId 来源链与「空 vs 不可用」不分（台账 6577c509）",
+      "taskType": "bug-hunter",
+      "expert": "bug-hunter",
+      "taskStatus": "completed",
+      "priority": "P0",
+      "actualDurationMs": 6371151,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "25"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "f3738883-cd87-434a-899e-c3e99c71cf23",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-17",
+      "title": "版本回退到「批前 +1 minor」、标签归一与 bump 机械门（用户裁决）",
+      "taskType": "code-master",
+      "expert": "code-master",
+      "taskStatus": "completed",
+      "priority": "P0",
+      "actualDurationMs": 808978,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 3,
+        "total": 3
+      }
+    },
+    {
+      "taskId": "d006c907-84ac-449a-8526-a5d5eb766795",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-16",
+      "title": "欠账：复盘卡分隔线 harness 断言校正（套件回全绿）",
+      "taskType": "test-script-author",
+      "expert": "test-script-author",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 850747,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "4f443cee-3ebe-4e53-bc3a-aefb03fbefa3",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-14",
+      "title": "修复：概览复合段残余——堆叠态列表收敛、Roadmap 明细换行、段 5 过滤贯到复合段",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1443947,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "29"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "495ed96f-ff86-465e-9c2c-2738bcccc26b",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-13",
+      "title": "对照口径：段 5 登记为结构替代段（几何/行形态断言替代逐像素）",
+      "taskType": "test-script-author",
+      "expert": "test-script-author",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1180325,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "29"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "30e2c4b7-53c5-450e-aba0-7d53dd1e18d2",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-11",
+      "title": "修复：AC 连线文本基线低 2px 与默认高亮态（段 8 残余）",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 4136403,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "29"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "5b7f7dfb-d0ef-469f-8db5-1c61ce9dc475",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-12",
+      "title": "修复：需关注块三类行文本形态对齐原型（段 5 残余）",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 4567783,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-13",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 3,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "29"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "af3601aa-eef0-4232-bee6-b4c2a9dd856c",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-10",
+      "title": "对照前提补齐：原型页隐藏 AC 逐条达成符与计数（spec 明文排除项）",
+      "taskType": "test-script-author",
+      "expert": "test-script-author",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 8716522,
+      "prerequisites": [],
+      "sessionCount": 3,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "29"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "9d27ab5e-b858-4c51-9b0c-254573c21948",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-9",
+      "title": "修复：可红性守卫第三档由 radius 改为色档（用户裁决 A）",
+      "taskType": "test-script-author",
+      "expert": "test-script-author",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1093403,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "29"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "2898ce2d-3a5d-4c0e-8dbd-3dd6919744d9",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-8",
+      "title": "修复：可红性守卫 radius 档幅度加大到 −4px（空门，用户裁决）",
+      "taskType": "test-script-author",
+      "expert": "test-script-author",
+      "taskStatus": "skipped",
+      "priority": "P1",
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "29"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 0,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "769aeda5-6aec-4190-8846-13a1204627df",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-5",
+      "title": "修复：AC 连线视图目标/AC 行卡高对齐原型（段 8，差 80px）",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 16865590,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-10",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-11",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 3,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "29"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "889483d6-ab9f-4b0c-b604-55d0c1a5f2a2",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-7",
+      "title": "修复：Roadmap 展开态里程碑明细与 Spec 列表行文本形态对齐原型（段 3/4）",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 2171279,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "29"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "cebb4df8-8ddb-46a2-a27f-722278d4464a",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-6",
+      "title": "修复：DAG 与泳道内容区高度对齐原型（段 9，差 26px / 164px）",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 2521633,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "29"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "2af45c21-1fc9-4445-b97b-da3d84f0ad05",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-15",
+      "title": "修复：基本信息卡装配关联文档树（DocTree 零消费方，AC 八-6～九 未落地）",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 2032701,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "22"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "39e0d031-0eb7-4f7e-9a99-ea4946c40715",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-14",
+      "title": "修复：堆叠态退役 M1 折叠规则，四块不折叠（用户裁决 A）",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 691588,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "10"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "87f50536-2ae6-4cb9-913d-e3d944561763",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-13",
+      "title": "修复：Roadmap 与 Spec 列表卡头装配筛选条（AC 六-1 缺口）",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 2201474,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "13"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "3ea4c291-995e-47cd-b466-ddccae2ab221",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-4",
+      "title": "修复 spec typert 远端边界类型导出：MilestoneDetailDto 走公开非根类型子路径，恢复打包链",
+      "taskType": "test-runner",
+      "expert": "test-runner",
+      "taskStatus": "completed",
+      "actualDurationMs": 1029679,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "31"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 5,
+        "total": 5
+      }
+    },
+    {
+      "taskId": "9f2fdb05-7a4e-47ed-9a6c-7dcabf6e2db7",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-3",
+      "title": "对照前提补齐：原型页套用壳字族并重录 11 段基线（用户裁决 A）",
+      "taskType": "test-script-author",
+      "expert": "test-script-author",
+      "taskStatus": "completed",
+      "priority": "P0",
+      "actualDurationMs": 1234168,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "29"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "d0f0e563-22ed-4aa2-9a55-83e6868d312f",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-12",
+      "title": "修复：主区水平内距对齐原型并撤掉壳侧覆盖（消除被掩盖的产品偏差）",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1188456,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "10"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "77f561b8-fc85-4571-8dcf-d4e14d276ef8",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-2",
+      "title": "修复：原型对照壳侧 6–8px 全局宽差——定根因并修在真实来源",
+      "taskType": "test-script-author",
+      "expert": "test-script-author",
+      "taskStatus": "completed",
+      "priority": "P0",
+      "actualDurationMs": 1658894,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "29"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "d912d58c-f22e-4863-883a-3c079b50b36d",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-10",
+      "title": "修复：对照夹具投影结构化——消除文本正则反推与缺字段（上游数据噪声）",
+      "taskType": "test-script-author",
+      "expert": "test-script-author",
+      "taskStatus": "completed",
+      "priority": "P0",
+      "actualDurationMs": 1718429,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "28"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "2d81bb56-aeb1-46e3-9125-017409ee50f2",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-9",
+      "title": "修复：复盘卡指标百分数呈现与时间线行排版对齐原型（段 10）",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 14484179,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-10",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-2",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-3",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 5,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "24"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "3db45d49-3cc1-41e5-9412-2a3911aaebf2",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-8",
+      "title": "修复：Spec 详情页接三视图切换卡头，DAG/泳道可经 UI 进入（段 9）",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 890340,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "25"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "85486e49-72a1-47be-92ff-0dc0d42d9ed5",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-4",
+      "title": "修复：卡头筛选与 chip 形态对齐原型（概览整段段 1/2 排版差）",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 10300608,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-10",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-12",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-13",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-14",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-3",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-2",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-3",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 3,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "6"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "a950a1bf-f7f9-47fc-95c3-034ff221e777",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-3",
+      "title": "修复：概览块列表内滚约束——Roadmap 展开体上限、Spec/需关注定高内滚",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 2222141,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "10"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "af2ea35b-fd40-4b29-ada0-bc5a0ad971d3",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-7",
+      "title": "修复：AC 连线视图行高与密度对齐原型（段 8）",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1358580,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-10",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-12",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-2",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-3",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "14"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "b99c35aa-f214-430e-9e43-f837772bb357",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-5",
+      "title": "修复：缺陷块高度与统计栏三面板排版对齐原型（段 6）",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 2868294,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-4",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "21"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "e4186e26-b5da-4124-a41f-cac47400a3e7",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-6",
+      "title": "修复：基本信息卡 248px 落在卡体而非整卡（段 7）",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 4709889,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-15",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-4",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 3,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "22"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "afa88223-00e9-4580-ad6d-83bc9b83983e",
+      "slug": "forge-workbench-panorama",
+      "localId": "fix-1",
+      "title": "修复 M2 真浏览器取证坐实的两处产品缺陷：Spec 列表块 388px 最小高与块级加载覆盖层恒假条件",
+      "taskType": "test-script-author",
+      "expert": "test-script-author",
+      "taskStatus": "completed",
+      "actualDurationMs": 2261957,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "28"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 5,
+        "total": 5
+      }
+    },
+    {
+      "taskId": "5f646d93-d144-4213-a860-6e9eae595b31",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-2",
+      "title": "修复：任务弹窗所需类型上提，消除 detail/ 对 blocks/ 的类型引用",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1377291,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "17"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "fb0f653f-7123-4133-9c8e-6546dfec7b0c",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-1",
+      "title": "修复：任务详情浮层改为经 props 注入内容，消除 detail/ 对 blocks/ 的引用",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 75020,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "sourceTask": {
+        "slug": "forge-workbench-panorama",
+        "localId": "16"
+      },
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "0381b44d-7c0b-4363-8d4f-082d46d39a22",
+      "slug": "forge-workbench-panorama",
+      "localId": "5",
+      "title": "注入接口边界：文档页签打开（D6）、会话概要（D12）、目录可达性探测（D13）",
+      "taskType": "feature-builder",
+      "expert": "feature-builder",
+      "taskStatus": "completed",
+      "priority": "P0",
+      "actualDurationMs": 1594660,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 2,
+        "total": 2
+      }
+    },
+    {
+      "taskId": "05b35690-03f0-4f2b-a607-a0d6940c2f9a",
+      "slug": "forge-workbench-panorama",
+      "localId": "10",
+      "title": "项目概览布局：三行四块、388/388/444 最小高度、900 断点与滚动约束",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 649105,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "6",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 7,
+        "total": 7
+      }
+    },
+    {
+      "taskId": "0eb62413-201e-4cda-bc8f-ec2d6aed9afc",
+      "slug": "forge-workbench-panorama",
+      "localId": "16",
+      "title": "任务详情：行内展开与任务详情浮层（会话概要）",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1756495,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "14",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "9",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 3,
+        "total": 3
+      }
+    },
+    {
+      "taskId": "12232f60-8ae6-47ec-8e51-77f49957b86c",
+      "slug": "forge-workbench-panorama",
+      "localId": "1",
+      "title": "lib 上提 layoutDag 与 swimColumnsOf（D14）",
+      "taskType": "refactor-surgeon",
+      "expert": "refactor-surgeon",
+      "taskStatus": "completed",
+      "priority": "P0",
+      "actualDurationMs": 781723,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "37151c56-9821-4aab-81bd-e0fbe940a797",
+      "slug": "forge-workbench-panorama",
+      "localId": "2",
+      "title": "spec host 读面：判据对齐、里程碑所挂 Spec 直接关联、关联文档清单（D4/D10/D11）",
+      "taskType": "feature-builder",
+      "expert": "feature-builder",
+      "taskStatus": "completed",
+      "priority": "P0",
+      "actualDurationMs": 1481464,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 3,
+        "total": 3
+      }
+    },
+    {
+      "taskId": "38580dec-94b8-4651-8b39-4121d7244d38",
+      "slug": "forge-workbench-panorama",
+      "localId": "3",
+      "title": "project host 缺陷读面：服务端筛选、来源字段、按链根分页与统计聚合（D3/D9）",
+      "taskType": "feature-builder",
+      "expert": "feature-builder",
+      "taskStatus": "completed",
+      "priority": "P0",
+      "actualDurationMs": 2064182,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 3,
+        "total": 3
+      }
+    },
+    {
+      "taskId": "3ee13a13-7881-4063-af9c-fbafaef3f989",
+      "slug": "forge-workbench-panorama",
+      "localId": "24",
+      "title": "复盘卡：时间线原地展开、阻塞处置/缺陷条目与流程计数",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1488495,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "22",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "4",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 6,
+        "total": 6
+      }
+    },
+    {
+      "taskId": "43bbeebc-75d3-458f-b166-af2132d6ab68",
+      "slug": "forge-workbench-panorama",
+      "localId": "17",
+      "title": "任务弹窗：官方 Modal 1120px、标题行、三视图切换与 0 任务态",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1188671,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "15",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "16",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 3,
+        "total": 3
+      }
+    },
+    {
+      "taskId": "4c0def54-15f6-44cd-880d-5d1327af121d",
+      "slug": "forge-workbench-panorama",
+      "localId": "14",
+      "title": "目标与任务·AC 连线视图：行渲染与判据对齐规则",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1015305,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "1",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "2",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "5",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 4,
+        "total": 4
+      }
+    },
+    {
+      "taskId": "57ead7af-3e4f-4e86-90bc-2ae555d85569",
+      "slug": "forge-workbench-panorama",
+      "localId": "28",
+      "title": "独立壳 Playwright 真浏览器自动化：M2 Fixture 场景与几何/交互断言",
+      "taskType": "test-script-author",
+      "expert": "test-script-author",
+      "taskStatus": "completed",
+      "priority": "P0",
+      "actualDurationMs": 4317566,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "27",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-1",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 3,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "5dc15fcb-7e51-484a-a379-5cd8206308e8",
+      "slug": "forge-workbench-panorama",
+      "localId": "7",
+      "title": "筛选原子（二）：即时刷新、MenuSurface 浮面键盘、搜索框与重置图标",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1463706,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "6",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 4,
+        "total": 4
+      }
+    },
+    {
+      "taskId": "67db2cea-790b-435d-a512-81f59a5017c1",
+      "slug": "forge-workbench-panorama",
+      "localId": "9",
+      "title": "浮层基建：detail/ 挂覆盖层宿主、焦点恢复与叠层 Esc 逐层关闭",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1593646,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 2,
+        "total": 2
+      }
+    },
+    {
+      "taskId": "69b21fa4-28c9-4341-86cd-0144e6964c57",
+      "slug": "forge-workbench-panorama",
+      "localId": "30",
+      "title": "lint-imports：业务目录与 detail/ 自身的引用禁令及负样例",
+      "taskType": "code-master",
+      "expert": "code-master",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 3537257,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "9",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-1",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-2",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 3,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "slug": "forge-workbench-panorama",
+      "localId": "29",
+      "title": "原型对照：独立壳同数据集逐页段截图逐像素比对",
+      "taskType": "test-script-author",
+      "expert": "test-script-author",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 72142328,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "28",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-10",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-12",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-13",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-14",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-15",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-3",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-5",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-6",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-7",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-8",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "disc-9",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-10",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-11",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-12",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-13",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-14",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-2",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-3",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-5",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-6",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-7",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-8",
+          "taskStatus": "skipped"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-9",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 5,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "79136a39-4e10-4832-bbc0-83fc00ec2f64",
+      "slug": "forge-workbench-panorama",
+      "localId": "19",
+      "title": "需关注块：三域纯读面轻组合、灰点置底与下钻",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 981212,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "10",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "2",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "3",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "4",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "7",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 3,
+        "total": 3
+      }
+    },
+    {
+      "taskId": "809598cd-2b88-41c1-8443-8046f886d2a3",
+      "slug": "forge-workbench-panorama",
+      "localId": "23",
+      "title": "关联文档目录树：N 篇计数、页签打开、悬空引用与内滚",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1900577,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "2",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "22",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "5",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 4,
+        "total": 4
+      }
+    },
+    {
+      "taskId": "82620e7b-9de6-4f0f-b264-5124d461f0aa",
+      "slug": "forge-workbench-panorama",
+      "localId": "21",
+      "title": "缺陷详情浮层与统计栏三面板",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 2145482,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "20",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "9",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 4,
+        "total": 4
+      }
+    },
+    {
+      "taskId": "8b585268-626d-49e6-ab0f-3210e6a933b9",
+      "slug": "forge-workbench-panorama",
+      "localId": "8",
+      "title": "顶栏面包屑：项目名称与 Spec slug 胶囊、Tooltip 与复制 Toast",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1318628,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "5",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 6,
+        "total": 6
+      }
+    },
+    {
+      "taskId": "8f8d8984-d162-4aa3-b3c6-f37494b2d12e",
+      "slug": "forge-workbench-panorama",
+      "localId": "27",
+      "title": "测试契约：M2 真浏览器可判定行为基准",
+      "taskType": "test-contract-author",
+      "expert": "test-contract-author",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 248361,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "26",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "95f1a223-d0ae-404f-82c6-9693013fd9ef",
+      "slug": "forge-workbench-panorama",
+      "localId": "26",
+      "title": "测试旅程：M2 独立壳真浏览器旅程文档",
+      "taskType": "test-journey-author",
+      "expert": "test-journey-author",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 202544,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "25",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "a3b798ec-f723-4df2-869b-263af230d504",
+      "slug": "forge-workbench-panorama",
+      "localId": "25",
+      "title": "页面装配：项目跟随与竞态守卫、读面注入与在场现查、降级、四态与下钻定位",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P0",
+      "actualDurationMs": 4874168,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "13",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "17",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "18",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "19",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "21",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "23",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "24",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "8",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 5,
+        "total": 5
+      }
+    },
+    {
+      "taskId": "b787621e-759b-4566-8d34-64a0138b5755",
+      "slug": "forge-workbench-panorama",
+      "localId": "18",
+      "title": "DAG 与泳道视图（lib 布局）及 DESIGN.md dsw-raw 登记",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1799953,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "1",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "16",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 5,
+        "total": 5
+      }
+    },
+    {
+      "taskId": "bbd6cdb2-f14f-4faa-b5c2-2ebb46cb1e7b",
+      "slug": "forge-workbench-panorama",
+      "localId": "15",
+      "title": "目标与任务·三视图切换卡头与连线交互：收起锚点、悬停高亮、900 隐藏",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1451725,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "14",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 4,
+        "total": 4
+      }
+    },
+    {
+      "taskId": "be411873-a1dc-40f8-bfa1-0e3c1dd6d02b",
+      "slug": "forge-workbench-panorama",
+      "localId": "6",
+      "title": "筛选原子（一）：卡头、条数口径、状态多选下拉与状态枚举",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1227585,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 4,
+        "total": 4
+      }
+    },
+    {
+      "taskId": "d5ced3cf-bad9-4b7f-95f4-c548dde97997",
+      "slug": "forge-workbench-panorama",
+      "localId": "12",
+      "title": "Roadmap 与里程碑详情浮层：左右两列连线、未承载/未覆盖、悬停高亮",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 2442955,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "11",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "2",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "9",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 7,
+        "total": 7
+      }
+    },
+    {
+      "taskId": "d8c04cec-09b8-450f-b5ea-7cb0fd11f7e0",
+      "slug": "forge-workbench-panorama",
+      "localId": "31",
+      "title": "dsh web 真机取证：工作台服务缺席零差异、非空 DOM 与 Desktop 欠账申报",
+      "taskType": "test-runner",
+      "expert": "test-runner",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 2158466,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "25",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "30",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "fix-4",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 3,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "e5818bec-ca07-4bcc-adf9-211457e1878e",
+      "slug": "forge-workbench-panorama",
+      "localId": "22",
+      "title": "Spec 详情页骨架与基本信息卡：248px 两栏字段网格",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1623206,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "10",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 5,
+        "total": 5
+      }
+    },
+    {
+      "taskId": "e71dc0e4-231d-4c1b-9ddb-46eb2b4dd62b",
+      "slug": "forge-workbench-panorama",
+      "localId": "11",
+      "title": "Roadmap 全景块：两行列表与里程碑卡片",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1737583,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "10",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "2",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 3,
+        "total": 3
+      }
+    },
+    {
+      "taskId": "eb74e735-3544-411b-ab36-4a865c2290e5",
+      "slug": "forge-workbench-panorama",
+      "localId": "32",
+      "title": "版本递增与 forge-v 标签",
+      "taskType": "code-master",
+      "expert": "code-master",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 153274,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "29",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "31",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 1,
+        "total": 1
+      }
+    },
+    {
+      "taskId": "ec083f65-a47a-4742-8337-b3f7cb873e77",
+      "slug": "forge-workbench-panorama",
+      "localId": "13",
+      "title": "Spec 列表块：两行、行尾「任务」按钮、空态与展开更多",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1440369,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "10",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "11",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "2",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "7",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 6,
+        "total": 6
+      }
+    },
+    {
+      "taskId": "f1618e1d-6706-4649-97dd-0ca244ca409e",
+      "slug": "forge-workbench-panorama",
+      "localId": "4",
+      "title": "task-loop host 读面：复盘时间线归并（D5）与检查点界面读端点（D8）",
+      "taskType": "feature-builder",
+      "expert": "feature-builder",
+      "taskStatus": "completed",
+      "priority": "P0",
+      "actualDurationMs": 1592578,
+      "prerequisites": [],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 3,
+        "total": 3
+      }
+    },
+    {
+      "taskId": "f4b42f23-7299-4ecb-819e-1017a4e8ca7f",
+      "slug": "forge-workbench-panorama",
+      "localId": "20",
+      "title": "缺陷块列表：左右两栏、状态点行、复发链折叠与来源下拉",
+      "taskType": "ui-craftsman",
+      "expert": "ui-craftsman",
+      "taskStatus": "completed",
+      "priority": "P1",
+      "actualDurationMs": 1429691,
+      "prerequisites": [
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "10",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "3",
+          "taskStatus": "completed"
+        },
+        {
+          "slug": "forge-workbench-panorama",
+          "localId": "7",
+          "taskStatus": "completed"
+        }
+      ],
+      "sessionCount": 2,
+      "containerSlug": "forge-workbench-panorama",
+      "acProgress": {
+        "done": 5,
+        "total": 5
+      }
+    }
+  ],
+  "edges": [
+    {
+      "taskId": "05b35690-03f0-4f2b-a607-a0d6940c2f9a",
+      "prerequisiteId": "be411873-a1dc-40f8-bfa1-0e3c1dd6d02b",
+      "origin": "manual"
+    },
+    {
+      "taskId": "0eb62413-201e-4cda-bc8f-ec2d6aed9afc",
+      "prerequisiteId": "4c0def54-15f6-44cd-880d-5d1327af121d",
+      "origin": "manual"
+    },
+    {
+      "taskId": "0eb62413-201e-4cda-bc8f-ec2d6aed9afc",
+      "prerequisiteId": "67db2cea-790b-435d-a512-81f59a5017c1",
+      "origin": "manual"
+    },
+    {
+      "taskId": "2d81bb56-aeb1-46e3-9125-017409ee50f2",
+      "prerequisiteId": "77f561b8-fc85-4571-8dcf-d4e14d276ef8",
+      "origin": "manual"
+    },
+    {
+      "taskId": "2d81bb56-aeb1-46e3-9125-017409ee50f2",
+      "prerequisiteId": "9f2fdb05-7a4e-47ed-9a6c-7dcabf6e2db7",
+      "origin": "manual"
+    },
+    {
+      "taskId": "2d81bb56-aeb1-46e3-9125-017409ee50f2",
+      "prerequisiteId": "d912d58c-f22e-4863-883a-3c079b50b36d",
+      "origin": "manual"
+    },
+    {
+      "taskId": "3ee13a13-7881-4063-af9c-fbafaef3f989",
+      "prerequisiteId": "e5818bec-ca07-4bcc-adf9-211457e1878e",
+      "origin": "manual"
+    },
+    {
+      "taskId": "3ee13a13-7881-4063-af9c-fbafaef3f989",
+      "prerequisiteId": "f1618e1d-6706-4649-97dd-0ca244ca409e",
+      "origin": "manual"
+    },
+    {
+      "taskId": "43bbeebc-75d3-458f-b166-af2132d6ab68",
+      "prerequisiteId": "0eb62413-201e-4cda-bc8f-ec2d6aed9afc",
+      "origin": "manual"
+    },
+    {
+      "taskId": "43bbeebc-75d3-458f-b166-af2132d6ab68",
+      "prerequisiteId": "bbd6cdb2-f14f-4faa-b5c2-2ebb46cb1e7b",
+      "origin": "manual"
+    },
+    {
+      "taskId": "4c0def54-15f6-44cd-880d-5d1327af121d",
+      "prerequisiteId": "0381b44d-7c0b-4363-8d4f-082d46d39a22",
+      "origin": "manual"
+    },
+    {
+      "taskId": "4c0def54-15f6-44cd-880d-5d1327af121d",
+      "prerequisiteId": "12232f60-8ae6-47ec-8e51-77f49957b86c",
+      "origin": "manual"
+    },
+    {
+      "taskId": "4c0def54-15f6-44cd-880d-5d1327af121d",
+      "prerequisiteId": "37151c56-9821-4aab-81bd-e0fbe940a797",
+      "origin": "manual"
+    },
+    {
+      "taskId": "57ead7af-3e4f-4e86-90bc-2ae555d85569",
+      "prerequisiteId": "8f8d8984-d162-4aa3-b3c6-f37494b2d12e",
+      "origin": "manual"
+    },
+    {
+      "taskId": "57ead7af-3e4f-4e86-90bc-2ae555d85569",
+      "prerequisiteId": "afa88223-00e9-4580-ad6d-83bc9b83983e",
+      "origin": "fix-chain"
+    },
+    {
+      "taskId": "5b7f7dfb-d0ef-469f-8db5-1c61ce9dc475",
+      "prerequisiteId": "495ed96f-ff86-465e-9c2c-2738bcccc26b",
+      "origin": "manual"
+    },
+    {
+      "taskId": "5dc15fcb-7e51-484a-a379-5cd8206308e8",
+      "prerequisiteId": "be411873-a1dc-40f8-bfa1-0e3c1dd6d02b",
+      "origin": "manual"
+    },
+    {
+      "taskId": "69b21fa4-28c9-4341-86cd-0144e6964c57",
+      "prerequisiteId": "5f646d93-d144-4213-a860-6e9eae595b31",
+      "origin": "manual"
+    },
+    {
+      "taskId": "69b21fa4-28c9-4341-86cd-0144e6964c57",
+      "prerequisiteId": "67db2cea-790b-435d-a512-81f59a5017c1",
+      "origin": "manual"
+    },
+    {
+      "taskId": "69b21fa4-28c9-4341-86cd-0144e6964c57",
+      "prerequisiteId": "fb0f653f-7123-4133-9c8e-6546dfec7b0c",
+      "origin": "manual"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "2898ce2d-3a5d-4c0e-8dbd-3dd6919744d9",
+      "origin": "fix-chain"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "2af45c21-1fc9-4445-b97b-da3d84f0ad05",
+      "origin": "manual"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "2d81bb56-aeb1-46e3-9125-017409ee50f2",
+      "origin": "manual"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "30e2c4b7-53c5-450e-aba0-7d53dd1e18d2",
+      "origin": "fix-chain"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "39e0d031-0eb7-4f7e-9a99-ea4946c40715",
+      "origin": "manual"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "3db45d49-3cc1-41e5-9412-2a3911aaebf2",
+      "origin": "manual"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "495ed96f-ff86-465e-9c2c-2738bcccc26b",
+      "origin": "fix-chain"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "4f443cee-3ebe-4e53-bc3a-aefb03fbefa3",
+      "origin": "fix-chain"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "57ead7af-3e4f-4e86-90bc-2ae555d85569",
+      "origin": "manual"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "5b7f7dfb-d0ef-469f-8db5-1c61ce9dc475",
+      "origin": "fix-chain"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "769aeda5-6aec-4190-8846-13a1204627df",
+      "origin": "fix-chain"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "77f561b8-fc85-4571-8dcf-d4e14d276ef8",
+      "origin": "fix-chain"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "87f50536-2ae6-4cb9-913d-e3d944561763",
+      "origin": "manual"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "889483d6-ab9f-4b0c-b604-55d0c1a5f2a2",
+      "origin": "fix-chain"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "9d27ab5e-b858-4c51-9b0c-254573c21948",
+      "origin": "fix-chain"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "9f2fdb05-7a4e-47ed-9a6c-7dcabf6e2db7",
+      "origin": "fix-chain"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "a950a1bf-f7f9-47fc-95c3-034ff221e777",
+      "origin": "manual"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "af2ea35b-fd40-4b29-ada0-bc5a0ad971d3",
+      "origin": "manual"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "af3601aa-eef0-4232-bee6-b4c2a9dd856c",
+      "origin": "fix-chain"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "b99c35aa-f214-430e-9e43-f837772bb357",
+      "origin": "manual"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "cebb4df8-8ddb-46a2-a27f-722278d4464a",
+      "origin": "fix-chain"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "d0f0e563-22ed-4aa2-9a55-83e6868d312f",
+      "origin": "manual"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "d912d58c-f22e-4863-883a-3c079b50b36d",
+      "origin": "manual"
+    },
+    {
+      "taskId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "prerequisiteId": "e4186e26-b5da-4124-a41f-cac47400a3e7",
+      "origin": "manual"
+    },
+    {
+      "taskId": "769aeda5-6aec-4190-8846-13a1204627df",
+      "prerequisiteId": "30e2c4b7-53c5-450e-aba0-7d53dd1e18d2",
+      "origin": "manual"
+    },
+    {
+      "taskId": "769aeda5-6aec-4190-8846-13a1204627df",
+      "prerequisiteId": "af3601aa-eef0-4232-bee6-b4c2a9dd856c",
+      "origin": "manual"
+    },
+    {
+      "taskId": "79136a39-4e10-4832-bbc0-83fc00ec2f64",
+      "prerequisiteId": "05b35690-03f0-4f2b-a607-a0d6940c2f9a",
+      "origin": "manual"
+    },
+    {
+      "taskId": "79136a39-4e10-4832-bbc0-83fc00ec2f64",
+      "prerequisiteId": "37151c56-9821-4aab-81bd-e0fbe940a797",
+      "origin": "manual"
+    },
+    {
+      "taskId": "79136a39-4e10-4832-bbc0-83fc00ec2f64",
+      "prerequisiteId": "38580dec-94b8-4651-8b39-4121d7244d38",
+      "origin": "manual"
+    },
+    {
+      "taskId": "79136a39-4e10-4832-bbc0-83fc00ec2f64",
+      "prerequisiteId": "5dc15fcb-7e51-484a-a379-5cd8206308e8",
+      "origin": "manual"
+    },
+    {
+      "taskId": "79136a39-4e10-4832-bbc0-83fc00ec2f64",
+      "prerequisiteId": "f1618e1d-6706-4649-97dd-0ca244ca409e",
+      "origin": "manual"
+    },
+    {
+      "taskId": "809598cd-2b88-41c1-8443-8046f886d2a3",
+      "prerequisiteId": "0381b44d-7c0b-4363-8d4f-082d46d39a22",
+      "origin": "manual"
+    },
+    {
+      "taskId": "809598cd-2b88-41c1-8443-8046f886d2a3",
+      "prerequisiteId": "37151c56-9821-4aab-81bd-e0fbe940a797",
+      "origin": "manual"
+    },
+    {
+      "taskId": "809598cd-2b88-41c1-8443-8046f886d2a3",
+      "prerequisiteId": "e5818bec-ca07-4bcc-adf9-211457e1878e",
+      "origin": "manual"
+    },
+    {
+      "taskId": "82620e7b-9de6-4f0f-b264-5124d461f0aa",
+      "prerequisiteId": "67db2cea-790b-435d-a512-81f59a5017c1",
+      "origin": "manual"
+    },
+    {
+      "taskId": "82620e7b-9de6-4f0f-b264-5124d461f0aa",
+      "prerequisiteId": "f4b42f23-7299-4ecb-819e-1017a4e8ca7f",
+      "origin": "manual"
+    },
+    {
+      "taskId": "85486e49-72a1-47be-92ff-0dc0d42d9ed5",
+      "prerequisiteId": "39e0d031-0eb7-4f7e-9a99-ea4946c40715",
+      "origin": "manual"
+    },
+    {
+      "taskId": "85486e49-72a1-47be-92ff-0dc0d42d9ed5",
+      "prerequisiteId": "77f561b8-fc85-4571-8dcf-d4e14d276ef8",
+      "origin": "manual"
+    },
+    {
+      "taskId": "85486e49-72a1-47be-92ff-0dc0d42d9ed5",
+      "prerequisiteId": "87f50536-2ae6-4cb9-913d-e3d944561763",
+      "origin": "manual"
+    },
+    {
+      "taskId": "85486e49-72a1-47be-92ff-0dc0d42d9ed5",
+      "prerequisiteId": "9f2fdb05-7a4e-47ed-9a6c-7dcabf6e2db7",
+      "origin": "manual"
+    },
+    {
+      "taskId": "85486e49-72a1-47be-92ff-0dc0d42d9ed5",
+      "prerequisiteId": "a950a1bf-f7f9-47fc-95c3-034ff221e777",
+      "origin": "manual"
+    },
+    {
+      "taskId": "85486e49-72a1-47be-92ff-0dc0d42d9ed5",
+      "prerequisiteId": "d0f0e563-22ed-4aa2-9a55-83e6868d312f",
+      "origin": "manual"
+    },
+    {
+      "taskId": "85486e49-72a1-47be-92ff-0dc0d42d9ed5",
+      "prerequisiteId": "d912d58c-f22e-4863-883a-3c079b50b36d",
+      "origin": "manual"
+    },
+    {
+      "taskId": "8b585268-626d-49e6-ab0f-3210e6a933b9",
+      "prerequisiteId": "0381b44d-7c0b-4363-8d4f-082d46d39a22",
+      "origin": "manual"
+    },
+    {
+      "taskId": "8f8d8984-d162-4aa3-b3c6-f37494b2d12e",
+      "prerequisiteId": "95f1a223-d0ae-404f-82c6-9693013fd9ef",
+      "origin": "manual"
+    },
+    {
+      "taskId": "95f1a223-d0ae-404f-82c6-9693013fd9ef",
+      "prerequisiteId": "a3b798ec-f723-4df2-869b-263af230d504",
+      "origin": "manual"
+    },
+    {
+      "taskId": "a3b798ec-f723-4df2-869b-263af230d504",
+      "prerequisiteId": "3ee13a13-7881-4063-af9c-fbafaef3f989",
+      "origin": "manual"
+    },
+    {
+      "taskId": "a3b798ec-f723-4df2-869b-263af230d504",
+      "prerequisiteId": "43bbeebc-75d3-458f-b166-af2132d6ab68",
+      "origin": "manual"
+    },
+    {
+      "taskId": "a3b798ec-f723-4df2-869b-263af230d504",
+      "prerequisiteId": "79136a39-4e10-4832-bbc0-83fc00ec2f64",
+      "origin": "manual"
+    },
+    {
+      "taskId": "a3b798ec-f723-4df2-869b-263af230d504",
+      "prerequisiteId": "809598cd-2b88-41c1-8443-8046f886d2a3",
+      "origin": "manual"
+    },
+    {
+      "taskId": "a3b798ec-f723-4df2-869b-263af230d504",
+      "prerequisiteId": "82620e7b-9de6-4f0f-b264-5124d461f0aa",
+      "origin": "manual"
+    },
+    {
+      "taskId": "a3b798ec-f723-4df2-869b-263af230d504",
+      "prerequisiteId": "8b585268-626d-49e6-ab0f-3210e6a933b9",
+      "origin": "manual"
+    },
+    {
+      "taskId": "a3b798ec-f723-4df2-869b-263af230d504",
+      "prerequisiteId": "b787621e-759b-4566-8d34-64a0138b5755",
+      "origin": "manual"
+    },
+    {
+      "taskId": "a3b798ec-f723-4df2-869b-263af230d504",
+      "prerequisiteId": "ec083f65-a47a-4742-8337-b3f7cb873e77",
+      "origin": "manual"
+    },
+    {
+      "taskId": "af2ea35b-fd40-4b29-ada0-bc5a0ad971d3",
+      "prerequisiteId": "77f561b8-fc85-4571-8dcf-d4e14d276ef8",
+      "origin": "manual"
+    },
+    {
+      "taskId": "af2ea35b-fd40-4b29-ada0-bc5a0ad971d3",
+      "prerequisiteId": "9f2fdb05-7a4e-47ed-9a6c-7dcabf6e2db7",
+      "origin": "manual"
+    },
+    {
+      "taskId": "af2ea35b-fd40-4b29-ada0-bc5a0ad971d3",
+      "prerequisiteId": "d0f0e563-22ed-4aa2-9a55-83e6868d312f",
+      "origin": "manual"
+    },
+    {
+      "taskId": "af2ea35b-fd40-4b29-ada0-bc5a0ad971d3",
+      "prerequisiteId": "d912d58c-f22e-4863-883a-3c079b50b36d",
+      "origin": "manual"
+    },
+    {
+      "taskId": "b787621e-759b-4566-8d34-64a0138b5755",
+      "prerequisiteId": "0eb62413-201e-4cda-bc8f-ec2d6aed9afc",
+      "origin": "manual"
+    },
+    {
+      "taskId": "b787621e-759b-4566-8d34-64a0138b5755",
+      "prerequisiteId": "12232f60-8ae6-47ec-8e51-77f49957b86c",
+      "origin": "manual"
+    },
+    {
+      "taskId": "b99c35aa-f214-430e-9e43-f837772bb357",
+      "prerequisiteId": "85486e49-72a1-47be-92ff-0dc0d42d9ed5",
+      "origin": "manual"
+    },
+    {
+      "taskId": "bbd6cdb2-f14f-4faa-b5c2-2ebb46cb1e7b",
+      "prerequisiteId": "4c0def54-15f6-44cd-880d-5d1327af121d",
+      "origin": "manual"
+    },
+    {
+      "taskId": "d5ced3cf-bad9-4b7f-95f4-c548dde97997",
+      "prerequisiteId": "37151c56-9821-4aab-81bd-e0fbe940a797",
+      "origin": "manual"
+    },
+    {
+      "taskId": "d5ced3cf-bad9-4b7f-95f4-c548dde97997",
+      "prerequisiteId": "67db2cea-790b-435d-a512-81f59a5017c1",
+      "origin": "manual"
+    },
+    {
+      "taskId": "d5ced3cf-bad9-4b7f-95f4-c548dde97997",
+      "prerequisiteId": "e71dc0e4-231d-4c1b-9ddb-46eb2b4dd62b",
+      "origin": "manual"
+    },
+    {
+      "taskId": "d8c04cec-09b8-450f-b5ea-7cb0fd11f7e0",
+      "prerequisiteId": "3ea4c291-995e-47cd-b466-ddccae2ab221",
+      "origin": "fix-chain"
+    },
+    {
+      "taskId": "d8c04cec-09b8-450f-b5ea-7cb0fd11f7e0",
+      "prerequisiteId": "69b21fa4-28c9-4341-86cd-0144e6964c57",
+      "origin": "manual"
+    },
+    {
+      "taskId": "d8c04cec-09b8-450f-b5ea-7cb0fd11f7e0",
+      "prerequisiteId": "a3b798ec-f723-4df2-869b-263af230d504",
+      "origin": "manual"
+    },
+    {
+      "taskId": "e4186e26-b5da-4124-a41f-cac47400a3e7",
+      "prerequisiteId": "2af45c21-1fc9-4445-b97b-da3d84f0ad05",
+      "origin": "manual"
+    },
+    {
+      "taskId": "e4186e26-b5da-4124-a41f-cac47400a3e7",
+      "prerequisiteId": "85486e49-72a1-47be-92ff-0dc0d42d9ed5",
+      "origin": "manual"
+    },
+    {
+      "taskId": "e5818bec-ca07-4bcc-adf9-211457e1878e",
+      "prerequisiteId": "05b35690-03f0-4f2b-a607-a0d6940c2f9a",
+      "origin": "manual"
+    },
+    {
+      "taskId": "e71dc0e4-231d-4c1b-9ddb-46eb2b4dd62b",
+      "prerequisiteId": "05b35690-03f0-4f2b-a607-a0d6940c2f9a",
+      "origin": "manual"
+    },
+    {
+      "taskId": "e71dc0e4-231d-4c1b-9ddb-46eb2b4dd62b",
+      "prerequisiteId": "37151c56-9821-4aab-81bd-e0fbe940a797",
+      "origin": "manual"
+    },
+    {
+      "taskId": "eb74e735-3544-411b-ab36-4a865c2290e5",
+      "prerequisiteId": "716a66e2-c4ee-4af4-abf7-9b9e6f6474aa",
+      "origin": "manual"
+    },
+    {
+      "taskId": "eb74e735-3544-411b-ab36-4a865c2290e5",
+      "prerequisiteId": "d8c04cec-09b8-450f-b5ea-7cb0fd11f7e0",
+      "origin": "manual"
+    },
+    {
+      "taskId": "ec083f65-a47a-4742-8337-b3f7cb873e77",
+      "prerequisiteId": "05b35690-03f0-4f2b-a607-a0d6940c2f9a",
+      "origin": "manual"
+    },
+    {
+      "taskId": "ec083f65-a47a-4742-8337-b3f7cb873e77",
+      "prerequisiteId": "37151c56-9821-4aab-81bd-e0fbe940a797",
+      "origin": "manual"
+    },
+    {
+      "taskId": "ec083f65-a47a-4742-8337-b3f7cb873e77",
+      "prerequisiteId": "5dc15fcb-7e51-484a-a379-5cd8206308e8",
+      "origin": "manual"
+    },
+    {
+      "taskId": "ec083f65-a47a-4742-8337-b3f7cb873e77",
+      "prerequisiteId": "e71dc0e4-231d-4c1b-9ddb-46eb2b4dd62b",
+      "origin": "manual"
+    },
+    {
+      "taskId": "f4b42f23-7299-4ecb-819e-1017a4e8ca7f",
+      "prerequisiteId": "05b35690-03f0-4f2b-a607-a0d6940c2f9a",
+      "origin": "manual"
+    },
+    {
+      "taskId": "f4b42f23-7299-4ecb-819e-1017a4e8ca7f",
+      "prerequisiteId": "38580dec-94b8-4651-8b39-4121d7244d38",
+      "origin": "manual"
+    },
+    {
+      "taskId": "f4b42f23-7299-4ecb-819e-1017a4e8ca7f",
+      "prerequisiteId": "5dc15fcb-7e51-484a-a379-5cd8206308e8",
+      "origin": "manual"
+    }
+  ]
+}

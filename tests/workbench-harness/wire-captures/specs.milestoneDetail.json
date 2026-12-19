@@ -1,0 +1,257 @@
+{
+  "milestoneId": "fe455c8a-9f5e-4cef-b650-91e75f52210a",
+  "roadmapSlug": "tool-contract-define-tool",
+  "milestone": {
+    "id": "fe455c8a-9f5e-4cef-b650-91e75f52210a",
+    "roadmapId": "c23e3382-6575-4c05-ab3b-ed189b1fa5c0",
+    "seq": 1,
+    "title": "M1 基座与 lint",
+    "brief": "失败支 dsh 写法上提 lib/api 单源（FORGE_TOOL_FAILURE_SPEC，spec 插件本地副本收敛）；试点 validate_mermaid 迁 defineTool 并真机取证；lints/ 目录与存量三道迁移；守门 lint-tool-schema 两规则 + 文件级基线 + 负样例自证。Spec：tool-contract-m1-foundation。",
+    "acJson": [],
+    "milestoneStatus": "in_progress",
+    "createdAt": "2026-12-01T08:27:13.570Z",
+    "updatedAt": "2026-12-01T14:53:24.529Z"
+  },
+  "specs": [
+    {
+      "slug": "tool-contract-m1-foundation",
+      "title": "工具契约统一 · 第一批：基座与 lint",
+      "specStatus": "completed",
+      "goals": [
+        {
+          "title": "失败支基座单源（lib/api）",
+          "acs": [
+            {
+              "criterion": "lib/api 新增 FORGE_TOOL_FAILURE_SPEC，以 satisfies ValueSchemaSpec 约束的推断字面量类型表达既有失败 DTO（ok / code / message / violations 四键），顶层 additionalProperties: false，逐属性 required: true。"
+            },
+            {
+              "criterion": "lib/api 同文件导出 withFailureVariantSpec(success)，返回 { oneOf: readonly [S, typeof FORGE_TOOL_FAILURE_SPEC] }。"
+            },
+            {
+              "criterion": "lib/api/src 对 @deepseek-ai/dsh-tools 只有 type-only import，dist/index.d.ts 不含对 @deepseek-ai/dsh-tools 的引用。"
+            },
+            {
+              "criterion": "ForgeToolFailure 类型与 FORGE_TOOL_FAILURE_SPEC 键集双向一致，由 expectTypeOf 双向断言钉住，红面由 tsc -p lib/api/tsconfig.test.json 承担。"
+            },
+            {
+              "criterion": "tool-failure-spec.test.ts 含 // @ts-expect-error 钉住「多一键」与「少一键」均编译红。"
+            },
+            {
+              "criterion": "isForgeToolFailure 判定逻辑不变。"
+            },
+            {
+              "criterion": "tool-failure-spec.test.ts：FORGE_TOOL_FAILURE_SPEC 过 assertSupportedJsonSchema。"
+            },
+            {
+              "criterion": "tool-failure-spec.test.ts：失败 DTO 实例过 validateJsonSchemaValue 零错误。"
+            },
+            {
+              "criterion": "tool-failure-spec.test.ts：多出一键的失败 DTO 被 validateJsonSchemaValue 拒绝。"
+            },
+            {
+              "criterion": "lib/api/package.json：新增 ./tools/tool-failure-spec 子路径导出。"
+            },
+            {
+              "criterion": "lib/api/package.json：devDependency 精确 pin @deepseek-ai/dsh-tools 0.2.2-rc.5。"
+            },
+            {
+              "criterion": "lib/api/package.json：版本 0.5.2 → 0.6.0。"
+            },
+            {
+              "criterion": "plugins/spec/host/tools/faces.ts 删除本地 FORGE_TOOL_FAILURE_SPEC 与 withFailureVariantSpec，enter-spec / exit-spec / transition-spec 改为 import lib-api/tools/tool-failure-spec。"
+            },
+            {
+              "criterion": "plugins/spec/tests/tools/collab-tool-schema.test.ts 随单源收敛同步并通过。"
+            },
+            {
+              "criterion": "plugins/spec/package.json：版本 0.35.0 → 0.36.0。"
+            }
+          ]
+        },
+        {
+          "title": "试点工具 validate_mermaid",
+          "acs": [
+            {
+              "criterion": "validate_mermaid（plugins/markdown-kit）改经 defineTool 定义。"
+            },
+            {
+              "criterion": "试点 output.schema 以 ValueSchemaSpec 方言重写：只含两成功支（source 裁决 | doc 裁决）oneOf，顶层 additionalProperties: false，嵌套 object 节点 additionalProperties: true，逐属性 required。"
+            },
+            {
+              "criterion": "试点 parameters 不为 format 声明 enum，词表校验保留在 execute 内。"
+            },
+            {
+              "criterion": "试点失败保持抛 ValidateMermaidError（throw → 官方 tool-error 语义），不引入失败 DTO 支。"
+            },
+            {
+              "criterion": "exec.agent 缺席（无会话 cwd）时试点以 ERR_IO typed 拒绝，由单测钉住。"
+            },
+            {
+              "criterion": "试点新增方言契约测试：output.schema 过 assertSupportedJsonSchema。"
+            },
+            {
+              "criterion": "试点方言契约测试：parameters 过 assertObjectJsonSchema。"
+            },
+            {
+              "criterion": "试点方言契约测试钉住「type 数组写法」与「additionalProperties 非布尔写法」确被 assertSupportedJsonSchema 拒绝。"
+            },
+            {
+              "criterion": "试点单测：execute('not-an-object') 与 {source: 42} 的期望改为官方 ToolArgsError。"
+            },
+            {
+              "criterion": "plugins/markdown-kit/tests/host/index.test.ts 的零 @deepseek-ai pin 改为仅限 dependencies 与 peerDependencies。"
+            },
+            {
+              "criterion": "plugins/markdown-kit/package.json：devDependency 精确 pin @deepseek-ai/dsh-tools 0.2.2-rc.5。"
+            },
+            {
+              "criterion": "plugins/markdown-kit/package.json：版本 0.11.0 → 0.12.0。"
+            },
+            {
+              "criterion": "试点真机取证（AGENTS §1.8）：markdown-kit 打包 → plugin-manager 正式安装进 dsh --profile web → manifest 版本双校验为 0.12.0。"
+            },
+            {
+              "criterion": "真机会话内调用 validate_mermaid 合法 source：返回 source 裁决成功支，render 文本含「✓ source ok」。"
+            },
+            {
+              "criterion": "真机会话内调用 validate_mermaid 非法 source：返回 ok:false 裁决，render 文本含「✗ source invalid」与行号。"
+            },
+            {
+              "criterion": "真机会话内调用 validate_mermaid 空参 {}：返回 tool-error，消息含「provide exactly one of source」。"
+            },
+            {
+              "criterion": "真机会话内调用 validate_mermaid 不存在的 docRel：返回 tool-error，消息含「cannot read document」。"
+            },
+            {
+              "criterion": "真机取证的调用结果与 host 诊断留档 .forge/probes/tool-contract-m1/，版本不符即停不采证。"
+            }
+          ]
+        },
+        {
+          "title": "lints/ 目录与存量迁移",
+          "acs": [
+            {
+              "criterion": "lint-imports.mjs、lint-tokens.mjs、lint-selftest.mjs 自 scripts/ 迁入既有 lints/ 目录（lints/ 已有 lint-shell-spawn），内容仅路径常量随动。"
+            },
+            {
+              "criterion": "package.json：lint:imports / lint:tokens / lint:selftest 路径改指 lints/。"
+            },
+            {
+              "criterion": "package.json：新增 lint:tool-schema 并入 lint 链。"
+            },
+            {
+              "criterion": "scripts/lint-all.mjs 在 lint:shell-spawn 之后串入 lint-tool-schema，其余步骤顺序不变。"
+            },
+            {
+              "criterion": "scripts/lint-all.mjs、lint-selftest.mjs 内部的 scripts/lint- 路径引用改指 lints/。"
+            },
+            {
+              "criterion": "AGENTS.md §1.3、§1.10、§4 的 scripts/lint- 路径引用同步改指 lints/，并删除对已不存在的 lint-imports.plugins-baseline.json 的提法。"
+            },
+            {
+              "criterion": "docs/conventions/ 两篇、oxlint.config.ts、.gitignore、e2e/support/audit/source-scan.ts、apps/web/src/styles/README.md、tests/structure/scaffold.test.ts 的 scripts/lint- 引用同步改指 lints/。"
+            },
+            {
+              "criterion": "tests/structure/scaffold.test.ts 对 lint-tool-schema.baseline.json 的存在放行，对 lint-imports 基线不存在的断言保留。"
+            },
+            {
+              "criterion": "迁移前 lint:imports 与 lint:tokens 的输出留档 .forge/probes/tool-contract-m1/lint-before.txt。"
+            },
+            {
+              "criterion": "迁移后 lint:imports 结果与迁移前留档一致。"
+            },
+            {
+              "criterion": "迁移后 lint:tokens 结果与迁移前留档一致。"
+            },
+            {
+              "criterion": "git grep \"scripts/lint-\" -- . ':!**/dist/**' ':!scripts/lint-all.mjs' ':!.forge/**' 命中为 0。"
+            }
+          ]
+        },
+        {
+          "title": "守门 lint lint-tool-schema",
+          "acs": [
+            {
+              "criterion": "lints/lint-tool-schema.mjs 规则 1：plugins/**/host 源码里带 name、output、execute 的工具对象字面量，外层必须是 defineTool(...) 调用。"
+            },
+            {
+              "criterion": "lints/lint-tool-schema.mjs 规则 2：output.schema 每个 oneOf 分支根（顶层）以下的 object 节点必须 additionalProperties: true。"
+            },
+            {
+              "criterion": "规则 2 跳过 withFailureVariantSpec / withFailureVariant 包裹的失败支，只解析成功支实参。"
+            },
+            {
+              "criterion": "规则 2 同时识别逐属性 required:true 与 required:[…] 两种方言。"
+            },
+            {
+              "criterion": "规则 2 遇到数组展开、元素访问或跨包 identifier 一律显式报错，不静默跳过。"
+            },
+            {
+              "criterion": "lint-tool-schema 的 program 以 plugins/*/tsconfig.host.json 源码为 root，不依赖 lib dist，不要求置 lint:types 之后。"
+            },
+            {
+              "criterion": "规则 2 的解析用 TypeScript 编译器 API。"
+            },
+            {
+              "criterion": "未迁移工具所在文件列入 lints/lint-tool-schema.baseline.json：纯文件级清单，基线内文件放行。"
+            },
+            {
+              "criterion": "基线外文件出现规则 1 或规则 2 违规即 lint 失败。"
+            },
+            {
+              "criterion": "基线内登记文件不再违规时 lint 报错提示删除条目。"
+            },
+            {
+              "criterion": "基线内文件清空后，基线文件与对应放行分支一并删除。"
+            },
+            {
+              "criterion": "试点文件 plugins/markdown-kit/host/tools/validate-mermaid.ts 不在基线内。"
+            },
+            {
+              "criterion": "负样例自证：lint-tool-schema 接入 lint:selftest（夹具落 plugins/forge/host/_lintneg_*.ts，不参与 tsc），种一份未经 defineTool 的工具样例并断言被规则 1 拦。"
+            },
+            {
+              "criterion": "负样例自证：种一份 defineTool 包裹且嵌套 additionalProperties: false 的样例并断言被规则 2 拦。"
+            },
+            {
+              "criterion": "负样例自证结束后无 _lintneg_* 残留。"
+            }
+          ]
+        },
+        {
+          "title": "质量门",
+          "acs": [
+            {
+              "criterion": "node node_modules/vitest/vitest.mjs run lib/api/src/tools 通过。"
+            },
+            {
+              "criterion": "node node_modules/vitest/vitest.mjs run plugins/markdown-kit/tests 通过。"
+            },
+            {
+              "criterion": "node node_modules/vitest/vitest.mjs run plugins/spec/tests/tools 通过。"
+            },
+            {
+              "criterion": "node node_modules/typescript/bin/tsc -p lib/api/tsconfig.test.json 通过。"
+            },
+            {
+              "criterion": "node lints/lint-tool-schema.mjs 通过。"
+            },
+            {
+              "criterion": "node lints/lint-selftest.mjs 通过。"
+            },
+            {
+              "criterion": "node node_modules/typescript/bin/tsc -b 通过。"
+            },
+            {
+              "criterion": "node scripts/lint-all.mjs 通过（含 lint:test-types 全链）。"
+            },
+            {
+              "criterion": "node node_modules/vitest/vitest.mjs run tests/contract/pin-19-package-json-encoding.test.ts 通过。"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "acAlignment": []
+}

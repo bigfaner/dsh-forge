@@ -1,0 +1,247 @@
+{
+  "roadmap": {
+    "id": "c23e3382-6575-4c05-ab3b-ed189b1fa5c0",
+    "projectKey": "Z-project-dsh-dsh-forge@dadf6b04",
+    "slug": "tool-contract-define-tool",
+    "title": "工具契约统一：全量工具迁 defineTool",
+    "brief": "把「工具返回值与输出 schema 脱节」这一族缺陷（判例 bug cba70b03，同族 6 条）变成编译期错误：仓内 60 个工具一律经官方 @deepseek-ai/dsh-tools 的 defineTool 定义，返回值类型由 output.schema 推导；顶层严格、嵌套开放；守门 lint 兜底。规范正本 AGENTS.md §1.10 / §1.11。六个 Milestone：M1 基座与 lint → M2 spec 22 员 → M3 task-loop 14 员（含 5 个空 schema 补齐）→ M4 project 6 / knowledge 7 / markdown-kit 余 2 → M5 expert-squad 8 员迁离 zod、退役私有转换器与旧手写常量 → M6 台账回填、知识沉淀、收口。",
+    "acJson": [
+      {
+        "id": "c0691946-42dc-488d-bbe3-5500b4bd3139",
+        "criterion": "仓内全部 forge 工具经 defineTool 定义，返回值类型由 output.schema 推导"
+      },
+      {
+        "id": "4dc3209d-62aa-4503-8e91-2060bf83476a",
+        "criterion": "全部工具的 output.schema 过官方 assertSupportedJsonSchema，parameters 过 assertObjectJsonSchema"
+      },
+      {
+        "id": "588e659a-781f-42ac-a883-f9f109f1fcf5",
+        "criterion": "lint-tool-schema 基线清空并删除，基线外零容忍成为全量口径"
+      },
+      {
+        "id": "0cc1f48f-e9c4-4033-8dc0-ba940cd27bfb",
+        "criterion": "lib/api 旧 withFailureVariant 与 FORGE_TOOL_FAILURE_SCHEMA 退役，失败支单源为 FORGE_TOOL_FAILURE_SPEC"
+      },
+      {
+        "id": "45dfbd99-4e64-45ca-bf02-2c5623965f83",
+        "criterion": "bug cba70b03、22c09d93 台账回填完成"
+      }
+    ],
+    "roadmapStatus": "in_progress",
+    "createdAt": "2026-12-01T08:27:07.589Z",
+    "updatedAt": "2026-12-01T08:27:13.570Z"
+  },
+  "milestones": [
+    {
+      "id": "fe455c8a-9f5e-4cef-b650-91e75f52210a",
+      "roadmapId": "c23e3382-6575-4c05-ab3b-ed189b1fa5c0",
+      "seq": 1,
+      "title": "M1 基座与 lint",
+      "brief": "失败支 dsh 写法上提 lib/api 单源（FORGE_TOOL_FAILURE_SPEC，spec 插件本地副本收敛）；试点 validate_mermaid 迁 defineTool 并真机取证；lints/ 目录与存量三道迁移；守门 lint-tool-schema 两规则 + 文件级基线 + 负样例自证。Spec：tool-contract-m1-foundation。",
+      "acJson": [],
+      "milestoneStatus": "in_progress",
+      "createdAt": "2026-12-01T08:27:13.570Z",
+      "updatedAt": "2026-12-01T14:53:24.529Z"
+    },
+    {
+      "id": "83d19182-0a35-4114-915c-de6169b3855b",
+      "roadmapId": "c23e3382-6575-4c05-ab3b-ed189b1fa5c0",
+      "seq": 2,
+      "title": "M2 spec 22 员迁移",
+      "brief": "plugins/spec 余下 22 员工具迁 defineTool；入参与输出统一、顶层严格、嵌套开放；每员过官方方言契约测试。",
+      "acJson": [],
+      "milestoneStatus": "pending",
+      "createdAt": "2026-12-01T08:27:13.644Z",
+      "updatedAt": "2026-12-01T14:53:24.529Z"
+    },
+    {
+      "id": "a371bc4c-a55a-4ed5-874b-91e0dc4695d8",
+      "roadmapId": "c23e3382-6575-4c05-ab3b-ed189b1fa5c0",
+      "seq": 3,
+      "title": "M3 task-loop 12 员迁移",
+      "brief": "task-loop 插件 12 员工具改经 defineTool 定义（11 个工具文件，impl-checkpoint 一文件两员）：add_tasks、list_tasks、query_task、update_task、transition_task、review_task_ac、submit_task、task_stats、record_impl_checkpoint、query_impl_checkpoints、dispatch_task、stop_task_loop。与 M2 同一模式：parameters 作者方言、output.schema 成功支顶层严格嵌套开放、InferValue 推导返回类型、补前置校验用例。",
+      "acJson": [],
+      "milestoneStatus": "pending",
+      "createdAt": "2026-12-01T08:27:13.715Z",
+      "updatedAt": "2026-12-01T14:53:24.529Z"
+    },
+    {
+      "id": "22db8ad0-5d18-4b81-9199-28b363188e6b",
+      "roadmapId": "c23e3382-6575-4c05-ab3b-ed189b1fa5c0",
+      "seq": 4,
+      "title": "M4 project 7 员迁移",
+      "brief": "project 插件 7 员工具改经 defineTool 定义：bug 五员（record_bug、resolve_bug、update_bug、get_bug、list_bugs）+ 目录双员（forge_dirs、forge_resolve_path）。与 M2 同一模式：parameters 作者方言、output.schema 成功支顶层严格嵌套开放、InferValue 推导返回类型、前置校验用例。",
+      "acJson": [],
+      "milestoneStatus": "pending",
+      "createdAt": "2026-12-01T08:27:13.786Z",
+      "updatedAt": "2026-12-01T14:53:24.529Z"
+    },
+    {
+      "id": "a5098417-79ab-4281-ae31-746fb8adf160",
+      "roadmapId": "c23e3382-6575-4c05-ab3b-ed189b1fa5c0",
+      "seq": 5,
+      "title": "M5 knowledge 7 员迁移",
+      "brief": "knowledge 插件 7 员工具（browse、read、read_abstract、write、search、supersede、reinstate）改经 defineTool 定义。与 M2 同一模式：parameters 作者方言、output.schema 成功支顶层严格嵌套开放、InferValue 推导返回类型、前置校验用例。",
+      "acJson": [],
+      "milestoneStatus": "pending",
+      "createdAt": "2026-12-01T14:17:38.381Z",
+      "updatedAt": "2026-12-01T14:53:24.529Z"
+    },
+    {
+      "id": "f02f7d1b-ec10-4d19-99d5-4eed96456c39",
+      "roadmapId": "c23e3382-6575-4c05-ab3b-ed189b1fa5c0",
+      "seq": 6,
+      "title": "M6 markdown-kit 两员迁移",
+      "brief": "markdown-kit 两员工具（convert_document、get_outline）改经 defineTool 定义。validate_mermaid 已在 M1 试点迁完，不再动。与 M2 同一模式：parameters 作者方言、output.schema 成功支顶层严格嵌套开放、InferValue 推导返回类型、前置校验用例。",
+      "acJson": [],
+      "milestoneStatus": "pending",
+      "createdAt": "2026-12-01T14:17:38.449Z",
+      "updatedAt": "2026-12-01T14:53:24.529Z"
+    },
+    {
+      "id": "967a46b4-ef24-45b1-b7c1-41e3872d31e7",
+      "roadmapId": "c23e3382-6575-4c05-ab3b-ed189b1fa5c0",
+      "seq": 7,
+      "title": "M7 expert-squad 迁离 zod",
+      "brief": "expert-squad 9 员工具（recruit_expert、update_expert、rename_expert、enable_expert、disable_expert、list_experts、list_tools、list_skills、delegate_expert）改经 defineTool 定义，退役 zToJSONSchema 转换层与 parseArgs。zod 仅限非工具 schema 的包内部数据面（AGENTS §1.10）。lib/api 旧 withFailureVariant 的退役不在本里程碑。",
+      "acJson": [],
+      "milestoneStatus": "pending",
+      "createdAt": "2026-12-01T08:27:13.856Z",
+      "updatedAt": "2026-12-01T14:53:24.529Z"
+    },
+    {
+      "id": "2f1605f0-5c90-4fd1-bbf1-1c0252b6dc5d",
+      "roadmapId": "c23e3382-6575-4c05-ab3b-ed189b1fa5c0",
+      "seq": 8,
+      "title": "M8 台账回填与路线收口",
+      "brief": "路线收口：待全部插件迁完后，lint-tool-schema.baseline.json 清空，按基线注释约定删除基线文件与 lint 放行分支；退役 lib/api 旧 withFailureVariant 与 FORGE_TOOL_FAILURE_SCHEMA（零引用后删除）；回填 bug 台账（cba70b03、22c09d93）；知识沉淀与路线收口。",
+      "acJson": [],
+      "milestoneStatus": "pending",
+      "createdAt": "2026-12-01T08:27:13.926Z",
+      "updatedAt": "2026-12-01T14:53:24.529Z"
+    }
+  ],
+  "achievement": {
+    "roadmap": {
+      "id": "c23e3382-6575-4c05-ab3b-ed189b1fa5c0",
+      "projectKey": "Z-project-dsh-dsh-forge@dadf6b04",
+      "slug": "tool-contract-define-tool",
+      "title": "工具契约统一：全量工具迁 defineTool",
+      "brief": "把「工具返回值与输出 schema 脱节」这一族缺陷（判例 bug cba70b03，同族 6 条）变成编译期错误：仓内 60 个工具一律经官方 @deepseek-ai/dsh-tools 的 defineTool 定义，返回值类型由 output.schema 推导；顶层严格、嵌套开放；守门 lint 兜底。规范正本 AGENTS.md §1.10 / §1.11。六个 Milestone：M1 基座与 lint → M2 spec 22 员 → M3 task-loop 14 员（含 5 个空 schema 补齐）→ M4 project 6 / knowledge 7 / markdown-kit 余 2 → M5 expert-squad 8 员迁离 zod、退役私有转换器与旧手写常量 → M6 台账回填、知识沉淀、收口。",
+      "acJson": [
+        {
+          "id": "c0691946-42dc-488d-bbe3-5500b4bd3139",
+          "criterion": "仓内全部 forge 工具经 defineTool 定义，返回值类型由 output.schema 推导"
+        },
+        {
+          "id": "4dc3209d-62aa-4503-8e91-2060bf83476a",
+          "criterion": "全部工具的 output.schema 过官方 assertSupportedJsonSchema，parameters 过 assertObjectJsonSchema"
+        },
+        {
+          "id": "588e659a-781f-42ac-a883-f9f109f1fcf5",
+          "criterion": "lint-tool-schema 基线清空并删除，基线外零容忍成为全量口径"
+        },
+        {
+          "id": "0cc1f48f-e9c4-4033-8dc0-ba940cd27bfb",
+          "criterion": "lib/api 旧 withFailureVariant 与 FORGE_TOOL_FAILURE_SCHEMA 退役，失败支单源为 FORGE_TOOL_FAILURE_SPEC"
+        },
+        {
+          "id": "45dfbd99-4e64-45ca-bf02-2c5623965f83",
+          "criterion": "bug cba70b03、22c09d93 台账回填完成"
+        }
+      ],
+      "roadmapStatus": "in_progress",
+      "createdAt": "2026-12-01T08:27:07.589Z",
+      "updatedAt": "2026-12-01T08:27:13.570Z"
+    },
+    "completed": false,
+    "perMilestone": [
+      {
+        "milestoneId": "fe455c8a-9f5e-4cef-b650-91e75f52210a",
+        "seq": 1,
+        "title": "M1 基座与 lint",
+        "milestoneStatus": "in_progress",
+        "specCount": 1,
+        "allCompleted": true
+      },
+      {
+        "milestoneId": "83d19182-0a35-4114-915c-de6169b3855b",
+        "seq": 2,
+        "title": "M2 spec 22 员迁移",
+        "milestoneStatus": "pending",
+        "specCount": 1,
+        "allCompleted": true
+      },
+      {
+        "milestoneId": "a371bc4c-a55a-4ed5-874b-91e0dc4695d8",
+        "seq": 3,
+        "title": "M3 task-loop 12 员迁移",
+        "milestoneStatus": "pending",
+        "specCount": 1,
+        "allCompleted": true
+      },
+      {
+        "milestoneId": "22db8ad0-5d18-4b81-9199-28b363188e6b",
+        "seq": 4,
+        "title": "M4 project 7 员迁移",
+        "milestoneStatus": "pending",
+        "specCount": 2,
+        "allCompleted": true
+      },
+      {
+        "milestoneId": "a5098417-79ab-4281-ae31-746fb8adf160",
+        "seq": 5,
+        "title": "M5 knowledge 7 员迁移",
+        "milestoneStatus": "pending",
+        "specCount": 1,
+        "allCompleted": true
+      },
+      {
+        "milestoneId": "f02f7d1b-ec10-4d19-99d5-4eed96456c39",
+        "seq": 6,
+        "title": "M6 markdown-kit 两员迁移",
+        "milestoneStatus": "pending",
+        "specCount": 0,
+        "allCompleted": false
+      },
+      {
+        "milestoneId": "967a46b4-ef24-45b1-b7c1-41e3872d31e7",
+        "seq": 7,
+        "title": "M7 expert-squad 迁离 zod",
+        "milestoneStatus": "pending",
+        "specCount": 1,
+        "allCompleted": true
+      },
+      {
+        "milestoneId": "2f1605f0-5c90-4fd1-bbf1-1c0252b6dc5d",
+        "seq": 8,
+        "title": "M8 台账回填与路线收口",
+        "milestoneStatus": "pending",
+        "specCount": 0,
+        "allCompleted": false
+      }
+    ],
+    "warns": [
+      {
+        "acId": "c0691946-42dc-488d-bbe3-5500b4bd3139",
+        "criterion": "仓内全部 forge 工具经 defineTool 定义，返回值类型由 output.schema 推导"
+      },
+      {
+        "acId": "4dc3209d-62aa-4503-8e91-2060bf83476a",
+        "criterion": "全部工具的 output.schema 过官方 assertSupportedJsonSchema，parameters 过 assertObjectJsonSchema"
+      },
+      {
+        "acId": "588e659a-781f-42ac-a883-f9f109f1fcf5",
+        "criterion": "lint-tool-schema 基线清空并删除，基线外零容忍成为全量口径"
+      },
+      {
+        "acId": "0cc1f48f-e9c4-4033-8dc0-ba940cd27bfb",
+        "criterion": "lib/api 旧 withFailureVariant 与 FORGE_TOOL_FAILURE_SCHEMA 退役，失败支单源为 FORGE_TOOL_FAILURE_SPEC"
+      },
+      {
+        "acId": "45dfbd99-4e64-45ca-bf02-2c5623965f83",
+        "criterion": "bug cba70b03、22c09d93 台账回填完成"
+      }
+    ]
+  }
+}

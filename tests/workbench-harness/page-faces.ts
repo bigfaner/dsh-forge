@@ -3,6 +3,8 @@
 // follow 流 = 单帧基线后收束（帧只作失效信号——快照重取共用请求序号守卫）。
 // 竞态夹具（任务 28）：双项目 + 按项目延迟响应——项目 B 读面延迟 600ms、项目 A 60ms，
 // 供 Playwright 验「切换期间既有展示面冻结不闪空 + 迟到的过时响应被请求序号作废」。
+// 键集对账（wire-captures.test.ts）：本文件读面响应键集须与 wire-captures/*.json
+// 采集形态逐字段对账——改形态先重采集，不为绿手写漂移形态。
 import type { WorkbenchHandles } from '../../plugins/forge/ui/workbench/page/data/faces.js'
 import type { WorkbenchSpecCardDto } from '../../plugins/forge/ui/workbench/ports/workbench-faces.js'
 import type {
@@ -223,6 +225,8 @@ if (typeof window !== 'undefined') {
 // ── 真实 wire 形态夹具（disc-26）：宿主 forgeTasks.detail 的 records 不带 acceptanceCriteria，
 // 判据在 detail 出参顶层（lib-api dto/forge 契约类型同形，satisfies 不手写镜像）。
 // ?wire-shape=real 开启；?delayed=1 时读面延迟 400ms 到达，复现「挂载时无数据、随后到达」时序。
+// 键集对账形态（wire-captures.test.ts）：expert/priority/sourceTask 等宿主恒出键不可删——
+// 删除即对账红（capture 恒在键必须呈现）。
 const harnessParams =
   typeof globalThis.location === 'object' && globalThis.location !== null
     ? new URLSearchParams(globalThis.location.search)
@@ -236,16 +240,17 @@ const WIRE_TASK: TaskCard = {
   localId: '3.1',
   title: '页面装配（真实 wire 形态夹具）',
   taskType: 'feature',
+  expert: 'main',
   taskStatus: 'in_progress',
   prerequisites: [],
   sessionCount: 1,
 }
 
-// 宿主 submit 记录行同形（TaskRecordEntry 无 acceptanceCriteria 键——判据不在 records 列面）
+// 宿主 submit 记录行同形（TaskRecordEntry 列面无 acceptanceCriteria/summary 判据键——
+// 判据不在 records 列面，逐项核验归定义侧镜像面）
 const WIRE_RECORD: TaskRecordEntry = {
   verb: 'submit',
   actor: 'plugin-tool',
-  summary: '真实 wire 形态：records 不携带判据',
   createdAt: '2026-12-19T09:00:00+08:00',
 }
 
@@ -278,6 +283,8 @@ function wireTaskDetail(): TaskDetail {
     allowedTransitions: [],
     refs: [],
     acceptanceCriteria: ['四块区位排布（夹具）'],
+    priority: 'P1',
+    sourceTask: { slug: 'forge-workbench-panorama', localId: '3.1' },
   }
 }
 
@@ -361,6 +368,8 @@ export function fixtureHandles(): WorkbenchHandles {
           {
             slug: 'forge-workbench',
             title: 'Forge 工作台（夹具）',
+            brief: '整页工作台：骨架、布局与 M2 全景（夹具）',
+            acJson: [{ id: 'AC-1', criterion: '整页承载骨架（夹具）' }],
             roadmapStatus: 'in_progress',
           },
         ]),
@@ -371,7 +380,7 @@ export function fixtureHandles(): WorkbenchHandles {
           brief: '整页工作台：骨架、布局与 M2 全景（夹具）',
           acJson: [
             { id: 'AC-1', criterion: '整页承载骨架（夹具）' },
-            { id: 'AC-2', criterion: '四块区位排布（夹具）', address: 'M1' },
+            { id: 'AC-2', criterion: '四块区位排布（夹具）' },
           ],
           roadmapStatus: 'in_progress',
         },
@@ -380,12 +389,14 @@ export function fixtureHandles(): WorkbenchHandles {
             id: 'fm-1',
             seq: 1,
             title: 'M1 骨架与布局',
+            acJson: [],
             milestoneStatus: 'completed',
           },
           {
             id: 'fm-2',
             seq: 2,
             title: 'M2 概览与 Spec 详情',
+            acJson: [],
             milestoneStatus: 'in_progress',
           },
         ],
@@ -468,10 +479,10 @@ export function fixtureHandles(): WorkbenchHandles {
         return {
           ...card,
           tiers: [] as string[],
-          createdAt: '2026-12-14T09:00:00+08:00',
           goals: [
             {
               title: '页面装配',
+              brief: '页面装配读面装配（夹具）',
               acs: [
                 { criterion: '四块区位排布（夹具）' },
                 { criterion: '服务缺席降级（夹具）' },

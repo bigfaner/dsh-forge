@@ -1,0 +1,1185 @@
+[
+  {
+    "slug": "loop-finished-evidence-report",
+    "title": "循环结束通知：呈报段自带证据归拢与 UI 截图要求",
+    "specStatus": "draft",
+    "tiers": [
+      "function",
+      "docs"
+    ],
+    "goalCount": 1,
+    "acCount": 5,
+    "updatedAt": "2026-12-16T01:27:21.973Z"
+  },
+  {
+    "slug": "forge-npm-publish",
+    "title": "forge 与成员发布到公共 npm：按包名安装",
+    "specStatus": "draft",
+    "tiers": [
+      "public-api",
+      "chore",
+      "docs"
+    ],
+    "goalCount": 5,
+    "acCount": 22,
+    "updatedAt": "2026-12-09T00:55:46.865Z"
+  },
+  {
+    "slug": "forge-single-package-install",
+    "title": "forge 发布物自带成员：tgz 与裸目录可直接安装，成员可单装",
+    "specStatus": "draft",
+    "tiers": [
+      "public-api",
+      "internal-api",
+      "function",
+      "chore",
+      "docs"
+    ],
+    "goalCount": 5,
+    "acCount": 34,
+    "updatedAt": "2026-12-08T16:57:08.572Z"
+  },
+  {
+    "slug": "task-loop-flow-guards",
+    "title": "任务循环流程缺口机械拦截：基线镜像、无进展重派守卫、建卡能力校验、拆解自查",
+    "specStatus": "draft",
+    "tiers": [
+      "internal-api",
+      "function",
+      "docs"
+    ],
+    "goalCount": 4,
+    "acCount": 16,
+    "updatedAt": "2026-12-07T06:03:14.990Z"
+  },
+  {
+    "slug": "web-ui-experts",
+    "title": "批二：两个 UI 专家（web-builder 与 ui-craftsman）",
+    "specStatus": "draft",
+    "tiers": [
+      "function"
+    ],
+    "goalCount": 4,
+    "acCount": 17,
+    "updatedAt": "2026-11-30T15:30:27.835Z"
+  },
+  {
+    "slug": "forge-home-path-canonicalization",
+    "title": "forge 根目录路径规范化",
+    "specStatus": "draft",
+    "tiers": [
+      "function"
+    ],
+    "goalCount": 5,
+    "acCount": 19,
+    "updatedAt": "2026-11-30T15:30:24.099Z"
+  },
+  {
+    "slug": "forge-dirs-unification",
+    "title": "forge 系列目录根统一与声明合并登记",
+    "specStatus": "draft",
+    "tiers": [
+      "function",
+      "docs",
+      "internal-api"
+    ],
+    "goalCount": 6,
+    "acCount": 48,
+    "updatedAt": "2026-11-30T15:30:11.912Z"
+  },
+  {
+    "slug": "e2e-debt-auto-spawn-switch",
+    "title": "e2e 欠账任务自动派生改为默认关闭的插件配置开关",
+    "specStatus": "draft",
+    "tiers": [
+      "function"
+    ],
+    "goalCount": 1,
+    "acCount": 5,
+    "updatedAt": "2026-11-30T15:29:36.125Z"
+  },
+  {
+    "slug": "bug-ledger-post-registration-revision",
+    "title": "bug 台账：登记后认知更新的修正面",
+    "specStatus": "draft",
+    "tiers": [
+      "internal-api",
+      "ui",
+      "function"
+    ],
+    "goalCount": 4,
+    "acCount": 14,
+    "updatedAt": "2026-11-30T15:29:28.419Z"
+  },
+  {
+    "slug": "browser-tools-plugin",
+    "title": "批一：浏览器工具插件 `@dsh-forge/chrome-devtools`",
+    "specStatus": "draft",
+    "tiers": [
+      "function",
+      "docs"
+    ],
+    "goalCount": 5,
+    "acCount": 28,
+    "updatedAt": "2026-11-30T15:29:18.163Z"
+  },
+  {
+    "slug": "forge-tool-collapsed-result-row",
+    "title": "forge 工具回执格式规范",
+    "specStatus": "awaiting_approval",
+    "tiers": [
+      "function",
+      "docs"
+    ],
+    "goalCount": 1,
+    "acCount": 10,
+    "updatedAt": "2026-12-08T09:35:47.907Z"
+  },
+  {
+    "slug": "forge-workbench-milestone-ops",
+    "title": "Forge 工作台 M3：状态切换与里程碑排序",
+    "specStatus": "approved",
+    "tiers": [
+      "ui",
+      "internal-api",
+      "function"
+    ],
+    "goalCount": 8,
+    "acCount": 39,
+    "updatedAt": "2026-12-16T06:09:40.459Z",
+    "milestone": {
+      "title": "M3 状态切换与里程碑排序",
+      "seq": 3,
+      "roadmapTitle": "Forge 工作台"
+    }
+  },
+  {
+    "slug": "forge-overview-tab-retirement",
+    "title": "Forge 工作台 M5：project 总览页签退役",
+    "specStatus": "approved",
+    "tiers": [
+      "ui",
+      "function",
+      "chore"
+    ],
+    "goalCount": 6,
+    "acCount": 26,
+    "updatedAt": "2026-12-16T04:33:26.229Z",
+    "milestone": {
+      "title": "M5 project 总览页签退役",
+      "seq": 5,
+      "roadmapTitle": "Forge 工作台"
+    }
+  },
+  {
+    "slug": "forge-workbench-session-binding",
+    "title": "Forge 工作台 M4：新建会话归属",
+    "specStatus": "approved",
+    "tiers": [
+      "ui",
+      "internal-api",
+      "function",
+      "chore"
+    ],
+    "goalCount": 4,
+    "acCount": 17,
+    "updatedAt": "2026-12-16T04:33:23.426Z",
+    "milestone": {
+      "title": "M4 新建会话归属",
+      "seq": 4,
+      "roadmapTitle": "Forge 工作台"
+    }
+  },
+  {
+    "slug": "discipline-followups-interaction-contract-retro",
+    "title": "工程纪律跟进：插件间交互契约 M2、M3、M4 复盘改进项",
+    "specStatus": "approved",
+    "tiers": [
+      "function",
+      "docs"
+    ],
+    "goalCount": 9,
+    "acCount": 31,
+    "updatedAt": "2026-12-11T16:30:47.732Z"
+  },
+  {
+    "slug": "forge-workbench-panorama",
+    "title": "Forge 工作台 M2：全景与下钻",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "ui",
+      "internal-api",
+      "function",
+      "chore"
+    ],
+    "goalCount": 11,
+    "acCount": 98,
+    "updatedAt": "2026-12-17T17:07:50.376Z",
+    "milestone": {
+      "title": "M2 全景与下钻",
+      "seq": 2,
+      "roadmapTitle": "Forge 工作台"
+    }
+  },
+  {
+    "slug": "forge-workbench-business-page",
+    "title": "Forge 工作台 M1：整页承载（骨架与布局样式）",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "ui",
+      "function",
+      "chore",
+      "docs"
+    ],
+    "goalCount": 7,
+    "acCount": 54,
+    "updatedAt": "2026-12-15T22:44:37.904Z",
+    "milestone": {
+      "title": "M1 整页承载：骨架与布局样式",
+      "seq": 1,
+      "roadmapTitle": "Forge 工作台"
+    }
+  },
+  {
+    "slug": "code-clean-m14-closure",
+    "title": "代码清理 M14：收口",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "chore",
+      "docs",
+      "function",
+      "ui"
+    ],
+    "goalCount": 3,
+    "acCount": 20,
+    "updatedAt": "2026-12-15T16:55:47.627Z",
+    "milestone": {
+      "title": "M14 收口",
+      "seq": 19,
+      "roadmapTitle": "代码清理：plugins 与 lib"
+    }
+  },
+  {
+    "slug": "code-clean-m13b-guard-hardening",
+    "title": "代码清理 M13b：守卫加固",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "chore"
+    ],
+    "goalCount": 5,
+    "acCount": 12,
+    "updatedAt": "2026-12-15T15:41:37.043Z",
+    "milestone": {
+      "title": "M13b 守卫加固：as never 与弱断言存量清零、规则上线、lib/diag 再导出去重",
+      "seq": 18,
+      "roadmapTitle": "代码清理：plugins 与 lib"
+    }
+  },
+  {
+    "slug": "code-clean-m13-lib-api",
+    "title": "代码清理 M13：lib/api 删除类与对外契约收窄",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "chore",
+      "docs"
+    ],
+    "goalCount": 3,
+    "acCount": 13,
+    "updatedAt": "2026-12-15T08:51:41.540Z",
+    "milestone": {
+      "title": "M13 lib/api：删除类与对外契约收窄",
+      "seq": 17,
+      "roadmapTitle": "代码清理：plugins 与 lib"
+    }
+  },
+  {
+    "slug": "code-clean-m12-task-loop",
+    "title": "代码清理 M12：task-loop 清理、rpc-core 泛型化与 tool-projection 收窄",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "internal-api",
+      "ui",
+      "chore",
+      "docs"
+    ],
+    "goalCount": 3,
+    "acCount": 33,
+    "updatedAt": "2026-12-15T05:31:48.517Z",
+    "milestone": {
+      "title": "M12 task-loop",
+      "seq": 16,
+      "roadmapTitle": "代码清理：plugins 与 lib"
+    }
+  },
+  {
+    "slug": "code-clean-m11-project",
+    "title": "代码清理 M11：project 存活面清理、lib/ui 单源改指与官方取法改造",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "internal-api",
+      "ui",
+      "chore"
+    ],
+    "goalCount": 3,
+    "acCount": 27,
+    "updatedAt": "2026-12-14T10:25:36.848Z",
+    "milestone": {
+      "title": "M11 project",
+      "seq": 15,
+      "roadmapTitle": "代码清理：plugins 与 lib"
+    }
+  },
+  {
+    "slug": "code-clean-m10-spec",
+    "title": "代码清理 M10：spec 清理、剩余工具迁 defineTool 与官方取法改造",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "internal-api",
+      "ui",
+      "chore"
+    ],
+    "goalCount": 3,
+    "acCount": 26,
+    "updatedAt": "2026-12-13T11:59:41.580Z",
+    "milestone": {
+      "title": "M10 spec",
+      "seq": 14,
+      "roadmapTitle": "代码清理：plugins 与 lib"
+    }
+  },
+  {
+    "slug": "code-clean-m9-knowledge",
+    "title": "代码清理 M9：knowledge 清理、lib/ui 单源改指与官方取法改造",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "internal-api",
+      "ui",
+      "chore"
+    ],
+    "goalCount": 3,
+    "acCount": 25,
+    "updatedAt": "2026-12-13T00:42:06.129Z",
+    "milestone": {
+      "title": "M9 knowledge",
+      "seq": 13,
+      "roadmapTitle": "代码清理：plugins 与 lib"
+    }
+  },
+  {
+    "slug": "code-clean-m8b-lib-ui-hardening",
+    "title": "代码清理 M8b：lib/ui 微修（rpc-core/keyed-section 缺陷与 RPC_UI_STATE_BY_CODE 单源）",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "chore"
+    ],
+    "goalCount": 2,
+    "acCount": 6,
+    "updatedAt": "2026-12-12T18:41:21.220Z",
+    "milestone": {
+      "title": "M8b lib/ui 微修：rpc-core/keyed-section 缺陷与 RPC_UI_STATE_BY_CODE 单源",
+      "seq": 12,
+      "roadmapTitle": "代码清理：plugins 与 lib"
+    }
+  },
+  {
+    "slug": "code-clean-m8-expert-squad",
+    "title": "代码清理 M8：expert-squad 清理、remote-envelope 收敛与官方取法改造",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "internal-api",
+      "ui",
+      "chore"
+    ],
+    "goalCount": 3,
+    "acCount": 28,
+    "updatedAt": "2026-12-12T18:01:03.110Z",
+    "milestone": {
+      "title": "M8 expert-squad",
+      "seq": 11,
+      "roadmapTitle": "代码清理：plugins 与 lib"
+    }
+  },
+  {
+    "slug": "code-clean-m7-super-composer",
+    "title": "代码清理 M7：super-composer 清理与官方服务取法改造",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "internal-api",
+      "ui",
+      "chore"
+    ],
+    "goalCount": 3,
+    "acCount": 22,
+    "updatedAt": "2026-12-12T11:22:22.650Z",
+    "milestone": {
+      "title": "M7 super-composer",
+      "seq": 10,
+      "roadmapTitle": "代码清理：plugins 与 lib"
+    }
+  },
+  {
+    "slug": "code-clean-m6-markdown-kit",
+    "title": "代码清理 M6：markdown-kit 清理与分层修复",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "chore"
+    ],
+    "goalCount": 3,
+    "acCount": 13,
+    "updatedAt": "2026-12-12T07:26:34.875Z",
+    "milestone": {
+      "title": "M6 markdown-kit",
+      "seq": 9,
+      "roadmapTitle": "代码清理：plugins 与 lib"
+    }
+  },
+  {
+    "slug": "code-clean-m5-quote-reference",
+    "title": "代码清理 M5：quote-reference 清理与官方服务取法改造",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "internal-api",
+      "ui",
+      "chore",
+      "docs"
+    ],
+    "goalCount": 3,
+    "acCount": 23,
+    "updatedAt": "2026-12-12T05:28:44.727Z",
+    "milestone": {
+      "title": "M5 quote-reference",
+      "seq": 8,
+      "roadmapTitle": "代码清理：plugins 与 lib"
+    }
+  },
+  {
+    "slug": "code-clean-m4-input-history",
+    "title": "代码清理 M4：input-history 清理与官方服务取法改造",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "internal-api",
+      "ui",
+      "chore"
+    ],
+    "goalCount": 3,
+    "acCount": 22,
+    "updatedAt": "2026-12-12T02:52:48.455Z",
+    "milestone": {
+      "title": "M4 input-history",
+      "seq": 7,
+      "roadmapTitle": "代码清理：plugins 与 lib"
+    }
+  },
+  {
+    "slug": "code-clean-m12b-plugin-dep-watcher",
+    "title": "代码清理 M12b：plugin-dep-watcher 清理",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "chore"
+    ],
+    "goalCount": 3,
+    "acCount": 11,
+    "updatedAt": "2026-12-11T23:41:41.806Z",
+    "milestone": {
+      "title": "M12b plugin-dep-watcher",
+      "seq": 6,
+      "roadmapTitle": "代码清理：plugins 与 lib"
+    }
+  },
+  {
+    "slug": "code-clean-m3-forge",
+    "title": "代码清理 M3：forge 聚合包清理",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "chore"
+    ],
+    "goalCount": 3,
+    "acCount": 9,
+    "updatedAt": "2026-12-11T17:50:19.927Z",
+    "milestone": {
+      "title": "M3 forge",
+      "seq": 5,
+      "roadmapTitle": "代码清理：plugins 与 lib"
+    }
+  },
+  {
+    "slug": "code-clean-m2b-pre-hardening",
+    "title": "代码清理 M2b：前置微修（守卫 lint 缺陷与 lib/util 浏览器子路径）",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "chore",
+      "function",
+      "docs"
+    ],
+    "goalCount": 4,
+    "acCount": 14,
+    "updatedAt": "2026-12-11T16:52:41.038Z",
+    "milestone": {
+      "title": "M2b 前置微修：守卫 lint 缺陷与 lib/util 浏览器子路径",
+      "seq": 4,
+      "roadmapTitle": "代码清理：plugins 与 lib"
+    }
+  },
+  {
+    "slug": "code-clean-m2-lib",
+    "title": "代码清理 M2：lib 新增单源实现与自身清理",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "internal-api",
+      "chore"
+    ],
+    "goalCount": 7,
+    "acCount": 60,
+    "updatedAt": "2026-12-11T14:31:38.044Z",
+    "milestone": {
+      "title": "M2 lib：新增单源实现与自身清理",
+      "seq": 3,
+      "roadmapTitle": "代码清理：plugins 与 lib"
+    }
+  },
+  {
+    "slug": "code-clean-m1b-dead-adapters",
+    "title": "代码清理 M1b：死转接层清理",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "ui",
+      "chore"
+    ],
+    "goalCount": 4,
+    "acCount": 44,
+    "updatedAt": "2026-12-11T07:14:12.989Z",
+    "milestone": {
+      "title": "M1b 死转接层清理",
+      "seq": 2,
+      "roadmapTitle": "代码清理：plugins 与 lib"
+    }
+  },
+  {
+    "slug": "plugins-lib-code-clean",
+    "title": "代码清理 M1：守卫 lint",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "chore"
+    ],
+    "goalCount": 1,
+    "acCount": 30,
+    "updatedAt": "2026-12-11T03:25:24.363Z",
+    "milestone": {
+      "title": "M1 守卫 lint",
+      "seq": 1,
+      "roadmapTitle": "代码清理：plugins 与 lib"
+    }
+  },
+  {
+    "slug": "knowledge-worktree-multi-checkout",
+    "title": "knowledge：同一 git 内容多检出下的索引归属",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "internal-api",
+      "function",
+      "ui"
+    ],
+    "goalCount": 7,
+    "acCount": 42,
+    "updatedAt": "2026-12-10T16:41:50.966Z",
+    "milestone": {
+      "title": "M1 归属模型：知识库挂主检出",
+      "seq": 1,
+      "roadmapTitle": "knowledge：归属模型与数据通路"
+    }
+  },
+  {
+    "slug": "goal-auto-confirm-on-retro-done",
+    "title": "Goal 复核通过后自动确认：retro-done 后机械推进到待验收",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "internal-api",
+      "docs",
+      "chore"
+    ],
+    "goalCount": 4,
+    "acCount": 38,
+    "updatedAt": "2026-12-10T16:41:38.860Z"
+  },
+  {
+    "slug": "plugin-dependency-declaration-cleanup",
+    "title": "插件依赖声明清账：必要依赖硬声明，可降级依赖留痕",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function"
+    ],
+    "goalCount": 5,
+    "acCount": 30,
+    "updatedAt": "2026-12-10T16:41:32.981Z",
+    "milestone": {
+      "title": "M5 依赖声明清账",
+      "seq": 5,
+      "roadmapTitle": "插件间交互契约"
+    }
+  },
+  {
+    "slug": "plugin-required-dependency-failure",
+    "title": "插件依赖缺席观察面：必要依赖报 error，可降级依赖报 warn",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function"
+    ],
+    "goalCount": 3,
+    "acCount": 28,
+    "updatedAt": "2026-12-10T16:41:28.317Z"
+  },
+  {
+    "slug": "spec-stage-in-collab-event",
+    "title": "Spec 协作状态事件带阶段，送审后原地修订",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function"
+    ],
+    "goalCount": 4,
+    "acCount": 20,
+    "updatedAt": "2026-12-10T15:24:07.114Z"
+  },
+  {
+    "slug": "knowledge-typert-data-path",
+    "title": "knowledge 数据通路改走 Typert：forgeKnowledge 命名空间与旧运输面退役",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "internal-api",
+      "function",
+      "ui",
+      "chore",
+      "docs"
+    ],
+    "goalCount": 6,
+    "acCount": 41,
+    "updatedAt": "2026-12-10T13:03:33.532Z",
+    "milestone": {
+      "title": "M2 数据通路：Typert 与 forgeKnowledge",
+      "seq": 2,
+      "roadmapTitle": "knowledge：归属模型与数据通路"
+    }
+  },
+  {
+    "slug": "spec-start-on-first-dispatch",
+    "title": "编排候选口径与开工文案同步",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "docs"
+    ],
+    "goalCount": 2,
+    "acCount": 24,
+    "updatedAt": "2026-12-08T11:33:57.280Z"
+  },
+  {
+    "slug": "plugin-interaction-contract-m1-foundation",
+    "title": "插件间交互契约：规范正本与地基",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "docs"
+    ],
+    "goalCount": 3,
+    "acCount": 21,
+    "updatedAt": "2026-12-08T11:33:50.721Z",
+    "milestone": {
+      "title": "M1 规范正本与地基",
+      "seq": 1,
+      "roadmapTitle": "插件间交互契约"
+    }
+  },
+  {
+    "slug": "task-loop-status-off-system-prompt",
+    "title": "任务循环状态指引迁出系统提示词（task-loop 段不再成为缓存失效源）",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "internal-api",
+      "docs",
+      "chore"
+    ],
+    "goalCount": 4,
+    "acCount": 41,
+    "updatedAt": "2026-12-08T11:33:46.273Z"
+  },
+  {
+    "slug": "plugin-interaction-contract-m2-host-service-keys",
+    "title": "插件间交互契约 M2：跨插件依赖清零",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "docs",
+      "function",
+      "internal-api"
+    ],
+    "goalCount": 5,
+    "acCount": 27,
+    "updatedAt": "2026-12-08T11:33:39.915Z",
+    "milestone": {
+      "title": "M2 host 侧跨插件依赖清零",
+      "seq": 2,
+      "roadmapTitle": "插件间交互契约"
+    }
+  },
+  {
+    "slug": "plugin-interaction-contract-m3-ui-events",
+    "title": "插件间交互契约 M3：UI 与事件面收敛",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "internal-api",
+      "ui"
+    ],
+    "goalCount": 5,
+    "acCount": 19,
+    "updatedAt": "2026-12-08T11:33:37.163Z",
+    "milestone": {
+      "title": "M3 浏览器侧事件化与事件面收敛",
+      "seq": 3,
+      "roadmapTitle": "插件间交互契约"
+    }
+  },
+  {
+    "slug": "plugin-interaction-contract-m4-through-tests",
+    "title": "插件间交互契约 M4：贯通用例补齐",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "internal-api"
+    ],
+    "goalCount": 3,
+    "acCount": 11,
+    "updatedAt": "2026-12-08T11:33:34.283Z",
+    "milestone": {
+      "title": "M4 贯通用例补齐",
+      "seq": 4,
+      "roadmapTitle": "插件间交互契约"
+    }
+  },
+  {
+    "slug": "plugin-interaction-contract-review-remediation",
+    "title": "插件间交互契约评审整改",
+    "specStatus": "awaiting_acceptance",
+    "tiers": [
+      "function",
+      "internal-api",
+      "ui",
+      "docs"
+    ],
+    "goalCount": 7,
+    "acCount": 28,
+    "updatedAt": "2026-12-08T09:44:42.604Z"
+  },
+  {
+    "slug": "spec-discard-and-delete",
+    "title": "Spec 废弃状态与删除",
+    "specStatus": "completed",
+    "tiers": [
+      "ui",
+      "internal-api",
+      "function"
+    ],
+    "goalCount": 6,
+    "acCount": 85,
+    "updatedAt": "2026-12-11T15:53:39.553Z"
+  },
+  {
+    "slug": "plugin-core-projects-delegation-retirement",
+    "title": "插件去 core forgeProjects 服务键委托",
+    "specStatus": "completed",
+    "tiers": [
+      "internal-api",
+      "function"
+    ],
+    "goalCount": 2,
+    "acCount": 14,
+    "updatedAt": "2026-12-11T15:50:46.166Z",
+    "milestone": {
+      "title": "M1 去 core 服务键委托",
+      "seq": 1,
+      "roadmapTitle": "插件自持收口"
+    }
+  },
+  {
+    "slug": "engineering-discipline-refresh",
+    "title": "退役后工程纪律梳理与架构约束体检",
+    "specStatus": "completed",
+    "tiers": [
+      "function",
+      "chore",
+      "docs"
+    ],
+    "goalCount": 5,
+    "acCount": 131,
+    "updatedAt": "2026-12-11T15:50:35.728Z",
+    "milestone": {
+      "title": "M3（预留，无 spec）",
+      "seq": 3,
+      "roadmapTitle": "插件自持收口"
+    }
+  },
+  {
+    "slug": "project-officialization-closing",
+    "title": "项目管理面官方化收尾",
+    "specStatus": "completed",
+    "tiers": [
+      "internal-api",
+      "ui"
+    ],
+    "goalCount": 3,
+    "acCount": 55,
+    "updatedAt": "2026-12-11T15:50:28.880Z",
+    "milestone": {
+      "title": "M3 官方化收尾",
+      "seq": 3,
+      "roadmapTitle": "项目管理面官方化"
+    }
+  },
+  {
+    "slug": "tool-contract-m1-foundation",
+    "title": "工具契约统一 · 第一批：基座与 lint",
+    "specStatus": "completed",
+    "tiers": [
+      "function"
+    ],
+    "goalCount": 5,
+    "acCount": 69,
+    "updatedAt": "2026-12-11T15:50:23.937Z",
+    "milestone": {
+      "title": "M1 基座与 lint",
+      "seq": 1,
+      "roadmapTitle": "工具契约统一：全量工具迁 defineTool"
+    }
+  },
+  {
+    "slug": "host-and-packages-retirement",
+    "title": "退役 apps 与 packages",
+    "specStatus": "completed",
+    "tiers": [
+      "chore",
+      "public-api"
+    ],
+    "goalCount": 4,
+    "acCount": 47,
+    "updatedAt": "2026-12-06T20:45:29.360Z",
+    "milestone": {
+      "title": "M2 退役 apps 与 packages",
+      "seq": 2,
+      "roadmapTitle": "插件自持收口"
+    }
+  },
+  {
+    "slug": "loop-mechanics-followups",
+    "title": "任务循环机械修复：欠账任务派生校验、收口指标、挂起处置规则",
+    "specStatus": "completed",
+    "tiers": [
+      "function",
+      "internal-api",
+      "chore"
+    ],
+    "goalCount": 4,
+    "acCount": 32,
+    "updatedAt": "2026-12-06T09:28:49.231Z"
+  },
+  {
+    "slug": "test-host-toolchain",
+    "title": "测试宿主工具链：一条命令起可采信的被测宿主",
+    "specStatus": "completed",
+    "tiers": [
+      "function",
+      "public-api",
+      "chore",
+      "docs"
+    ],
+    "goalCount": 4,
+    "acCount": 63,
+    "updatedAt": "2026-12-06T09:20:39.616Z"
+  },
+  {
+    "slug": "plugins-test-type-gates",
+    "title": "技术债：plugins 三包测试文件纳入类型检查门（expert-squad / task-loop / forge）",
+    "specStatus": "completed",
+    "tiers": [
+      "function"
+    ],
+    "goalCount": 1,
+    "acCount": 16,
+    "updatedAt": "2026-12-05T14:07:59.169Z"
+  },
+  {
+    "slug": "expert-profile-contract-to-lib",
+    "title": "技术债：专家档案结构契约下沉到 lib/api——消除 task-loop 对 expert-squad 的手写类型镜像",
+    "specStatus": "completed",
+    "tiers": [
+      "function"
+    ],
+    "goalCount": 1,
+    "acCount": 17,
+    "updatedAt": "2026-12-05T14:07:56.002Z"
+  },
+  {
+    "slug": "tool-contract-m2-spec",
+    "title": "工具契约统一 · spec 22 员迁 defineTool",
+    "specStatus": "completed",
+    "tiers": [
+      "function"
+    ],
+    "goalCount": 1,
+    "acCount": 16,
+    "updatedAt": "2026-12-05T14:07:51.642Z",
+    "milestone": {
+      "title": "M2 spec 22 员迁移",
+      "seq": 2,
+      "roadmapTitle": "工具契约统一：全量工具迁 defineTool"
+    }
+  },
+  {
+    "slug": "spec-stage-handoff",
+    "title": "Spec 阶段问询、提示段与任务循环交接",
+    "specStatus": "completed",
+    "tiers": [
+      "ui",
+      "function"
+    ],
+    "goalCount": 5,
+    "acCount": 103,
+    "updatedAt": "2026-12-05T14:06:24.142Z"
+  },
+  {
+    "slug": "task-loop-followup-review",
+    "title": "task-loop 收口：动态追加任务的必审与复盘归因",
+    "specStatus": "completed",
+    "tiers": [
+      "function"
+    ],
+    "goalCount": 5,
+    "acCount": 32,
+    "updatedAt": "2026-12-05T14:06:01.492Z"
+  },
+  {
+    "slug": "delivery-tiers-unification",
+    "title": "交付档位统一：tiers 六值兼管交付与测试，任务卡与 spec 共用一份词表",
+    "specStatus": "completed",
+    "tiers": [
+      "function",
+      "internal-api",
+      "docs"
+    ],
+    "goalCount": 8,
+    "acCount": 121,
+    "updatedAt": "2026-12-05T14:05:44.392Z"
+  },
+  {
+    "slug": "forge-schedule-chain-edit-and-chip",
+    "title": "forge-schedule 增量：调度链追加/移除与 Schedule 进度钮",
+    "specStatus": "completed",
+    "tiers": [
+      "ui",
+      "function"
+    ],
+    "goalCount": 4,
+    "acCount": 67,
+    "updatedAt": "2026-12-05T14:05:37.461Z"
+  },
+  {
+    "slug": "prompt-consolidation",
+    "title": "Forge 插件系统提示词统一整合",
+    "specStatus": "completed",
+    "tiers": [
+      "function"
+    ],
+    "goalCount": 10,
+    "acCount": 107,
+    "updatedAt": "2026-12-05T14:05:34.485Z"
+  },
+  {
+    "slug": "sidebar-official-followups",
+    "title": "左栏官方直渲补丁：文案 wrap 与添加入口直开系统对话框",
+    "specStatus": "completed",
+    "tiers": [
+      "ui"
+    ],
+    "goalCount": 5,
+    "acCount": 27,
+    "updatedAt": "2026-12-05T14:05:30.805Z",
+    "milestone": {
+      "title": "M1 左栏官方直渲",
+      "seq": 1,
+      "roadmapTitle": "项目管理面官方化"
+    }
+  },
+  {
+    "slug": "prompt-cache-stability",
+    "title": "动态提示段相位内稳定（保住 prompt cache）",
+    "specStatus": "completed",
+    "tiers": [
+      "function"
+    ],
+    "goalCount": 5,
+    "acCount": 24,
+    "updatedAt": "2026-12-05T14:05:23.654Z"
+  },
+  {
+    "slug": "e2e-sidebar-anchor-migration",
+    "title": "e2e 建会话入口迁移：撤左栏影子锚（撤跳过）",
+    "specStatus": "completed",
+    "tiers": [
+      "ui"
+    ],
+    "goalCount": 6,
+    "acCount": 25,
+    "updatedAt": "2026-12-05T14:05:19.892Z",
+    "milestone": {
+      "title": "M2 e2e 入口迁移",
+      "seq": 2,
+      "roadmapTitle": "项目管理面官方化"
+    }
+  },
+  {
+    "slug": "sidebar-official-workspace-browser",
+    "title": "左栏项目列表官方 WorkspaceBrowser 直渲（呈现层换装）",
+    "specStatus": "completed",
+    "tiers": [
+      "ui"
+    ],
+    "goalCount": 5,
+    "acCount": 43,
+    "updatedAt": "2026-12-05T14:05:16.611Z",
+    "milestone": {
+      "title": "M1 左栏官方直渲",
+      "seq": 1,
+      "roadmapTitle": "项目管理面官方化"
+    }
+  },
+  {
+    "slug": "task-loop-ac-required-on-create",
+    "title": "task-loop 建卡门：不允许添加 0 AC 的任务",
+    "specStatus": "completed",
+    "tiers": [
+      "function"
+    ],
+    "goalCount": 3,
+    "acCount": 24,
+    "updatedAt": "2026-12-05T14:05:14.010Z"
+  },
+  {
+    "slug": "forge-spec-command-ui",
+    "title": "forge-spec 指令界面呈现与打开新会话预填",
+    "specStatus": "completed",
+    "tiers": [
+      "ui",
+      "function",
+      "docs"
+    ],
+    "goalCount": 4,
+    "acCount": 33,
+    "updatedAt": "2026-12-05T14:05:07.920Z"
+  },
+  {
+    "slug": "forge-schedule-command",
+    "title": "forge-schedule 指令：已批准 Spec 的串行自动编排",
+    "specStatus": "completed",
+    "tiers": [
+      "function"
+    ],
+    "goalCount": 3,
+    "acCount": 37,
+    "updatedAt": "2026-12-04T08:52:23.647Z"
+  },
+  {
+    "slug": "tool-contract-m5-expert-squad",
+    "title": "工具契约统一 · expert-squad 迁离 zod",
+    "specStatus": "completed",
+    "tiers": [
+      "function"
+    ],
+    "goalCount": 1,
+    "acCount": 24,
+    "updatedAt": "2026-12-02T15:08:06.493Z",
+    "milestone": {
+      "title": "M7 expert-squad 迁离 zod",
+      "seq": 7,
+      "roadmapTitle": "工具契约统一：全量工具迁 defineTool"
+    }
+  },
+  {
+    "slug": "tool-contract-m4-markdown-kit",
+    "title": "工具契约统一 · markdown-kit 两员迁 defineTool",
+    "specStatus": "completed",
+    "tiers": [
+      "function"
+    ],
+    "goalCount": 1,
+    "acCount": 16,
+    "updatedAt": "2026-12-02T15:08:06.295Z",
+    "milestone": {
+      "title": "M4 project 7 员迁移",
+      "seq": 4,
+      "roadmapTitle": "工具契约统一：全量工具迁 defineTool"
+    }
+  },
+  {
+    "slug": "tool-contract-m4-knowledge",
+    "title": "工具契约统一 · knowledge 7 员迁 defineTool",
+    "specStatus": "completed",
+    "tiers": [
+      "function"
+    ],
+    "goalCount": 1,
+    "acCount": 19,
+    "updatedAt": "2026-12-02T15:08:06.096Z",
+    "milestone": {
+      "title": "M5 knowledge 7 员迁移",
+      "seq": 5,
+      "roadmapTitle": "工具契约统一：全量工具迁 defineTool"
+    }
+  },
+  {
+    "slug": "tool-contract-m4-project",
+    "title": "工具契约统一 · project 7 员迁 defineTool",
+    "specStatus": "completed",
+    "tiers": [
+      "function"
+    ],
+    "goalCount": 1,
+    "acCount": 16,
+    "updatedAt": "2026-12-02T15:08:05.886Z",
+    "milestone": {
+      "title": "M4 project 7 员迁移",
+      "seq": 4,
+      "roadmapTitle": "工具契约统一：全量工具迁 defineTool"
+    }
+  },
+  {
+    "slug": "tool-contract-m3-task-loop",
+    "title": "工具契约统一 · task-loop 12 员迁 defineTool",
+    "specStatus": "completed",
+    "tiers": [
+      "function"
+    ],
+    "goalCount": 1,
+    "acCount": 22,
+    "updatedAt": "2026-12-02T15:08:05.682Z",
+    "milestone": {
+      "title": "M3 task-loop 12 员迁移",
+      "seq": 3,
+      "roadmapTitle": "工具契约统一：全量工具迁 defineTool"
+    }
+  }
+]

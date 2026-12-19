@@ -1,0 +1,125 @@
+{
+  "taskId": "74b97603-4b24-430c-a3e3-f5d0feafc380",
+  "slug": "forge-workbench-panorama",
+  "localId": "disc-30",
+  "title": "修复：workbenchPage 对 dsh-forge 稳态失败且客户端失败后循环重取（请求风暴）",
+  "taskType": "bug-hunter",
+  "expert": "bug-hunter",
+  "taskStatus": "interrupted",
+  "priority": "P0",
+  "prerequisites": [],
+  "sessionCount": 2,
+  "sourceTask": {
+    "slug": "forge-workbench-panorama",
+    "localId": "21"
+  },
+  "containerSlug": "forge-workbench-panorama",
+  "container": {
+    "slug": "forge-workbench-panorama"
+  },
+  "brief": "台账已登记。现象（forge 0.45.1，稳定运行、非换代窗口）：对 dsh-forge 调 forgeBugs/workbenchPage {query:{projectId:'924e640d-348c-42e5-90b6-1fa76aff6ad5', limit:10}} 连续 20 余次 net::ERR_UNEXPECTED，宿主 diag 零留痕；客户端随后 RpcClientError: Failed to fetch 未捕获。调用栈显示请求在 effect 挂载时发出（page/index.tsx:192 face.workbenchPage({projectId: pid, limit: 200})、:326、:713-721）。同构建早些时候缺陷块对 dsh-forge 可显示「400 条」。\n【必须用真实数据复现】node scripts/test-host.mjs up 起 dsh web（隔离 home，复用不 down；disc-25~29 可能正占用同一实例则复用不重起）；真实登记册只读副本入隔离 home（源 Z:\\dsh_desktop_data\\harness\\forge，不写源目录）；被测包取当前 HEAD（含在跑的各修复）临时出包。第一步端点直调：用与客户端完全相同的 wire 调 workbenchPage（dsh-forge，limit 10），记 HTTP 状态/响应体/耗时；对照 dsh-forge-studio（7da59912-…）与一个缺陷数少的项目，定位是否与数据量/特定缺陷行相关。第二步页面复现：CDP/Playwright 挂 RPC 计数，观察稳态下 workbenchPage 调用次数随时间/重渲染的增长曲线与触发栈。第三步查宿主：dsh web 实例的 gateway/协议层日志（隔离 home 下），确认请求是否到达 forge 处理器；若网关层吞错，找官方 dsh 源码（Z:\\project\\github\\deepseek-harness，代际核对 tests/forge/dsh-deps-pin.test.ts）核对 ERR_UNEXPECTED 的产生条件。\n归因后：宿主侧缺陷修在真实来源并补诊断留痕；客户端侧失败测试先行，修「失败不循环」（在途抑制 + 仅显式重试/变更信号再读），同时核「整页非激活期间不发起拉取」是否成立（栈显示 effect 挂载即发请求）。同形态全量排查：其它读面（specs/tasks/dirs）的失败路径是否同样会循环。不动版本号；不重启或改动 Desktop 宿主。证据（端点直调记录、RPC 计数曲线、日志、截图）落主仓 .forge/tmp/m2-evidence/disc-30/，阻塞原因里写准路径。",
+  "scope": {
+    "modified": [
+      "plugins/forge/ui/workbench/page",
+      "plugins/project/host/bugs",
+      "tests/workbench-harness"
+    ]
+  },
+  "acceptanceCriteria": [
+    "在隔离测试宿主 + 真实登记册副本上复现并根治：对 dsh-forge（projectId 924e640d-348c-42e5-90b6-1fa76aff6ad5）调用 forgeBugs/workbenchPage {limit:10} 稳定成功（与客户端同 wire），缺陷块显示数据；若宿主侧存在失败路径，失败时宿主输出 forge-* 诊断留痕而非静默",
+    "客户端读失败不循环：失败测试先行（读面持续失败 → 断言调用次数有界，不随重渲染增长），修后失败落「暂不可用 + 重试」态，仅用户重试或数据变更信号才再读；稳态网络面板零重复 workbenchPage 请求；无未捕获 RpcClientError",
+    "给出根因结论（带证据）：为什么 18:45 前后可返回 400 条、现在稳态失败——是数据变化、构建差异（disc-21~24）还是宿主状态；属 dsh 官方协议层/gateway 的问题则如实上报并给出最小复现，不越权改官方件"
+  ],
+  "complexity": "high",
+  "breaking": false,
+  "createdAt": "2026-12-18T15:54:33.326Z",
+  "updatedAt": "2026-12-18T17:38:07.077Z",
+  "records": [
+    {
+      "verb": "add",
+      "loopSourced": false,
+      "actor": "plugin-tool",
+      "createdAt": "2026-12-18T15:54:33.326Z"
+    },
+    {
+      "verb": "claim",
+      "fromStatus": "pending",
+      "toStatus": "in_progress",
+      "loopSourced": true,
+      "digest": "620bf635168e",
+      "actor": "plugin-tool",
+      "sessionId": "session-0e3875ed-c58f-4eb3-bc1e-6a43afb746db",
+      "createdAt": "2026-12-18T17:32:20.837Z"
+    },
+    {
+      "verb": "spawn",
+      "loopSourced": false,
+      "actor": "plugin-tool",
+      "sessionId": "700bd8ae-93e9-4d30-a615-38ea29d5c1e9",
+      "createdAt": "2026-12-18T17:32:20.930Z"
+    },
+    {
+      "verb": "transition",
+      "fromStatus": "in_progress",
+      "toStatus": "interrupted",
+      "note": "进程重启",
+      "loopSourced": false,
+      "actor": "core",
+      "createdAt": "2026-12-18T17:38:07.077Z"
+    }
+  ],
+  "waitingOnMe": [],
+  "sessions": [
+    {
+      "taskId": "74b97603-4b24-430c-a3e3-f5d0feafc380",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-30",
+      "title": "修复：workbenchPage 对 dsh-forge 稳态失败且客户端失败后循环重取（请求风暴）",
+      "taskStatus": "interrupted",
+      "sessionId": "session-0e3875ed-c58f-4eb3-bc1e-6a43afb746db",
+      "source": "link"
+    },
+    {
+      "taskId": "74b97603-4b24-430c-a3e3-f5d0feafc380",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-30",
+      "title": "修复：workbenchPage 对 dsh-forge 稳态失败且客户端失败后循环重取（请求风暴）",
+      "taskStatus": "interrupted",
+      "sessionId": "session-0e3875ed-c58f-4eb3-bc1e-6a43afb746db",
+      "source": "record"
+    },
+    {
+      "taskId": "74b97603-4b24-430c-a3e3-f5d0feafc380",
+      "slug": "forge-workbench-panorama",
+      "localId": "disc-30",
+      "title": "修复：workbenchPage 对 dsh-forge 稳态失败且客户端失败后循环重取（请求风暴）",
+      "taskStatus": "interrupted",
+      "sessionId": "700bd8ae-93e9-4d30-a615-38ea29d5c1e9",
+      "source": "record"
+    }
+  ],
+  "actualFiles": [],
+  "allowedTransitions": [
+    "pending",
+    "in_progress",
+    "completed",
+    "blocked",
+    "suspended",
+    "skipped",
+    "rejected"
+  ],
+  "refs": [
+    {
+      "docRel": "page/index.tsx",
+      "resolved": false
+    },
+    {
+      "docRel": "scripts/test-host.mjs",
+      "resolved": false
+    },
+    {
+      "docRel": "tests/forge/dsh-deps-pin.test.ts",
+      "resolved": false
+    }
+  ]
+}
