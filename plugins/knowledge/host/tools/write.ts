@@ -153,6 +153,11 @@ const WRITE_OUTPUT_SCHEMA = {
       description:
         'domain_description upsert 三态：created | unchanged | updated',
     },
+    slugFallbackNotice: {
+      type: 'string',
+      description:
+        'slug_hint 缺席且生成链落到域前缀短哈希兜底层时携带——回执 HINT 提示下次可携 slug_hint',
+    },
     reason: { type: 'string' },
     field: { type: 'string' },
     detail: { type: 'string' },
@@ -197,6 +202,9 @@ function renderWrite(
         ? [
             `HINT: 该域 '${v.domainUnbound}' 尚无简介——下次写入携带 domain_description 即可补齐（须与 domain 同现）`,
           ]
+        : []),
+      ...(v.slugFallbackNotice !== undefined
+        ? [`HINT: ${v.slugFallbackNotice}`]
         : []),
       ...((v.mergeSuggestions?.length ?? 0) > 0
         ? [

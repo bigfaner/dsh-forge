@@ -280,7 +280,7 @@
     "plugins/knowledge/host/service/session-prompt.ts": 20,
     "plugins/knowledge/host/service/supersede.ts": 40,
     "plugins/knowledge/host/service/types.ts": 200,
-    "plugins/knowledge/host/service/write.ts": 97,
+    "plugins/knowledge/host/service/write.ts": 96,
     "plugins/knowledge/host/storage/concurrency.ts": 13,
     "plugins/knowledge/host/storage/diag.ts": 26,
     "plugins/knowledge/host/storage/index.ts": 2,

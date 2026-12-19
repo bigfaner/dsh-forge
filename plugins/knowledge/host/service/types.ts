@@ -322,6 +322,7 @@ export interface KnowledgeWritten {
    * 使检索能按语义路由；圆桌裁决 2026-11-05，扩参后提醒闭环闭合）
    */
   readonly domainUnbound?: string
+  readonly slugFallbackNotice?: string
 }
 
 /** write 回执联合：written / not-written（三问不过）/ rejected（严契约三拒收） */

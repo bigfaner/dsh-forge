@@ -492,6 +492,42 @@ describe('写门三法（stage② §2.3/§2.4）', () => {
     expect(noHint.id).toMatch(/^[a-z0-9-]+$/)
   })
 
+  it('write：混排/纯中文 title 回退域前缀短哈希 + 回执携带回退提示（slug_hint 缺席时）', async () => {
+    const r1 = await service.write({
+      projectId,
+      title: 'e2e 真机取证配方',
+      summary: 's',
+      keywords: ['取证'],
+      body: 'b',
+      necessity: { stable: true, nonTrivial: true, value: true },
+    })
+    if (r1.outcome !== 'written') throw new Error('write failed')
+    expect(r1.id).toMatch(/^kb-[0-9a-f]{8}$/)
+    expect(r1.slugFallbackNotice).toEqual(expect.stringContaining('slug_hint'))
+    const r2 = await service.write({
+      projectId,
+      title: 'wire 协议格式',
+      summary: 's',
+      keywords: ['协议'],
+      body: 'b',
+      necessity: { stable: true, nonTrivial: true, value: true },
+    })
+    if (r2.outcome !== 'written') throw new Error('write failed')
+    expect(r2.id).not.toBe(r1.id)
+    const withHint = await service.write({
+      projectId,
+      title: '部署基线文档',
+      summary: 's',
+      keywords: ['部署'],
+      body: 'b',
+      slugHint: 'Hint Baseline',
+      necessity: { stable: true, nonTrivial: true, value: true },
+    })
+    if (withHint.outcome !== 'written') throw new Error('write failed')
+    expect(withHint.id).toBe('hint-baseline')
+    expect(withHint.slugFallbackNotice).toBeUndefined()
+  })
+
   it('confirm：升格 + 旧版降 superseded（事务）+ read 全开；CAS 已归并拒', async () => {
     const written = await service.write({
       projectId,

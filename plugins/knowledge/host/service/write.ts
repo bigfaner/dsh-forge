@@ -156,31 +156,42 @@ export function isValidSlugId(id: string): boolean {
   return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)
 }
 
-/** title 是否含 ASCII 字母/数字（纯中文 title 走 slug_hint/keywords/hash 回退链） */
-function hasAsciiWord(s: string): boolean {
-  return /[a-z0-9]/i.test(slugify(s))
+/** title 是否含 CJK 表意文字（含 CJK 的 title 不走 ASCII 抽词——中英混排标题不再单抽英文词） */
+function containsCjk(s: string): boolean {
+  return /[\u3400-\u9fff]/.test(s)
 }
 
-/** 短 hash 兜底（title+summary sha256 前 8 位） */
+/** 短 hash 兜底（title+keywords sha256 前 8 位） */
 function hashFallback(seed: string): string {
   return createHash('sha256').update(seed, 'utf8').digest('hex').slice(0, 8)
 }
 
-/**
- * slug id 生成链：title ASCII 规范化 → slug_hint → keywords → 短 hash 兜底。
- * 每级产物过字符集校验，非法/空产物落下一级。
- */
+export type SlugSource = 'title' | 'slug-hint' | 'keywords' | 'fallback'
+
+/** slug 生成链：无 CJK title 规范化 → slug_hint → keywords → 域前缀短哈希兜底；
+ * 含 CJK 的 title 不抽词（混排标题塌缩单个英文泛化词判例——台账 c8e718a0）；每级产物空落下一级。 */
 export function generateSlugBase(q: {
   title: string
   slugHint?: string
   keywords: readonly string[]
-}): string {
-  if (hasAsciiWord(q.title)) return slugify(q.title)
-  if (q.slugHint !== undefined && slugify(q.slugHint) !== '')
-    return slugify(q.slugHint)
+  domain?: string
+}): { base: string; source: SlugSource } {
+  if (!containsCjk(q.title)) {
+    const fromTitle = slugify(q.title)
+    if (fromTitle !== '') return { base: fromTitle, source: 'title' }
+  }
+  if (q.slugHint !== undefined) {
+    const fromHint = slugify(q.slugHint)
+    if (fromHint !== '') return { base: fromHint, source: 'slug-hint' }
+  }
   const fromKeywords = slugify(q.keywords.join('-'))
-  if (fromKeywords !== '') return fromKeywords
-  return hashFallback(`${q.title}\u0000${q.keywords.join(',')}`)
+  if (fromKeywords !== '') return { base: fromKeywords, source: 'keywords' }
+  const segments = (q.domain ?? '').split('/').filter((s) => s !== '')
+  const prefix = slugify(segments[segments.length - 1] ?? '') || 'kb'
+  return {
+    base: `${prefix}-${hashFallback(`${q.title}\u0000${q.keywords.join(',')}`)}`,
+    source: 'fallback',
+  }
 }
 
 // ── 五类 type 机器预判（五句判定式——结构化加权） ──
@@ -815,12 +826,15 @@ function projectWrittenEntry(
 function resolveEntryIdentity(
   ctx: Pick<WriteGatewayCtx, 'db' | 'emit' | 'selectIdExists'>,
   q: KnowledgeWriteQuery,
+  domainDir: string,
   reuseId: string | undefined,
 ):
   | {
       id: string
       suggestions: MergeSuggestion[]
       candidateOf: string | undefined
+      /** 回退提示（slug_hint 缺席且生成链落到域前缀短哈希兜底层时在场） */
+      slugFallbackNotice: string | undefined
     }
   | { outcome: KnowledgeWriteOutcome } {
   const suggestions = findMergeSuggestions(ctx.db, {
@@ -832,21 +846,25 @@ function resolveEntryIdentity(
     reuseId === undefined && suggestions.length > 0
       ? suggestions[0]!.id
       : undefined
-  const id =
-    reuseId ??
-    disambiguateId(
-      ctx,
-      generateSlugBase({
-        title: q.title,
-        slugHint: q.slugHint,
-        keywords: q.keywords,
-      }),
-    )
+  const generated =
+    reuseId === undefined
+      ? generateSlugBase({
+          title: q.title,
+          slugHint: q.slugHint,
+          keywords: q.keywords,
+          domain: domainDir,
+        })
+      : undefined
+  const id = reuseId ?? disambiguateId(ctx, generated!.base)
   if (!isValidSlugId(id))
     return {
       outcome: rejectWrite(ctx, 'illegal-path', `id 生成链产物非法：${id}`),
     }
-  return { id, suggestions, candidateOf }
+  const slugFallbackNotice =
+    generated?.source === 'fallback' && q.slugHint === undefined
+      ? `title 无可用 slug 产物（含中文且未携 slug_hint）——id 已回退为域前缀短哈希「${id}」；下次写入可携 slug_hint 指定可读 id（id 生成一次不可改）`
+      : undefined
+  return { id, suggestions, candidateOf, slugFallbackNotice }
 }
 
 /** knowledge_write 主径（严契约 → type 判定 → 版本化 → 查重 → 落盘 → DB 投影） */
@@ -864,10 +882,11 @@ async function writeEntry(
   const versioning = resolveVersioning(ctx, q)
   if ('outcome' in versioning) return versioning.outcome
   const { reuseId, supersedes } = versioning
+  const domainDir = q.domain !== undefined && q.domain !== '' ? q.domain : ''
   // ⑥⑦ 查重归并建议 + slug id 生成链
-  const identity = resolveEntryIdentity(ctx, q, reuseId)
+  const identity = resolveEntryIdentity(ctx, q, domainDir, reuseId)
   if ('outcome' in identity) return identity.outcome
-  const { id, suggestions, candidateOf } = identity
+  const { id, suggestions, candidateOf, slugFallbackNotice } = identity
   // ⑧ frontmatter 回写元数据 + YAML round-trip 自证（CT-WG-04）
   const fm = composeFrontmatter(q, plan, id, supersedes, candidateOf)
   const serialized = matter.stringify(q.body, fm)
@@ -876,7 +895,6 @@ async function writeEntry(
   // ⑨ 落盘（`<id>-<version_ts>.md`）+ ⑩ DB 投影（同事务）
   const descInput = q.domainDescription
   const hasDesc = descInput !== undefined
-  const domainDir = q.domain !== undefined && q.domain !== '' ? q.domain : ''
   const allocated = await allocateTargetFile(
     knowledgeDir,
     domainDir,
@@ -949,6 +967,7 @@ async function writeEntry(
     mergeSuggestions: suggestions,
     ...(candidateOf !== undefined ? { candidateOf } : {}),
     ...(supersedes !== undefined ? { supersedes } : {}),
+    ...(slugFallbackNotice !== undefined ? { slugFallbackNotice } : {}),
     ...(domainDesc !== undefined ? { domainDesc } : {}),
     ...(domainUnbound !== undefined ? { domainUnbound } : {}),
   }

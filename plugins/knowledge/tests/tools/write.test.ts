@@ -23,6 +23,7 @@ function written(
   over: {
     domainDesc?: string
     domainUnbound?: string
+    slugFallbackNotice?: string
   } = {},
 ): KnowledgeWriteOutcome {
   return {
@@ -322,6 +323,24 @@ describe('execute：会话上下文解析 → 服务调用 → snake→camel 映
       expect(withReminder).toContain('domain_description')
       // 缺席零提醒
       expect(renderTextOf(tool, asJsonValue(written()))).not.toContain('HINT')
+    })
+
+    it('slugFallbackNotice 在场 → written 回执携带 HINT 行（提示下次可携 slug_hint）；缺席零行', () => {
+      const tool = createWriteTool(deps(stubService().service))
+      const withNotice = renderTextOf(
+        tool,
+        asJsonValue(
+          written({
+            slugFallbackNotice:
+              'title 无可用 slug 产物——下次写入可携 slug_hint 指定可读 id',
+          }),
+        ),
+      )
+      expect(withNotice).toContain('HINT')
+      expect(withNotice).toContain('slug_hint')
+      expect(renderTextOf(tool, asJsonValue(written()))).not.toContain(
+        'slug_hint',
+      )
     })
 
     it('illegal-description 拒收回执 → formatErr 形制 + HINT 修正动作行', () => {
