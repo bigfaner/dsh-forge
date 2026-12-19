@@ -6,13 +6,14 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkbenchDiagPayload, WorkbenchHandles } from './faces.js'
 import {
   useRoadmapItems,
   useBlockRead,
   useAttentionDomains,
   normalizeProjectId,
+  FOLLOW_FRAME_DEBOUNCE_MS,
 } from './hooks.js'
 import { createRequestGuard } from './race-guard.js'
 import { createProjectFilterStore } from './filter-store.js'
@@ -505,6 +506,12 @@ describe('useAttentionDomains（三域独立降级）', () => {
 })
 
 describe('useBlockRead（follow 帧合并与在途抑制）', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
   const makeHandles = (
     follow: () => AsyncGenerator<{ seq?: number }>,
   ): WorkbenchHandles => ({
@@ -569,6 +576,10 @@ describe('useBlockRead（follow 帧合并与在途抑制）', () => {
       await gate.promise
     })
     await act(async () => {})
+    // 密集帧经共享流去抖窗口合并——窗口走完恰好一次重读
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(FOLLOW_FRAME_DEBOUNCE_MS)
+    })
     expect(loadCalls).toBe(2)
     expect(maxConcurrent).toBe(1)
     expect(probe.text()).toBe('ready')
@@ -605,6 +616,7 @@ describe('useBlockRead（follow 帧合并与在途抑制）', () => {
     expect(probe.text()).toContain('data-1')
     await act(async () => {
       pushFrame?.()
+      await vi.advanceTimersByTimeAsync(FOLLOW_FRAME_DEBOUNCE_MS)
     })
     await act(async () => {})
     expect(loadCalls).toBe(2)
@@ -695,6 +707,178 @@ describe('useBlockRead（follow 帧合并与在途抑制）', () => {
     })
     await act(async () => {})
     expect(loadCalls).toBe(before)
+  })
+})
+
+describe('useBlockRead（同 face 共享一路 follow 流 + 变化帧尾随去抖）', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** 挂起不收尾的 follow 流生成器（订阅生命周期断言用） */
+  function hangingFollow(closed: { value: boolean }): {
+    follow: () => AsyncGenerator<{ seq?: number }>
+    release: () => void
+  } {
+    let release: (() => void) | undefined
+    const follow = async function* (): AsyncGenerator<{ seq?: number }> {
+      try {
+        yield {}
+        await new Promise<void>((res) => {
+          release = res
+        })
+        yield {}
+        await new Promise<void>(() => {})
+      } finally {
+        closed.value = true
+      }
+    }
+    return { follow, release: () => release?.() }
+  }
+
+  it('多块订阅同 face：follow 只开一路流；帧向各订阅块分发刷新', async () => {
+    let followCalls = 0
+    let pushFrame: (() => void) | undefined
+    const follow = async function* (): AsyncGenerator<{ seq?: number }> {
+      followCalls += 1
+      yield {}
+      await new Promise<void>((res) => {
+        pushFrame = res
+      })
+      yield {}
+      await new Promise<void>(() => {})
+    }
+    const handles: WorkbenchHandles = {
+      ...BASE_HANDLES,
+      specs: { ...BASE_HANDLES.specs, follow },
+    }
+    let loadCalls = 0
+    const load = vi.fn(async (): Promise<readonly string[]> => {
+      loadCalls += 1
+      return [`data-${String(loadCalls)}`]
+    })
+    const probeA = mountProbe(() => {
+      const state = useBlockRead({
+        service: 'forgeSpecs.list',
+        projectId: 'p1',
+        active: true,
+        handles,
+        load,
+        followKey: 'specs',
+      })
+      return state.phase
+    })
+    const probeB = mountProbe(() => {
+      const state = useBlockRead({
+        service: 'forgeSpecs.roadmaps',
+        projectId: 'p1',
+        active: true,
+        handles,
+        load: async () => ['rm'],
+        followKey: 'specs',
+      })
+      return state.phase
+    })
+    await act(async () => {})
+    expect(probeA.text()).toBe('ready')
+    expect(probeB.text()).toBe('ready')
+    // 共享判据：两块同 face 只开一路流（修前 = 块数 2）
+    expect(followCalls).toBe(1)
+    // 变化帧向两块分发：去抖窗口后各重读一次
+    await act(async () => {
+      pushFrame?.()
+      await vi.advanceTimersByTimeAsync(FOLLOW_FRAME_DEBOUNCE_MS)
+    })
+    expect(loadCalls).toBe(2)
+    probeA.unmount()
+    probeB.unmount()
+  })
+
+  it('块卸载到最后一个订阅者才关流；最后一个卸载后流关闭', async () => {
+    const closed = { value: false }
+    const { follow, release } = hangingFollow(closed)
+    const handles: WorkbenchHandles = {
+      ...BASE_HANDLES,
+      specs: { ...BASE_HANDLES.specs, follow },
+    }
+    const probeA = mountProbe(() => {
+      const state = useBlockRead({
+        service: 'forgeSpecs.list',
+        projectId: 'p1',
+        active: true,
+        handles,
+        load: async () => ['a'],
+        followKey: 'specs',
+      })
+      return state.phase
+    })
+    const probeB = mountProbe(() => {
+      const state = useBlockRead({
+        service: 'forgeSpecs.roadmaps',
+        projectId: 'p1',
+        active: true,
+        handles,
+        load: async () => ['b'],
+        followKey: 'specs',
+      })
+      return state.phase
+    })
+    await act(async () => {})
+    probeA.unmount()
+    await act(async () => {})
+    expect(closed.value).toBe(false)
+    probeB.unmount()
+    await act(async () => {})
+    // 生成器悬于 await——return 已在卸载时排队，悬点落定后 finally 才落；
+    // release 落定即验证「return 只在最后一个订阅者卸载时排队过」
+    release()
+    await act(async () => {})
+    expect(closed.value).toBe(true)
+  })
+
+  it('去抖窗口内连续 10 帧只触发 1 次快照重读', async () => {
+    let pushFrames: (() => void) | undefined
+    const burst = async function* (): AsyncGenerator<{ seq?: number }> {
+      await new Promise<void>((res) => {
+        pushFrames = res
+      })
+      for (let i = 0; i < 10; i++) yield {}
+      await new Promise<void>(() => {})
+    }
+    const handles: WorkbenchHandles = {
+      ...BASE_HANDLES,
+      specs: { ...BASE_HANDLES.specs, follow: burst },
+    }
+    let loadCalls = 0
+    const load = vi.fn(async (): Promise<readonly string[]> => {
+      loadCalls += 1
+      return ['data']
+    })
+    const probe = mountProbe(() => {
+      const state = useBlockRead({
+        service: 'forgeSpecs.list',
+        projectId: 'p1',
+        active: true,
+        handles,
+        load,
+        followKey: 'specs',
+      })
+      return state.phase
+    })
+    await act(async () => {})
+    expect(loadCalls).toBe(1)
+    await act(async () => {
+      pushFrames?.()
+    })
+    // 修前：10 帧逐帧触发 = 多次重读；修后：窗口内多帧合并恰好 1 次
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(FOLLOW_FRAME_DEBOUNCE_MS)
+    })
+    expect(loadCalls).toBe(2)
+    probe.unmount()
   })
 })
 

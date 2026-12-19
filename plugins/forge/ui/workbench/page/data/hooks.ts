@@ -12,7 +12,11 @@ import type {
 } from '../../blocks/spec/roadmap-model.js'
 import type { SpecListItem } from '../../blocks/spec/spec-list.js'
 import type { WorkbenchDocTreeDto, WorkbenchSpecDetailDto } from './faces.js'
-import type { ProjectFollowFace, WorkbenchHandles } from './faces.js'
+import type {
+  ProjectFollowFace,
+  WorkbenchFollowTick,
+  WorkbenchHandles,
+} from './faces.js'
 import { createRequestGuard } from './race-guard.js'
 import type { RequestGuard } from './race-guard.js'
 import {
@@ -22,6 +26,97 @@ import {
 } from './presence.js'
 
 export type BlockPhase = 'loading' | 'ready' | 'unavailable'
+
+/** follow 变化帧尾随去抖窗口 ms（窗口内多帧合并一次重读；宿主 3s 重估节拍下常态单帧仅此一窗延迟） */
+export const FOLLOW_FRAME_DEBOUNCE_MS = 400
+
+/** follow 流订阅者（帧回调 + 异常回调——异常按 disc-33 语义由订阅块自行降级） */
+interface FollowStreamSubscriber {
+  readonly onFrame: () => void
+  readonly onError: (cause: Error) => void
+}
+
+/** 共享 follow 流条目（followKey:projectId 一路——引用计数归零即关流） */
+interface FollowStreamEntry {
+  readonly subscribers: Set<FollowStreamSubscriber>
+  iterator: AsyncIterator<WorkbenchFollowTick> | undefined
+  debounceTimer: ReturnType<typeof setTimeout> | null
+  closed: boolean
+}
+
+/** 同 face 共享流注册表（模块级——概览多块 specs/tasks 各一路，替代每块一路） */
+const followStreams = new Map<string, FollowStreamEntry>()
+
+function closeFollowStream(key: string, entry: FollowStreamEntry): void {
+  if (entry.closed) return
+  entry.closed = true
+  if (entry.debounceTimer !== null) clearTimeout(entry.debounceTimer)
+  void entry.iterator?.return?.(undefined)
+  followStreams.delete(key)
+}
+
+function subscribeFollowStream(args: {
+  readonly followKey: 'specs' | 'tasks'
+  readonly followFace: {
+    follow(q: {
+      readonly projectId: string
+    }): AsyncIterable<WorkbenchFollowTick>
+  }
+  readonly projectId: string
+  readonly onFrame: () => void
+  readonly onError: (cause: Error) => void
+}): () => void {
+  const key = `${args.followKey}:${args.projectId}`
+  let entry = followStreams.get(key)
+  if (entry === undefined) {
+    const created: FollowStreamEntry = {
+      subscribers: new Set(),
+      iterator: undefined,
+      debounceTimer: null,
+      closed: false,
+    }
+    entry = created
+    followStreams.set(key, created)
+    void (async (): Promise<void> => {
+      try {
+        const stream = args.followFace
+          .follow({ projectId: args.projectId })
+          [Symbol.asyncIterator]()
+        created.iterator = stream
+        for (;;) {
+          const frame = await stream.next()
+          if (frame.done === true) break
+          if (created.closed) break
+          if (created.debounceTimer === null) {
+            created.debounceTimer = setTimeout(() => {
+              created.debounceTimer = null
+              if (created.closed) return
+              for (const subscriber of created.subscribers) subscriber.onFrame()
+            }, FOLLOW_FRAME_DEBOUNCE_MS)
+          }
+        }
+      } catch (cause) {
+        const error = cause instanceof Error ? cause : new Error(String(cause))
+        const subscribers = [...created.subscribers]
+        closeFollowStream(key, created)
+        for (const subscriber of subscribers) subscriber.onError(error)
+        return
+      }
+      closeFollowStream(key, created)
+    })()
+  }
+  const subscriber: FollowStreamSubscriber = {
+    onFrame: args.onFrame,
+    onError: args.onError,
+  }
+  entry.subscribers.add(subscriber)
+  return () => {
+    const current = followStreams.get(key)
+    if (current === undefined) return
+    current.subscribers.delete(subscriber)
+    if (current.subscribers.size === 0) closeFollowStream(key, current)
+  }
+}
 
 export function normalizeProjectId(
   value: string | null | undefined,
@@ -85,7 +180,6 @@ export function useBlockRead<T>(options: BlockReadOptions<T>): BlockRead<T> {
     }
     const seq = guard.current!.claim(key)
     let disposed = false
-    let iterator: AsyncIterator<{ seq?: number }> | undefined
     const isCurrent = (): boolean =>
       guard.current!.settle(key, seq) && !disposed
     let fetchInFlight = false
@@ -118,35 +212,31 @@ export function useBlockRead<T>(options: BlockReadOptions<T>): BlockRead<T> {
     }
     void fetchSnapshot()
     if (followFace !== undefined) {
-      void (async (): Promise<void> => {
-        try {
-          const stream = followFace
-            .follow({ projectId })
-            [Symbol.asyncIterator]()
-          iterator = stream
-          for (;;) {
-            const frame = await stream.next()
-            if (frame.done === true) break
-            if (!isCurrent()) break
-            void fetchSnapshot()
-          }
-        } catch (error) {
+      const unsubscribe = subscribeFollowStream({
+        followKey: followKey === 'tasks' ? 'tasks' : 'specs',
+        followFace,
+        projectId,
+        onFrame: () => {
+          if (isCurrent()) void fetchSnapshot()
+        },
+        onError: (cause) => {
           if (!isCurrent()) return
           handles?.diag?.({
             event: FOLLOW_FAILED_EVENT,
             level: 'warn',
-            message: `${followKey ?? ''} follow 流中断，实时刷新失效——块降级为暂不可用（可重试）：${
-              error instanceof Error ? error.message : String(error)
-            }`,
+            message: `${followKey ?? ''} follow 流中断，实时刷新失效——块降级为暂不可用（可重试）：${cause.message}`,
             projectId,
           })
           setUnavailable(true)
-        }
-      })()
+        },
+      })
+      return () => {
+        unsubscribe()
+        disposed = true
+      }
     }
     return () => {
       disposed = true
-      void iterator?.return?.(undefined)
     }
   }, [active, projectId, key, retrySeq, followFace])
 
