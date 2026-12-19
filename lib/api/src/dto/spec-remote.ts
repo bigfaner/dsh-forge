@@ -10,6 +10,13 @@ export interface SpecRoadmapsQuery {
   readonly projectId: string
 }
 
+export interface SpecRoadmapMilestoneSummary {
+  readonly id: string
+  readonly seq: number
+  readonly title: string
+  readonly milestoneStatus: string
+}
+
 export interface SpecRoadmapDetailQuery {
   readonly projectId: string
   readonly slug: string

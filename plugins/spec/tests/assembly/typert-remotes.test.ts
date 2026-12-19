@@ -1155,6 +1155,18 @@ describe('M4a 目标域五端点契约快照（真服务 + 工具面动词复用
     expect(normalizeIds(rows)).toMatchSnapshot()
   })
 
+  it('roadmaps：清单行水化 milestones（一次批量查询——装配零逐行 roadmapDetail）', async () => {
+    const rows = await remote().roadmaps({ projectId: 'proj-1' })
+    expect(rows[0]!.milestones).toEqual([
+      {
+        id: expect.any(String),
+        seq: 1,
+        title: 'M1',
+        milestoneStatus: 'in_progress',
+      },
+    ])
+  })
+
   it('roadmaps：projectId 未解析 → 空集诚实降级（清单族同 list 判型）', async () => {
     const rows = await remote().roadmaps({ projectId: 'unknown' })
     expect(rows).toEqual([])

@@ -97,6 +97,7 @@ import type {
   SpecPendingDecisionsQuery,
   SpecRoadmapDetailQuery,
   SpecRoadmapsQuery,
+  SpecRoadmapMilestoneSummary,
 } from '@dsh-forge/lib-api/dto/spec-remote'
 import type { Envelope } from '@dsh-forge/lib-util/result'
 
@@ -916,18 +917,42 @@ export class ForgeSpecsRemote extends TypertRemoteService {
 
   // ── 目标域五端点（写面透传 actor='ui'，零改六端点）──
 
-  /** roadmap 清单（listing 索引序——身份未解析 = 空集诚实降级，清单族同 list 判型） */
+  /** roadmap 清单（行携加性扩面 milestones：项目全域一次批量查询水化，装配请求数与行数无关、客户端零逐行 roadmapDetail，契约单源 lib/api dto/spec-remote）。 */
   @Remote
   async roadmaps(
     q: SpecRoadmapsQuery,
     signal?: AbortSignal,
-  ): Promise<readonly RoadmapRow[]> {
+  ): Promise<
+    readonly (RoadmapRow & {
+      readonly milestones: readonly SpecRoadmapMilestoneSummary[]
+    })[]
+  > {
     signal?.throwIfAborted()
     try {
       const tools = this.requireTools('roadmaps')
       const ws = await this.resolveIdentity(q.projectId)
       if (ws === null) return []
-      return tools.listRoadmaps({ cwd: ws.wsPath })
+      const rows = tools.listRoadmaps({ cwd: ws.wsPath })
+      const milestonesByRoadmap = new Map<
+        string,
+        SpecRoadmapMilestoneSummary[]
+      >()
+      for (const milestone of this.requireRepos(
+        'roadmaps',
+      ).milestones.listByProject(ws.projectKey)) {
+        const bucket = milestonesByRoadmap.get(milestone.roadmapId) ?? []
+        bucket.push({
+          id: milestone.id,
+          seq: milestone.seq,
+          title: milestone.title,
+          milestoneStatus: milestone.milestoneStatus,
+        })
+        milestonesByRoadmap.set(milestone.roadmapId, bucket)
+      }
+      return rows.map((row) => ({
+        ...row,
+        milestones: milestonesByRoadmap.get(row.id) ?? [],
+      }))
     } catch (cause) {
       if (this.toolsOf() === undefined) this.unavailableFailure('roadmaps')
       failureOf(cause as Error)

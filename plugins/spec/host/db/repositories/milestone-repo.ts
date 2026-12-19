@@ -147,6 +147,18 @@ export class MilestoneRepo {
     return rows.map(toMilestone)
   }
 
+  listByProject(projectKey: string): MilestoneRow[] {
+    const rows = this.db
+      .prepare<[string], MilestoneRowDb>(
+        `SELECT m.* FROM ${this.t.milestones} AS m
+         JOIN ${this.t.roadmaps} AS r ON r.id = m.roadmap_id
+         WHERE r.project_key = ?
+         ORDER BY r.created_at, r.id, m.seq`,
+      )
+      .all(projectKey)
+    return rows.map(toMilestone)
+  }
+
   findById(id: string): MilestoneRow | undefined {
     const row = this.db
       .prepare<
