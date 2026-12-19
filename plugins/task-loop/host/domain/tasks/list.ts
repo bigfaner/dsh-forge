@@ -283,16 +283,17 @@ export function hydrateTaskCards(
         .filter((id): id is string => id !== null),
     ),
   ]
-  if (sourceIds.length > 0) {
-    const placeholders = sourceIds.map(() => '?').join(', ')
-    for (const r of db
-      .prepare<
-        SQLInputValue | undefined,
-        { id: string; slug: string; local_id: string }
-      >(`SELECT id, slug, local_id FROM task_tasks WHERE id IN (${placeholders})`)
-      .all(...sourceIds)) {
-      sourceRefs.set(r.id, { slug: r.slug, localId: r.local_id })
-    }
+  for (const r of rowsByTaskIdChunks<{
+    id: string
+    slug: string
+    local_id: string
+  }>(
+    db,
+    (inIds) =>
+      `SELECT id, slug, local_id FROM task_tasks WHERE id IN (${inIds})`,
+    sourceIds,
+  )) {
+    sourceRefs.set(r.id, { slug: r.slug, localId: r.local_id })
   }
 
   return rows.map((row) => {
