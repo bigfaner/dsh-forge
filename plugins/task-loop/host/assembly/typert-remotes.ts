@@ -323,6 +323,76 @@ function unavailableFailure(method: string): never {
   )
 }
 
+// ── 读面未知嵌套字段拒绝（宿主健壮性——官方 gateway 对 src-json codec 放行一切 JSON，
+// 嵌套未知键静默穿透；本缝在方法入口按 wire 契约键集拒绝并列举法集。code 进本插件
+// remote-error-codes.d.ts 增量码表）──
+
+/** 读面入参合法键集（wire 契约单源 lib/api TasksChannelRequests 逐面对齐） */
+const SOURCE_KEYS = ['kind', 'slug'] as const
+const TASK_REF_KEYS = ['slug', 'localId'] as const
+const QUERY_INCLUDE_KEYS = [
+  'prerequisites',
+  'waitingOnMe',
+  'records',
+  'sessions',
+] as const
+
+/** 未知字段 typed 抛出（path = `forgeTasks/<method>[.<嵌套位>]`，消息列举合法键集） */
+function rejectUnknownField(
+  path: string,
+  key: string,
+  allowed: readonly string[],
+): never {
+  throw new RemoteError(
+    'ERR_FORGE_TASKS_UNKNOWN_FIELD',
+    `forgeTasks ${path} 未知字段 "${key}"（合法键集：${allowed.join(', ')}）`,
+    {},
+  )
+}
+
+/** 对象键封闭校验（逐键比对声明键集——wire 多余键在此拒绝） */
+function assertKnownKeys<V extends object>(
+  value: V,
+  allowed: readonly string[],
+  path: string,
+): void {
+  for (const key of Object.keys(value)) {
+    if (!allowed.includes(key)) rejectUnknownField(path, key, allowed)
+  }
+}
+
+/** 嵌套对象校验（缺席/非普通对象跳过——形态错误交由域面既有失败路径承担） */
+function assertKnownNested<V extends object>(
+  value: V | undefined | null,
+  allowed: readonly string[],
+  path: string,
+): void {
+  if (
+    value === undefined ||
+    value === null ||
+    typeof value !== 'object' ||
+    Array.isArray(value)
+  ) {
+    return
+  }
+  assertKnownKeys(value, allowed, path)
+}
+
+/** 快照族入参校验（list/stats/graph 同形：projectId + source? + 各自扩展键） */
+function assertSnapshotQuery(
+  q: { readonly source?: ContainerRef },
+  extraKeys: readonly string[],
+  method: string,
+  hasSource: boolean,
+): void {
+  assertKnownKeys(
+    q,
+    ['projectId', ...(hasSource ? ['source'] : []), ...extraKeys],
+    method,
+  )
+  assertKnownNested(q.source, SOURCE_KEYS, `${method}.source`)
+}
+
 /** 域服务惰性现查（缺席返回 undefined——本面各方法统一转 typed unavailable） */
 function resolveService(
   deps: ForgeTasksRemoteDeps,
@@ -606,6 +676,7 @@ export class ForgeTasksRemote extends TypertRemoteService {
     signal?: AbortSignal,
   ): Promise<TaskCardDto[]> {
     signal?.throwIfAborted()
+    assertSnapshotQuery(q, ['statusFilter', 'search', 'sort'], 'list', true)
     const svc = resolveService(this.deps)
     if (svc === undefined) unavailableFailure('list')
     const keys = await this.keyFamilyOf(q.projectId)
@@ -643,6 +714,7 @@ export class ForgeTasksRemote extends TypertRemoteService {
     signal?: AbortSignal,
   ): Promise<TaskStats> {
     signal?.throwIfAborted()
+    assertSnapshotQuery(q, [], 'stats', true)
     const svc = resolveService(this.deps)
     if (svc === undefined) unavailableFailure('stats')
     const keys = await this.keyFamilyOf(q.projectId)
@@ -667,6 +739,7 @@ export class ForgeTasksRemote extends TypertRemoteService {
     signal?: AbortSignal,
   ): Promise<TaskGraphDto> {
     signal?.throwIfAborted()
+    assertSnapshotQuery(q, [], 'graph', true)
     const svc = resolveService(this.deps)
     if (svc === undefined) unavailableFailure('graph')
     const keys = await this.keyFamilyOf(q.projectId)
@@ -689,6 +762,7 @@ export class ForgeTasksRemote extends TypertRemoteService {
     signal?: AbortSignal,
   ): Promise<TaskDetailDto> {
     signal?.throwIfAborted()
+    assertKnownKeys(q, ['projectId', 'taskId'], 'detail')
     const svc = resolveService(this.deps)
     if (svc === undefined) unavailableFailure('detail')
     const projectKey = await this.keyOf(q.projectId)
@@ -706,6 +780,9 @@ export class ForgeTasksRemote extends TypertRemoteService {
     signal?: AbortSignal,
   ): Promise<QueryTaskResult> {
     signal?.throwIfAborted()
+    assertKnownKeys(input, ['projectId', 'taskRef', 'include'], 'query')
+    assertKnownNested(input.taskRef, TASK_REF_KEYS, 'query.taskRef')
+    assertKnownNested(input.include, QUERY_INCLUDE_KEYS, 'query.include')
     const svc = resolveService(this.deps)
     if (svc === undefined) unavailableFailure('query')
     const projectKey = await this.keyOf(input.projectId)
@@ -720,6 +797,7 @@ export class ForgeTasksRemote extends TypertRemoteService {
     signal?: AbortSignal,
   ): Promise<SessionTaskLinkCard[]> {
     signal?.throwIfAborted()
+    assertKnownKeys(q, ['projectId', 'sessionId'], 'sessionLinks')
     const svc = resolveService(this.deps)
     if (svc === undefined) unavailableFailure('sessionLinks')
     const projectKey = await this.keyOf(q.projectId)
@@ -797,6 +875,7 @@ export class ForgeTasksRemote extends TypertRemoteService {
     signal?: AbortSignal,
   ): Promise<ReviewTimelineDto> {
     signal?.throwIfAborted()
+    assertKnownKeys(q, ['projectId', 'slug'], 'reviewTimeline')
     const review = this.deps.review?.()
     if (review === undefined) unavailableFailure('reviewTimeline')
     const projectKey = await this.keyOf(q.projectId)
@@ -814,6 +893,7 @@ export class ForgeTasksRemote extends TypertRemoteService {
     signal?: AbortSignal,
   ): Promise<CheckpointReadDto> {
     signal?.throwIfAborted()
+    assertKnownKeys(q, ['projectId', 'slug'], 'checkpointRead')
     const review = this.deps.review?.()
     if (review === undefined) unavailableFailure('checkpointRead')
     const projectKey = await this.keyOf(q.projectId)
@@ -838,6 +918,7 @@ export class ForgeTasksRemote extends TypertRemoteService {
     q: TasksRemoteFollowQuery,
     signal?: AbortSignal,
   ): AsyncIterable<Envelope<TaskBoardDto>> {
+    assertKnownKeys(q, ['projectId', 'slug'], 'follow')
     const svc = this.service()
     let seq = 0
     let last = ''

@@ -255,9 +255,24 @@ describe('list_tasks slug 可选过滤 + statusFilter 词表收窄', () => {
     expect(cards).toHaveLength(2)
     expect(cards[1]).toMatchObject({
       priority: 'P0',
-      actualDurationMs: 5000,
       sourceTask: { slug: 'alpha', localId: '1' },
     })
+    // N-7 轻投影：大字段与冗余键不进输出（disc-49——AC 全文按需读走 query_task）
+    for (const card of cards) {
+      for (const gone of [
+        'acceptanceCriteria',
+        'sessionIds',
+        'actualDurationMs',
+        'taskId',
+        'taskType',
+        'containerSlug',
+      ]) {
+        expect(gone in card, `${gone} 应被摘除`).toBe(false)
+      }
+      for (const p of card.prerequisites as { localId: string }[]) {
+        expect(Object.keys(p)).toEqual(['localId'])
+      }
+    }
     const undefKeys: string[] = []
     const walk = (x: ToolArgValue, path: string): void => {
       if (x === null || typeof x !== 'object') return
@@ -268,17 +283,14 @@ describe('list_tasks slug 可选过滤 + statusFilter 词表收窄', () => {
     }
     walk(value, '')
     expect(undefKeys).toEqual([])
-    // 缺省卡：可选键缺席（非键在场值 undefined）
+    // 缺省卡：可选键缺席（非键在场值 undefined）——白名单 = agent 列表场景字段
     expect(Object.keys(cards[0]!).sort()).toEqual(
       [
-        'containerSlug',
         'localId',
         'prerequisites',
         'sessionCount',
         'slug',
         'taskStatus',
-        'taskId',
-        'taskType',
         'title',
       ].sort(),
     )

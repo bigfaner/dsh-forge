@@ -2,7 +2,8 @@
 // + slug 化改造；2 阶段查询收口：入参只留 slug/search/status（原 statusFilter 更名，
 // 八态词表进 schema enum），sort退役——恒按活跃优先（域动词 sort 形状不变，工具层恒传
 // active）。定位 = 域动词薄封装：listTasks（list.ts，search/statusFilter/slug 透传），
-// 本文件只做 snake_case 入参收窄 + TaskCard 文本投影（前置摘要投影为 localId 数组——照旧）。
+// 本文件只做 snake_case 入参收窄 + 轻投影（N-7——输出只回 agent 列表场景字段，
+// AC 全文/会话 id 集等大字段经 query_task 按需读）。
 // 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
 // parameters 作者方言推导，返回值由 output.schema（ValueSchemaSpec 方言）推导；成功支
 // 顶层 additionalProperties:false，失败支经 lib-api tool-failure-spec 单源包裹。入参根
@@ -41,6 +42,39 @@ const LIST_TASKS_OUTPUT_SPEC = withFailureVariantSpec({
 
 type ListTasksValue = InferValue<typeof LIST_TASKS_OUTPUT_SPEC>
 
+/**
+ * 轻投影行（agent 列表场景字段白名单——与工具 description 同口径：自然键、标题、
+ * 状态、优先级、专家、前置 localId 摘要、会话数、fix 源标）。大字段（AC 全文、
+ * 会话 id 集、实际时长）与冗余键（taskId≡slug/localId、taskType≡expert、
+ * containerSlug≡slug）不进输出——按需读走 query_task。type 别名形态（implied
+ * index signature——与 output schema Record<string, JsonValue> 行值可比）。
+ */
+type TaskCardToolRow = {
+  slug: string
+  localId: string
+  title: string
+  taskStatus: TaskCard['taskStatus']
+  priority?: TaskCard['priority']
+  expert?: string
+  sessionCount: number
+  prerequisites: { localId: string }[]
+  sourceTask?: { slug: string; localId: string }
+}
+
+function toToolRow(c: TaskCard): TaskCardToolRow {
+  return {
+    slug: c.slug,
+    localId: c.localId,
+    title: c.title,
+    taskStatus: c.taskStatus,
+    ...(c.priority !== undefined ? { priority: c.priority } : {}),
+    ...(c.expert !== undefined && c.expert !== '' ? { expert: c.expert } : {}),
+    sessionCount: c.sessionCount,
+    prerequisites: c.prerequisites.map((p) => ({ localId: p.localId })),
+    ...(c.sourceTask !== undefined ? { sourceTask: c.sourceTask } : {}),
+  }
+}
+
 /** 入参 schema（作者方言——提取常量供 InferArgs 推导执行体入参类型，值与内联字面量逐字相同） */
 const LIST_TASKS_PARAMETERS = {
   slug: {
@@ -62,7 +96,7 @@ const LIST_TASKS_PARAMETERS = {
 
 type ListTasksArgs = InferArgs<typeof LIST_TASKS_PARAMETERS>
 
-/** TaskCard[] → 模型可见文本（✓ 首行计数 + 逐卡键值行——前置投影 localId 数组，照旧） */
+/** TaskCardToolRow[] → 模型可见文本（✓ 首行计数 + 逐卡键值行——前置投影 localId，照旧） */
 function renderListResult(
   _args: ListTasksArgs,
   value: ListTasksValue,
@@ -70,20 +104,7 @@ function renderListResult(
   if (isForgeToolFailure(value)) return [...formatFailure(value)]
   // Root cause: execute 返回值须与声明 output schema（{cards: [...]}, type: "object"）一致，
   // 裸数组会被 host schema 校验以 "value must be an object" 拒绝。
-  const cards = (
-    value as {
-      cards: {
-        slug: string
-        localId: string
-        taskStatus: string
-        priority?: string
-        title: string
-        sessionCount: number
-        prerequisites: { localId: string }[]
-        sourceTask?: { slug: string; localId: string }
-      }[]
-    }
-  ).cards
+  const cards = (value as { cards: TaskCardToolRow[] }).cards
   const lines =
     cards.length === 0
       ? ['(no matching tasks)']
@@ -140,30 +161,7 @@ export function createListTasksTool(deps: {
         ...(statusFilter !== undefined ? { statusFilter } : {}),
         sort: 'active',
       })
-      type TaskCardJson = {
-        taskId: string
-        slug: string
-        localId: string
-        title: string
-        taskType: string
-        expert?: string
-        taskStatus: TaskCard['taskStatus']
-        priority?: TaskCard['priority']
-        estimatedTime?: string
-        actualDurationMs?: number
-        sessionCount: number
-        sourceTask?: { slug: string; localId: string }
-        containerSlug: string
-        prerequisites: {
-          slug: string
-          localId: string
-          taskStatus: TaskCard['taskStatus']
-          origin?: TaskCard['prerequisites'][number]['origin']
-        }[]
-      }
-      return {
-        cards: cards.map((c) => c as TaskCardJson),
-      } as ListTasksValue
+      return { cards: cards.map(toToolRow) } as ListTasksValue
     },
   }) as TaskToolDefinitionFace
 }

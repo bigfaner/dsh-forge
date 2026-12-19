@@ -8,5 +8,6 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
   export interface RemoteErrorDetailsMap {
     ERR_FORGE_TASKS_UNAVAILABLE: object
     ERR_FORGE_TASKS_PROJECT_UNRESOLVED: object
+    ERR_FORGE_TASKS_UNKNOWN_FIELD: object
   }
 }
