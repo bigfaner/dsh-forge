@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import type { BugCard, BugWorkbenchPage } from '@dsh-forge/lib-api/dto/bugs'
+import type {
+  BugCard,
+  BugWorkbenchPage,
+  BugWorkbenchQuery,
+} from '@dsh-forge/lib-api/dto/bugs'
 import type {
   AcWireGoalView,
   AcWireTaskView,
@@ -709,6 +713,25 @@ function roadmapSpecsNodes(props: OverviewBlockProps): {
   }
 }
 
+export function bugsPageReadOf(
+  handles: Pick<WorkbenchHandles, 'bugs' | 'diag'> | undefined,
+  projectId: string | null,
+): (query: BugWorkbenchQuery) => Promise<BugWorkbenchPage> {
+  return (query) => {
+    const pid = normalizeProjectId(projectId)
+    if (pid === null) {
+      return Promise.reject(new Error('projectId 未就绪——缺陷块降级为不可用态'))
+    }
+    return readViaFace(
+      handles?.bugs,
+      'forgeBugs.workbenchPage',
+      handles?.diag,
+      pid,
+      (face) => face.workbenchPage({ ...query, projectId: pid }),
+    )
+  }
+}
+
 function attentionBugsNodes(props: OverviewBlockProps): {
   readonly attention: ReactElement
   readonly bugs: ReactElement
@@ -766,20 +789,7 @@ function attentionBugsNodes(props: OverviewBlockProps): {
           loading={props.bugs.loading}
           projectId={props.projectId ?? ''}
           active={props.active}
-          readPage={(query) => {
-            const bugs = props.handles?.bugs
-            const pid = normalizeProjectId(props.projectId)
-            if (pid === null) {
-              return new Promise<BugWorkbenchPage>(() => undefined)
-            }
-            return readViaFace(
-              bugs,
-              'forgeBugs.workbenchPage',
-              props.handles?.diag,
-              pid,
-              (face) => face.workbenchPage({ ...query, projectId: pid }),
-            )
-          }}
+          readPage={bugsPageReadOf(props.handles, props.projectId)}
           onOpenBug={props.openBug}
         />
       </BlockShell>

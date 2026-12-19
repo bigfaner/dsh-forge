@@ -3,8 +3,13 @@ import { createElement, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import type { BugWorkbenchPage } from '@dsh-forge/lib-api/dto/bugs'
+import type {
+  BugWorkbenchPage,
+  BugWorkbenchQuery,
+} from '@dsh-forge/lib-api/dto/bugs'
 import { BugChainItem, BugsBlock } from './bugs-block.js'
+import { bugsPageReadOf } from '../../page/index.js'
+import type { WorkbenchHandles } from '../../page/data/faces.js'
 
 function render(props: Parameters<typeof BugsBlock>[0]): string {
   return renderToStaticMarkup(createElement(BugsBlock, props))
@@ -172,6 +177,62 @@ describe('缺陷块读失败不循环（请求风暴回归钉）', () => {
     probe.notify()
     await act(async () => {})
     expect(calls).toBe(1)
+    probe.unmount()
+  })
+})
+
+describe('空 projectId 守卫（不可用态而非悬挂加载）', () => {
+  const EMPTY_QUERY: BugWorkbenchQuery = { projectId: '', limit: 10 }
+
+  function handlesOf(
+    workbenchPage: (q: BugWorkbenchQuery) => Promise<BugWorkbenchPage>,
+  ): Pick<WorkbenchHandles, 'bugs' | 'diag'> {
+    return {
+      diag: () => undefined,
+      bugs: { workbenchPage, list: async () => [] },
+    }
+  }
+
+  it('空 projectId：readPage 800ms 内结算为不可用（reject），不悬挂', async () => {
+    const readPage = bugsPageReadOf(
+      handlesOf(async () => emptyPage()),
+      '',
+    )
+    const outcome = await Promise.race([
+      readPage(EMPTY_QUERY).then(
+        () => 'resolved' as const,
+        () => 'rejected' as const,
+      ),
+      new Promise<'hang'>((resolve) => {
+        setTimeout(() => resolve('hang'), 800)
+      }),
+    ])
+    expect(outcome).toBe('rejected')
+  })
+
+  it('空 projectId：缺陷块 800ms 内落不可用态、零读请求；锚落位后自动恢复读取', async () => {
+    let pid: string | null = ''
+    const workbenchPage = vi.fn(
+      async (): Promise<BugWorkbenchPage> => ({
+        ...emptyPage(),
+        total: 2,
+        unfilteredTotal: 2,
+      }),
+    )
+    const handles = handlesOf(workbenchPage)
+    const probe = mountBugsBlock(() => ({
+      projectId: pid ?? '',
+      readPage: bugsPageReadOf(handles, pid),
+    }))
+    await act(async () => {})
+    expect(workbenchPage).not.toHaveBeenCalled()
+    expect(probe.html()).toContain('data-dswf-bug-unavailable=""')
+    expect(probe.html()).not.toContain('data-dswf-overlay="loading"')
+    pid = 'p1'
+    probe.notify()
+    await act(async () => {})
+    expect(workbenchPage).toHaveBeenCalledTimes(1)
+    expect(probe.html()).not.toContain('data-dswf-bug-unavailable=""')
     probe.unmount()
   })
 })
