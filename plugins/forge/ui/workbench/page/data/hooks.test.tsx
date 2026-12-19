@@ -17,6 +17,7 @@ import {
 import { createRequestGuard } from './race-guard.js'
 import { createProjectFilterStore } from './filter-store.js'
 import {
+  FOLLOW_FAILED_EVENT,
   PROJECT_ANCHOR_ABSENT_EVENT,
   READ_FAILED_EVENT,
   SERVICE_UNAVAILABLE_EVENT,
@@ -612,6 +613,55 @@ describe('useBlockRead（follow 帧合并与在途抑制）', () => {
     })
     await act(async () => {})
     expect(probe.text()).toContain('data-2')
+    probe.unmount()
+  })
+
+  it('follow 流异常 = follow-failed 诊断 + unavailable 降级；重试恢复 ready', async () => {
+    diagLog.length = 0
+    let failFollow = true
+    const load = vi.fn(async (): Promise<readonly string[]> => ['data'])
+    const follow = async function* (): AsyncGenerator<{ seq?: number }> {
+      if (failFollow) {
+        yield {}
+        await new Promise<void>((res) => {
+          release = res
+        })
+        throw new Error('follow 流中断')
+      }
+      yield {}
+    }
+    let retryFn: (() => void) | undefined
+    const handles: WorkbenchHandles = {
+      ...BASE_HANDLES,
+      diag: (p) => diagLog.push(p.event),
+      specs: { ...BASE_HANDLES.specs, follow },
+    }
+    const probe = mountProbe(() => {
+      const state = useBlockRead({
+        service: 'forgeSpecs.list',
+        projectId: 'p1',
+        active: true,
+        handles,
+        load,
+        followKey: 'specs',
+      })
+      retryFn = state.retry
+      return state.phase
+    })
+    await act(async () => {})
+    expect(probe.text()).toBe('ready')
+    await act(async () => {
+      release?.()
+    })
+    await act(async () => {})
+    expect(probe.text()).toBe('unavailable')
+    expect(diagLog).toContain(FOLLOW_FAILED_EVENT)
+    failFollow = false
+    await act(async () => {
+      retryFn?.()
+    })
+    await act(async () => {})
+    expect(probe.text()).toBe('ready')
     probe.unmount()
   })
 

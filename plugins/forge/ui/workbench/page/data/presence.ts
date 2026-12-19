@@ -2,6 +2,7 @@ import type { WorkbenchDiagEmit } from './faces.js'
 
 export const SERVICE_UNAVAILABLE_EVENT = 'forge-workbench.service-unavailable'
 export const READ_FAILED_EVENT = 'forge-workbench.read-failed'
+export const FOLLOW_FAILED_EVENT = 'forge-workbench.follow-failed'
 export const PROJECT_ANCHOR_ABSENT_EVENT =
   'forge-workbench.project-anchor-absent'
 

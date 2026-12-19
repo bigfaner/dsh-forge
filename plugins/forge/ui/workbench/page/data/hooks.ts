@@ -15,7 +15,11 @@ import type { WorkbenchDocTreeDto, WorkbenchSpecDetailDto } from './faces.js'
 import type { ProjectFollowFace, WorkbenchHandles } from './faces.js'
 import { createRequestGuard } from './race-guard.js'
 import type { RequestGuard } from './race-guard.js'
-import { PROJECT_ANCHOR_ABSENT_EVENT, readViaFace } from './presence.js'
+import {
+  FOLLOW_FAILED_EVENT,
+  PROJECT_ANCHOR_ABSENT_EVENT,
+  readViaFace,
+} from './presence.js'
 
 export type BlockPhase = 'loading' | 'ready' | 'unavailable'
 
@@ -126,7 +130,18 @@ export function useBlockRead<T>(options: BlockReadOptions<T>): BlockRead<T> {
             if (!isCurrent()) break
             void fetchSnapshot()
           }
-        } catch {}
+        } catch (error) {
+          if (!isCurrent()) return
+          handles?.diag?.({
+            event: FOLLOW_FAILED_EVENT,
+            level: 'warn',
+            message: `${followKey ?? ''} follow 流中断，实时刷新失效——块降级为暂不可用（可重试）：${
+              error instanceof Error ? error.message : String(error)
+            }`,
+            projectId,
+          })
+          setUnavailable(true)
+        }
       })()
     }
     return () => {
