@@ -27,3 +27,8 @@ export type GoalTaskView = 'wires' | 'dag' | 'swimlane'
 
 export type OpenTaskCallback = (taskKey: string) => void
 export type TaskViewBuilder = (openTask: OpenTaskCallback) => ReactNode
+
+/** 任务详情按需 detail 取数面（装配期零 detail——展开/弹窗时调用；失败 = undefined 回落 list 行视图）。 */
+export type TaskDetailLoader = (
+  taskId: string,
+) => Promise<AcWireTaskView | undefined>

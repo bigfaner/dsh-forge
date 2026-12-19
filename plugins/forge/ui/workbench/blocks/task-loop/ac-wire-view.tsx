@@ -1,6 +1,6 @@
 // AC 连线视图业务组件（目标与任务卡中段·任务弹窗共用）：连线对应关系经 planAcWires 逐次推导（lib 规则单源），
 // 执行会话经注入的 SessionSummaryPort 取标题与结束态；断点经容器观测（禁窗口监听），0 宽 = 尚未布局不判窄。
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import type {
   SessionSummaryPort,
@@ -20,6 +20,7 @@ import { ensureAcWireStyles } from './ac-wire-styles.js'
 import type {
   AcWireGoalView,
   AcWireTaskView,
+  TaskDetailLoader,
 } from '../../ports/ac-wire-view-types.js'
 
 export type {
@@ -36,6 +37,8 @@ export interface AcWireViewProps {
   readonly sessionSummary?: SessionSummaryPort
   readonly openSession?: OpenSessionPort
   readonly variant?: AcWireVariant
+  /** 任务详情展开时的按需 detail 取数（装配期零 detail——缺席 = 展开内容按 list 行视图呈现） */
+  readonly loadTaskDetail?: TaskDetailLoader
 }
 
 function endpointOf(target: EventTarget | null): AcWireEndpoint | null {
@@ -68,6 +71,29 @@ function initiallyCollapsedGoalKeys(
   )
 }
 
+/** 展开任务详情时按需取 detail：每 taskId 只取一次，缺席回落 list 行视图。 */
+function useExpandedTaskViews(
+  expandedTasks: ReadonlySet<string>,
+  load: TaskDetailLoader | undefined,
+): ReadonlyMap<string, AcWireTaskView> {
+  const [views, setViews] = useState<ReadonlyMap<string, AcWireTaskView>>(
+    new Map(),
+  )
+  const requestedRef = useRef<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    if (load === undefined) return
+    for (const key of expandedTasks) {
+      if (requestedRef.current.has(key)) continue
+      requestedRef.current = new Set(requestedRef.current).add(key)
+      void load(key).then((view) => {
+        if (view === undefined) return
+        setViews((prev) => new Map(prev).set(key, view))
+      })
+    }
+  }, [expandedTasks, load])
+  return views
+}
+
 export function AcWireView(props: AcWireViewProps): ReactElement {
   const {
     goals,
@@ -75,6 +101,7 @@ export function AcWireView(props: AcWireViewProps): ReactElement {
     sessionSummary,
     openSession,
     variant = 'detail',
+    loadTaskDetail,
   } = props
   ensureAcWireStyles()
   ensureAcWireLinkStyles()
@@ -131,6 +158,7 @@ export function AcWireView(props: AcWireViewProps): ReactElement {
   }
 
   const active = pinned ?? hovered
+  const detailViews = useExpandedTaskViews(expandedTasks, loadTaskDetail)
   const highlight = useMemo(
     () => (active === null ? undefined : highlightOf(active, plan.edges)),
     [active, plan],
@@ -181,6 +209,7 @@ export function AcWireView(props: AcWireViewProps): ReactElement {
         sessionSummary={sessionSummary}
         openSession={openSession}
         expandedTasks={expandedTasks}
+        detailViews={detailViews}
         onToggleExpand={toggleTaskExpand}
         taskHighlightOf={taskHighlightOf}
       />
@@ -194,6 +223,7 @@ function AcWireTasksColumn(props: {
   readonly sessionSummary: SessionSummaryPort | undefined
   readonly openSession: OpenSessionPort | undefined
   readonly expandedTasks: ReadonlySet<string>
+  readonly detailViews: ReadonlyMap<string, AcWireTaskView>
   readonly onToggleExpand: (taskKey: string) => void
   readonly taskHighlightOf: (taskKey: string) => 'active' | 'peer' | undefined
 }): ReactElement {
@@ -203,6 +233,7 @@ function AcWireTasksColumn(props: {
     sessionSummary,
     openSession,
     expandedTasks,
+    detailViews,
     onToggleExpand,
     taskHighlightOf,
   } = props
@@ -219,7 +250,7 @@ function AcWireTasksColumn(props: {
           return (
             <AcWireTaskRow
               key={view.taskKey}
-              view={view}
+              view={detailViews.get(view.taskKey) ?? view}
               plan={taskPlan}
               sessionSummary={sessionSummary}
               openSession={openSession}

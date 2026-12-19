@@ -514,33 +514,17 @@ async function loadSpecTasks(
       }
     },
   )
+  // 装配期零 detail：判据与会话 id 直接取 list 行加性字段（与 TaskDetail 同源同形）
   const criteriaByTask = new Map<string, readonly string[]>()
   const sessionsByTask = new Map<string, readonly string[]>()
-  const taskFace = handles?.tasks
-  await Promise.all(
-    tasks.map(async (task) => {
-      if (taskFace === undefined) return
-      try {
-        const detail = await readViaFace(
-          taskFace,
-          'forgeTasks.detail',
-          handles?.diag,
-          pid,
-          (face) =>
-            face.detail({
-              projectId: pid,
-              slug: target,
-              taskId: task.taskId,
-            }),
-        )
-        criteriaByTask.set(task.taskId, detail.acceptanceCriteria ?? [])
-        sessionsByTask.set(
-          task.taskId,
-          detail.sessions.map((session) => session.sessionId),
-        )
-      } catch {}
-    }),
-  )
+  for (const task of tasks) {
+    if (task.acceptanceCriteria !== undefined) {
+      criteriaByTask.set(task.taskId, task.acceptanceCriteria)
+    }
+    if (task.sessionIds !== undefined) {
+      sessionsByTask.set(task.taskId, task.sessionIds)
+    }
+  }
   return { tasks, edges, criteriaByTask, sessionsByTask }
 }
 

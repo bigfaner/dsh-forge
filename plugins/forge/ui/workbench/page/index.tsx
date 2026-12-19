@@ -30,6 +30,7 @@ import { BugsBlock } from '../blocks/project/bugs-block.js'
 import {
   GoalTaskBody,
   GoalTaskCard,
+  type TaskDetailLoader,
 } from '../blocks/task-loop/goal-task-card.js'
 import { DagView } from '../blocks/task-loop/dag-view.js'
 import { SwimlaneView } from '../blocks/task-loop/swimlane-view.js'
@@ -115,6 +116,42 @@ function tasksViewsOf(
     criteria: criteriaByTask.get(task.taskId) ?? [],
     sessionIds: sessionsByTask.get(task.taskId) ?? [],
   }))
+}
+
+function detailViewOf(
+  detail: import('@dsh-forge/lib-api/dto/forge').TaskDetail,
+): AcWireTaskView {
+  return {
+    taskKey: detail.taskId,
+    localId: detail.localId,
+    title: detail.title,
+    status: detail.taskStatus as AcWireTaskView['status'],
+    criteria: detail.acceptanceCriteria ?? [],
+    sessionIds: detail.sessions.map((session) => session.sessionId),
+  }
+}
+
+/** 任务详情弹窗按需 detail 取数（装配期零 detail——只在弹窗打开时调用；失败回落 undefined） */
+function taskDetailLoaderOf(
+  handles: WorkbenchHandles | undefined,
+  projectId: string | null,
+  slug: string,
+): TaskDetailLoader {
+  return (taskId) => {
+    const pid = normalizeProjectId(projectId)
+    if (handles === undefined || pid === null) {
+      return Promise.resolve(undefined)
+    }
+    return readViaFace(
+      handles.tasks,
+      'forgeTasks.detail',
+      handles.diag,
+      pid,
+      (face) => face.detail({ projectId: pid, slug, taskId }),
+    )
+      .then(detailViewOf)
+      .catch(() => undefined)
+  }
 }
 
 function usePageNavigation(): {
@@ -427,6 +464,7 @@ function MilestoneModal(props: {
 
 function TaskDialog(props: {
   readonly handles: WorkbenchHandles | undefined
+  readonly projectId: string | null
   readonly slug: string | undefined
   readonly specTitle: string | undefined
   readonly bundle: SpecDetailBundle | null
@@ -434,6 +472,11 @@ function TaskDialog(props: {
 }): ReactElement | null {
   if (props.slug === undefined) return null
   const bundle = props.bundle
+  const loadTaskDetail = taskDetailLoaderOf(
+    props.handles,
+    props.projectId,
+    props.slug,
+  )
   return (
     <TaskModal
       open
@@ -465,6 +508,7 @@ function TaskDialog(props: {
           variant="modal"
           view={bodyView}
           onViewChange={onViewChange}
+          loadTaskDetail={loadTaskDetail}
           renderDagView={(openTask) =>
             bundle === null ? null : (
               <DagView
@@ -590,6 +634,11 @@ function DetailViewContent(props: {
             )}
             sessionSummary={props.handles?.sessionSummary}
             variant="detail"
+            loadTaskDetail={taskDetailLoaderOf(
+              props.handles,
+              props.projectId,
+              props.slug,
+            )}
             renderDagView={(openTask) => (
               <DagView
                 cards={bundle.tasks}
@@ -1036,6 +1085,7 @@ export function ForgeWorkbenchPage(
           />
           <TaskDialog
             handles={handles}
+            projectId={page.projectId}
             slug={modals.tasksModalSlug}
             specTitle={
               page.specs.data?.find(

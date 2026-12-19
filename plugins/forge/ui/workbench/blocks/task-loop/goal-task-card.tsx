@@ -1,6 +1,7 @@
 // 「目标与任务」卡：卡头左标题与任务条数、右官方 SegmentedControl 三视图切换（AC 连线默认｜DAG｜泳道）；
 // 中段三视图主体 GoalTaskBody 为详情页与任务弹窗共用的同一业务组件。
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
+import { useEffect } from 'react'
 import type { ReactElement } from 'react'
 import {
   SegmentedControl,
@@ -22,6 +23,7 @@ import type {
   AcWireTaskView,
   GoalTaskView,
   OpenTaskCallback,
+  TaskDetailLoader,
   TaskViewBuilder,
 } from '../../ports/ac-wire-view-types.js'
 
@@ -36,6 +38,8 @@ export interface GoalTaskBodyProps {
   readonly tasks: readonly AcWireTaskView[]
   readonly sessionSummary?: SessionSummaryPort
   readonly openSession?: OpenSessionPort
+  /** 任务详情弹窗打开时的按需 detail 取数（装配期零 detail——缺席 = 内容按 list 行视图呈现） */
+  readonly loadTaskDetail?: TaskDetailLoader
   /** 详情页 / 任务弹窗变体：连线高亮色与变淡透明度分档（弹窗 .22） */
   readonly variant?: AcWireVariant
   readonly renderDagView?: TaskViewBuilder
@@ -58,12 +62,43 @@ function ensureGoalTaskCardStyles(): void {
   document.head.append(style)
 }
 
+/** 任务详情按需 detail 取数面——单源在 ports/ac-wire-view-types.ts（ac-wire 展开与弹窗共用）。 */
+export type { TaskDetailLoader } from '../../ports/ac-wire-view-types.js'
+
+/** 弹窗打开时按需取 detail：每 taskId 只取一次（requestedRef 防重入），缺席回落 list 行视图。 */
+function useTaskDetailOnOpen(
+  detailTask: AcWireTaskView | undefined,
+  load: TaskDetailLoader | undefined,
+): AcWireTaskView | undefined {
+  const [views, setViews] = useState<ReadonlyMap<string, AcWireTaskView>>(
+    new Map(),
+  )
+  const requestedRef = useRef<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    const task = detailTask
+    if (task === undefined || load === undefined) return
+    if (requestedRef.current.has(task.taskKey)) return
+    requestedRef.current = new Set(requestedRef.current).add(task.taskKey)
+    let disposed = false
+    void load(task.taskKey).then((view) => {
+      if (disposed || view === undefined) return
+      setViews((prev) => new Map(prev).set(task.taskKey, view))
+    })
+    return () => {
+      disposed = true
+    }
+  }, [detailTask, load])
+  if (detailTask === undefined) return undefined
+  return views.get(detailTask.taskKey) ?? detailTask
+}
+
 export function GoalTaskBody(props: GoalTaskBodyProps): ReactElement {
   const {
     goals,
     tasks,
     sessionSummary,
     openSession,
+    loadTaskDetail,
     variant = 'detail',
     renderDagView,
     renderSwimlaneView,
@@ -79,6 +114,7 @@ export function GoalTaskBody(props: GoalTaskBodyProps): ReactElement {
     detailTaskKey === undefined
       ? undefined
       : tasks.find((task) => task.taskKey === detailTaskKey)
+  const detailTaskView = useTaskDetailOnOpen(detailTask, loadTaskDetail)
   const emptyTasks = tasks.length === 0
   return (
     <>
@@ -89,6 +125,7 @@ export function GoalTaskBody(props: GoalTaskBodyProps): ReactElement {
           sessionSummary={sessionSummary}
           openSession={openSession}
           variant={variant}
+          loadTaskDetail={loadTaskDetail}
         />
       </div>
       <div hidden={view !== 'dag'} data-dswf-goal-pane="dag">
@@ -112,7 +149,7 @@ export function GoalTaskBody(props: GoalTaskBodyProps): ReactElement {
           task={detailTask}
           content={
             <TaskDetailContent
-              task={detailTask}
+              task={detailTaskView ?? detailTask}
               sessionSummary={sessionSummary}
               openSession={openSession}
             />
@@ -128,6 +165,7 @@ export function GoalTaskCard(props: {
   readonly tasks: readonly AcWireTaskView[]
   readonly sessionSummary?: SessionSummaryPort
   readonly openSession?: OpenSessionPort
+  readonly loadTaskDetail?: TaskDetailLoader
   readonly variant?: AcWireVariant
   readonly renderDagView?: TaskViewBuilder
   readonly renderSwimlaneView?: TaskViewBuilder
@@ -138,6 +176,7 @@ export function GoalTaskCard(props: {
     tasks,
     sessionSummary,
     openSession,
+    loadTaskDetail,
     variant = 'detail',
     renderDagView,
     renderSwimlaneView,
@@ -168,6 +207,7 @@ export function GoalTaskCard(props: {
           tasks={tasks}
           sessionSummary={sessionSummary}
           openSession={openSession}
+          loadTaskDetail={loadTaskDetail}
           variant={variant}
           renderDagView={renderDagView}
           renderSwimlaneView={renderSwimlaneView}
