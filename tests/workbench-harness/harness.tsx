@@ -814,7 +814,7 @@ function SpecDetailDocsScenario(): ReactElement {
           createdAt: '2026-12-16T09:30:05+08:00',
           updatedAt: '2026-12-16T21:28:35+08:00',
           docs: DOC_TREE_FIXTURE,
-          onOpenDoc: (relPath) => setOpened(relPath),
+          onOpenDoc: (absPath) => setOpened(docLabelOf(absPath)),
         }}
       />
       <div data-dswf-fx-opened-doc={opened}>
@@ -827,22 +827,57 @@ function SpecDetailDocsScenario(): ReactElement {
 // 关联文档树场景（任务 23）：D11 读面 DTO 夹具——多层目录、2 悬空文件、根级文件；
 // 点文件经打开文档缝回调记录到状态条（所见即所得）。右栏壳按基本信息卡 .bi-sub 形态
 // 搭建（固定 248px 卡高、竖分隔线），树面板超出即在列表内滚动。
+/** 状态条显示文件名（absPath 尾段）——展示层取短名，路径承载在节点 absPath */
+function docLabelOf(absPath: string): string {
+  return absPath.split('/').pop() ?? absPath
+}
+
 const DOC_TREE_FIXTURE: DocTreeDocsDto = {
   root: [
-    { name: 'notes.md', kind: 'file', dangling: false },
-    { name: 'spec.md', kind: 'file', dangling: true },
+    {
+      name: 'notes.md',
+      kind: 'file',
+      dangling: false,
+      absPath: 'Z:/fixture/.forge/notes.md',
+    },
+    {
+      name: 'spec.md',
+      kind: 'file',
+      dangling: true,
+      absPath: 'Z:/fixture/.forge/specs/demo/spec.md',
+    },
     {
       name: 'design',
       kind: 'dir',
       children: [
-        { name: 'design.md', kind: 'file', dangling: false },
-        { name: 'ui-usage.md', kind: 'file', dangling: false },
+        {
+          name: 'design.md',
+          kind: 'file',
+          dangling: false,
+          absPath: 'Z:/fixture/.forge/design/design.md',
+        },
+        {
+          name: 'ui-usage.md',
+          kind: 'file',
+          dangling: false,
+          absPath: 'Z:/fixture/.forge/design/ui-usage.md',
+        },
         {
           name: 'arch',
           kind: 'dir',
           children: [
-            { name: 'architecture.md', kind: 'file', dangling: false },
-            { name: 'missing.md', kind: 'file', dangling: true },
+            {
+              name: 'architecture.md',
+              kind: 'file',
+              dangling: false,
+              absPath: 'Z:/fixture/.forge/design/arch/architecture.md',
+            },
+            {
+              name: 'missing.md',
+              kind: 'file',
+              dangling: true,
+              absPath: 'Z:/fixture/.forge/design/arch/missing.md',
+            },
           ],
         },
       ],
@@ -886,7 +921,7 @@ function DocTreeScenario(): ReactElement {
           >
             <DocTree
               docs={DOC_TREE_FIXTURE}
-              onOpenFile={(relPath) => setOpened(relPath)}
+              onOpenFile={(absPath) => setOpened(docLabelOf(absPath))}
             />
           </div>
         </div>

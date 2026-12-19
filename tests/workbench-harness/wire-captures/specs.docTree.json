@@ -3,6 +3,7 @@
     {
       "name": "string",
       "kind": "string",
+      "absPath": "string",
       "dangling": "boolean",
       "specSlug": "string"
     }

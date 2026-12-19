@@ -30,6 +30,15 @@ export interface SpecDocTreeQuery {
   readonly specSlug?: string
 }
 
+export interface SpecDocTreeNode {
+  readonly name: string
+  readonly kind: 'file' | 'dir'
+  readonly absPath?: string
+  readonly dangling?: boolean
+  readonly specSlug?: string
+  readonly children?: readonly SpecDocTreeNode[]
+}
+
 export interface SpecDetailQuery {
   readonly projectId: string
   readonly slug: string

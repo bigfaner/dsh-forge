@@ -541,11 +541,15 @@ function milestoneAcEntries(
   }))
 }
 
-/** docTree 读面投影：rel 路径按层聚合目录树（每层文件在前、子目录在后——原型 renderDocTree 同构） */
+/** docTree 读面投影：rel 路径按层聚合目录树（每层文件在前、子目录在后——原型 renderDocTree 同构）；
+ * file 节点 absPath = 夹具项目根 × 登记路径 full（宿主解析口径同构） */
+const PROTO_WS_ROOT = 'Z:/fixture-proj'
+
 function protoDocTree(): WorkbenchDocTreeDto {
   type MutableNode = {
     name: string
     kind: 'file' | 'dir'
+    absPath?: string
     dangling?: boolean
     children: MutableNode[]
   }
@@ -572,6 +576,7 @@ function protoDocTree(): WorkbenchDocTreeDto {
     const file: MutableNode = {
       name: parts[parts.length - 1]!,
       kind: 'file',
+      absPath: `${PROTO_WS_ROOT}/${doc.full}`,
       dangling: doc.missing,
       children: [],
     }

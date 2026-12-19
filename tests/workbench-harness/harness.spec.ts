@@ -2665,7 +2665,7 @@ test('关联文档树展开/收起：点目录行切换子树、回车同等、�
   ).toBeVisible()
 })
 
-test('关联文档树点文件：经打开文档缝回调打开；悬空行琥珀胶囊 + 红字文件名且同样打开', async ({
+test('关联文档树点文件：经打开文档缝回调打开；悬空行琥珀胶囊 + 红字文件名且不打开（宿主标 dangling）', async ({
   page,
 }) => {
   await openDocTree(page)
@@ -2708,7 +2708,8 @@ test('关联文档树点文件：经打开文档缝回调打开；悬空行琥�
     `悬空文件名应红字（${colors.danglingColor}），区别于在册文件名`,
   ).not.toBe(colors.regularColor)
   await dangling.click()
-  await expect(opened).toHaveText('已打开 spec.md')
+  // 悬空文件不打开（宿主标 dangling）：状态条维持前一次在册文件的打开记录
+  await expect(opened).toHaveText('已打开 notes.md')
 })
 
 test('关联文档树卡头计数与列表内滚：卡头「N 篇在册 · M 篇悬空」、超出卡高在列表内滚动', async ({

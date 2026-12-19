@@ -109,6 +109,7 @@ export interface WorkbenchDocTreeDto {
   readonly root: readonly {
     readonly name: string
     readonly kind: 'file' | 'dir'
+    readonly absPath?: string
     readonly dangling?: boolean
     readonly children?: readonly WorkbenchDocTreeDto['root'][number][]
   }[]

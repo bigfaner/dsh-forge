@@ -1,7 +1,8 @@
-// 独立壳真浏览器断言：工作台关联文档打开——官方地址口径接线取证。
-// 点击 Spec 详情关联文档文件行：页面接线现查在屏会话（壳无 anchor fiber = 空）与
-// forgeDir（dirs 读面 dirKey 'forgeDir' 行 → 绝对路径），端口收到 会话+绝对路径 请求；
-// 会话缺席时端口拒开 → 页面呈可见错误条、零未捕获异常（页面存活）。
+// 独立壳真浏览器断言：工作台关联文档打开——宿主真实路径直用取证。
+// 点击 Spec 详情关联文档文件行：页面接线现查在屏会话（壳无 anchor fiber = 空），
+// 直接使用 docTree 文件行携带的宿主解析登记绝对路径（含 specs/<slug>/ 段）调端口，
+// 不读 forgeDirs、不做 forgeDir × relPath 拼接；会话缺席时端口拒开 → 页面呈可见
+// 错误条、零未捕获异常（页面存活）。
 import { expect, test } from '@playwright/test'
 
 test.use({ viewport: { width: 2100, height: 1200 } })
@@ -24,14 +25,17 @@ test('关联文档行点击：端口收到 在屏会话+绝对路径 口径请�
 
   await page.locator(DOC_ROW).click()
 
-  // 端口请求 = 会话（壳无在屏会话快照 = 空）+ forgeDir×docRel 绝对路径（地址形态的路径半边）
+  // 端口请求 = 会话（壳无在屏会话快照 = 空）+ docTree 节点携带的宿主解析登记绝对路径
   const request = await page
     .locator(OPEN_DOC_ANCHOR)
     .getAttribute('data-dswf-fixture-open-doc-request')
   expect(request, '端口应收到打开请求').not.toBeNull()
   expect(
     JSON.parse(request!) satisfies { sessionId: string; path: string },
-  ).toEqual({ sessionId: '', path: 'Z:/fixture/.forge/spec.md' })
+  ).toEqual({
+    sessionId: '',
+    path: 'Z:/fixture/.forge/specs/forge-workbench-panorama/spec.md',
+  })
 
   // 可见错误条（端口拒开——会话缺席）且不抛未捕获异常：详情页与文档行仍存活
   await expect(page.locator(OPEN_ERROR_ANCHOR)).toBeVisible()

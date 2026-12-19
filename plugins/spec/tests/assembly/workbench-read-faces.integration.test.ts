@@ -14,7 +14,7 @@ import {
 } from '../../host/assembly/default-assembly.js'
 import { createForgeToolServices } from '../../host/domain/specs/tool-service.js'
 import { projectKeyOf as deriveProjectKey } from '@dsh-forge/lib-path'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -285,7 +285,9 @@ describe('docTree（D11 关联文档目录树读面）', () => {
       kind: 'file',
       dangling: false,
       specSlug: 'gamma',
+      absPath: join(ws, '.forge', 'docs', 'guides', 'gamma.md'),
     })
+    expect(existsSync(gamma.absPath!), 'absPath 与磁盘文件一致').toBe(true)
     const specsLevel = forge.children![1]!
     expect(specsLevel.children!.map((n) => n.name)).toEqual([
       'alpha',
@@ -299,7 +301,9 @@ describe('docTree（D11 关联文档目录树读面）', () => {
       kind: 'file',
       dangling: true,
       specSlug: 'beta',
+      absPath: join(ws, '.forge', 'specs', 'beta', 'spec.md'),
     })
+    expect(existsSync(beta.absPath!), '悬空登记路径磁盘缺席').toBe(false)
   })
 
   it('specSlug 收窄单 Spec：以登记文档所在目录为树根（spec.md 落根级）；未命中 typed NOT_FOUND', async () => {
@@ -313,6 +317,11 @@ describe('docTree（D11 关联文档目录树读面）', () => {
     expect(tree.root.map((n) => `${n.kind}:${n.name}`)).toEqual([
       'file:spec.md',
     ])
+    const alphaDoc = tree.root[0]!
+    expect(alphaDoc.absPath).toBe(
+      join(ws, '.forge', 'specs', 'alpha', 'spec.md'),
+    )
+    expect(existsSync(alphaDoc.absPath!)).toBe(true)
     await expect(
       remote().docTree({ projectId: 'proj-1', specSlug: 'nope' }),
     ).rejects.toMatchObject({ code: 'ERR_SPEC_NOT_FOUND' })

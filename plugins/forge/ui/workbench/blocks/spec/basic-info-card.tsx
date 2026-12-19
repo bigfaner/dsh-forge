@@ -76,7 +76,7 @@ export interface BasicInfoCardProps {
   readonly createdAt?: string
   readonly updatedAt?: string
   readonly docs?: DocTreeDocsDto
-  readonly onOpenDoc?: (relPath: string) => void
+  readonly onOpenDoc?: (absPath: string) => void
 }
 
 export function specStatusToneOf(status: SpecStatusValue): WorkbenchStatusTone {
@@ -185,7 +185,7 @@ export function BasicInfoCard(props: BasicInfoCardProps): ReactNode {
             ) : (
               <DocTree
                 docs={props.docs}
-                onOpenFile={(relPath) => props.onOpenDoc?.(relPath)}
+                onOpenFile={(absPath) => props.onOpenDoc?.(absPath)}
               />
             )}
           </div>

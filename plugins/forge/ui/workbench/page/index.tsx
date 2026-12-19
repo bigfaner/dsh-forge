@@ -10,7 +10,6 @@ import type {
   AcWireTaskView,
   GoalTaskView,
 } from '../ports/ac-wire-view-types.js'
-import { joinForgeDocPath } from '@dsh-forge/lib-ui/forge-doc-address'
 import { WorkbenchFrame } from '../layout/index.js'
 import type { ForgeWorkbenchProps } from '../skeleton/slots.js'
 import type {
@@ -545,36 +544,23 @@ function BugModal(props: {
   )
 }
 
-function onOpenDocOf(
+export function onOpenDocOf(
   handles: WorkbenchHandles | undefined,
   projectId: string | null,
   onError: (message: string | undefined) => void,
-): ((relPath: string) => void) | undefined {
+): ((absPath: string) => void) | undefined {
   if (handles === undefined || handles.openDocument === undefined) {
     return undefined
   }
   const pid = normalizeProjectId(projectId)
   if (pid === null) return undefined
   const { openDocument } = handles
-  return (relPath) => {
+  return (absPath) => {
     onError(undefined)
-    void (async (): Promise<void> => {
+    try {
       const sessionId = handles.onScreenSessionId?.() ?? ''
-      const rows = await readViaFace(
-        handles.dirs,
-        'forgeDirs.facts',
-        handles.diag,
-        pid,
-        (face) => face.facts(pid),
-      )
-      const forgeDir = rows.find((row) => row.dirKey === 'forgeDir')?.path ?? ''
-      if (forgeDir === '')
-        throw new Error(`forgeDirs facts forgeDir 行缺席（projectId=${pid}）`)
-      openDocument.openDocument({
-        sessionId,
-        path: joinForgeDocPath(forgeDir, relPath),
-      })
-    })().catch((error) => {
+      openDocument.openDocument({ sessionId, path: absPath })
+    } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
       handles.diag({
         event: 'forge-workbench.open-doc-failed',
@@ -583,7 +569,7 @@ function onOpenDocOf(
         projectId: pid,
       })
       onError(`文档打开失败：${reason}`)
-    })
+    }
   }
 }
 

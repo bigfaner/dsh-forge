@@ -1,9 +1,10 @@
-// Spec 关联文档按相对路径聚合目录树纯函数（D11 读面出参单源）——每层文件在前、
-// 子目录在后、组内按名字典序；悬空态由调用方现查磁盘传入。
+// Spec 关联文档按相对路径聚合目录树纯函数（D11 读面出参单源）——每层文件在前、子目录
+// 在后、组内按名字典序；悬空态与 file 节点 absPath（宿主在项目根解析）由调用方传入；形镜像 lib/api SpecDocTreeNode。
 export interface DocTreeNode {
   readonly name: string
   readonly kind: 'file' | 'dir'
   readonly children?: readonly DocTreeNode[]
+  readonly absPath?: string
   /** 仅 file：悬空（true）/ 在册（false） */
   readonly dangling?: boolean
   readonly specSlug?: string
@@ -18,6 +19,7 @@ export interface DocTreeAggregate {
 
 export interface DocTreeEntry {
   readonly relPath: string
+  readonly absPath: string
   readonly specSlug: string
   readonly exists: boolean
 }
@@ -47,6 +49,7 @@ export function aggregateDocTree(
     const leaf: DocTreeNode = {
       name: segments[segments.length - 1]!,
       kind: 'file',
+      absPath: entry.absPath,
       dangling: !entry.exists,
       specSlug: entry.specSlug,
     }

@@ -468,7 +468,14 @@ export function fixtureHandles(): WorkbenchHandles {
         },
       ],
       docTree: async () => ({
-        root: [{ name: 'spec.md', kind: 'file' as const, dangling: false }],
+        root: [
+          {
+            name: 'spec.md',
+            kind: 'file' as const,
+            dangling: false,
+            absPath: 'Z:/fixture/.forge/specs/forge-workbench-panorama/spec.md',
+          },
+        ],
         registered: 1,
         dangling: 0,
         countLabel: '1 篇在册 · 0 篇悬空',

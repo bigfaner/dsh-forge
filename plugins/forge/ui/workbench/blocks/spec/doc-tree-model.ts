@@ -2,6 +2,7 @@ export interface DocTreeNodeDto {
   readonly name: string
   readonly kind: 'file' | 'dir'
   readonly children?: readonly DocTreeNodeDto[]
+  readonly absPath?: string
   readonly dangling?: boolean
   readonly specSlug?: string
 }

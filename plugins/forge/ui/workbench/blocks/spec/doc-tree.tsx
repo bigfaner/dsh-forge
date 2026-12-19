@@ -73,9 +73,14 @@ function DirRow(props: {
 
 function FileRow(props: {
   readonly row: DocTreeRow
-  readonly onOpen: (relPath: string) => void
+  readonly onOpen: (absPath: string) => void
 }): ReactNode {
   const dangling = props.row.node.dangling === true
+  const open = (): void => {
+    const absPath = props.row.node.absPath
+    if (dangling || absPath === undefined) return
+    props.onOpen(absPath)
+  }
   return (
     <button
       type="button"
@@ -84,7 +89,7 @@ function FileRow(props: {
       data-dswf-doc-row={props.row.relPath}
       data-dswf-doc-kind="file"
       data-dswf-doc-dangling={dangling ? '' : undefined}
-      onClick={() => props.onOpen(props.row.relPath)}
+      onClick={open}
     >
       <span className={dangling ? 'dswf-dt-name is-dangling' : 'dswf-dt-name'}>
         {props.row.node.name}
@@ -98,7 +103,7 @@ function FileRow(props: {
 
 export interface DocTreeProps {
   readonly docs: DocTreeDocsDto
-  readonly onOpenFile: (relPath: string) => void
+  readonly onOpenFile: (absPath: string) => void
 }
 
 export function DocTree(props: DocTreeProps): ReactNode {

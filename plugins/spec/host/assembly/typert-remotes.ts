@@ -1116,11 +1116,15 @@ export class ForgeSpecsRemote extends TypertRemoteService {
         baseDir = docTreeBaseDirOf(repos.docs.getBySpec(spec.id)?.relPath ?? '')
       }
       return aggregateDocTree(
-        docs.map((d) => ({
-          relPath: d.relPath,
-          specSlug: d.specSlug,
-          exists: existsSync(join(ws.wsPath, d.relPath)),
-        })),
+        docs.map((d) => {
+          const absPath = join(ws.wsPath, d.relPath)
+          return {
+            relPath: d.relPath,
+            absPath,
+            specSlug: d.specSlug,
+            exists: existsSync(absPath),
+          }
+        }),
         baseDir,
       )
     } catch (cause) {
