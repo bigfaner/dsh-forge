@@ -7,7 +7,11 @@
 import type Database from '@dsh-forge/lib-db'
 import type { SQLInputValue } from 'node:sqlite'
 import { z } from 'zod'
-import { decodeJson, JSON_VALUE_SCHEMA } from './json-decode.js'
+import {
+  decodeJson,
+  JSON_VALUE_SCHEMA,
+  STRING_ARRAY_SCHEMA,
+} from './json-decode.js'
 import {
   TASK_STATUSES,
   TASK_STATUS_LABELS,
@@ -231,18 +235,27 @@ export function hydrateTaskCards(
       })
   }
 
-  const sessionCounts = new Map(
-    db
-      .prepare<SQLInputValue | undefined, { task_id: string; n: number }>(
-        `SELECT task_id, COUNT(*) AS n FROM (
-           SELECT task_id, session_id FROM task_session_links
-           UNION
-           SELECT task_id, session_id FROM task_records WHERE session_id IS NOT NULL
-         ) GROUP BY task_id`,
-      )
-      .all()
-      .map((r) => [r.task_id, r.n] as const),
-  )
+  const sessionCounts = new Map<string, number>()
+  const sessionIds = new Map<string, string[]>()
+  for (const r of db
+    .prepare<
+      SQLInputValue | undefined,
+      { task_id: string; session_id: string }
+    >(
+      `SELECT task_id, session_id FROM (
+         SELECT task_id, session_id FROM task_session_links
+         UNION
+         SELECT task_id, session_id FROM task_records WHERE session_id IS NOT NULL
+       ) WHERE session_id IS NOT NULL GROUP BY task_id, session_id
+       ORDER BY task_id, session_id`,
+    )
+    .all()) {
+    const count = sessionCounts.get(r.task_id) ?? 0
+    sessionCounts.set(r.task_id, count + 1)
+    const ids = sessionIds.get(r.task_id)
+    if (ids === undefined) sessionIds.set(r.task_id, [r.session_id])
+    else ids.push(r.session_id)
+  }
 
   const sourceRefs = new Map<string, TaskRef>()
   const sourceIds = [
@@ -264,29 +277,40 @@ export function hydrateTaskCards(
     }
   }
 
-  return rows.map((row) => ({
-    taskId: row.id,
-    slug: row.slug,
-    localId: row.local_id,
-    title: row.title,
-    // 类型标签位：有 expert 取 expert 键，旧任务取原类型值
-    taskType: taskTypeLabelOf(row),
-    ...(row.expert !== null && row.expert !== '' ? { expert: row.expert } : {}),
-    taskStatus: row.task_status,
-    ...(row.priority !== null
-      ? { priority: row.priority as TaskCard['priority'] }
-      : {}),
-    ...(row.task_status === 'completed' && durations.has(row.id)
-      ? { actualDurationMs: durations.get(row.id) }
-      : {}),
-    prerequisites: prerequisites.get(row.id) ?? [],
-    sessionCount: sessionCounts.get(row.id) ?? 0,
-    ...(row.fix_of_task_id !== null && sourceRefs.has(row.fix_of_task_id)
-      ? { sourceTask: sourceRefs.get(row.fix_of_task_id) }
-      : {}),
-    // run-dag 判别面终态（slug 容器——source_kind 判别词退役）
-    containerSlug: row.slug,
-  }))
+  return rows.map((row) => {
+    // 畸形 ac_json 解码失败 = 键缺席（lossless 口径同 toTaskSnapshot——显式 undefined 拒）
+    const acceptanceCriteria =
+      row.ac_json !== null
+        ? decodeJson(row.ac_json, STRING_ARRAY_SCHEMA, undefined, 'ac_json')
+        : undefined
+    return {
+      taskId: row.id,
+      slug: row.slug,
+      localId: row.local_id,
+      title: row.title,
+      // 类型标签位：有 expert 取 expert 键，旧任务取原类型值
+      taskType: taskTypeLabelOf(row),
+      ...(row.expert !== null && row.expert !== ''
+        ? { expert: row.expert }
+        : {}),
+      taskStatus: row.task_status,
+      ...(row.priority !== null
+        ? { priority: row.priority as TaskCard['priority'] }
+        : {}),
+      ...(row.task_status === 'completed' && durations.has(row.id)
+        ? { actualDurationMs: durations.get(row.id) }
+        : {}),
+      prerequisites: prerequisites.get(row.id) ?? [],
+      sessionCount: sessionCounts.get(row.id) ?? 0,
+      ...(acceptanceCriteria !== undefined ? { acceptanceCriteria } : {}),
+      ...(sessionIds.has(row.id) ? { sessionIds: sessionIds.get(row.id) } : {}),
+      ...(row.fix_of_task_id !== null && sourceRefs.has(row.fix_of_task_id)
+        ? { sourceTask: sourceRefs.get(row.fix_of_task_id) }
+        : {}),
+      // run-dag 判别面终态（slug 容器——source_kind 判别词退役）
+      containerSlug: row.slug,
+    }
+  })
 }
 
 export interface ListTasksQuery {

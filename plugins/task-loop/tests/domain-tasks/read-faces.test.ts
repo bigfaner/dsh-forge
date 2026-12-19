@@ -161,6 +161,52 @@ describe('listTasks / taskStats / taskGraph', () => {
     expect(cards2[0]!.localId).toBe(b.localId)
   })
 
+  it('TaskCard 扩面：list/graph 卡带 acceptanceCriteria 与 sessionIds——与 detail 顶层同源同形；无会话键缺席', async () => {
+    const t = await addTask(h.verbDeps, {
+      acceptanceCriteria: ['判据一', '判据二'],
+      projectKey: h.projectKey,
+      slug: 'alpha',
+      title: 'A',
+      type: 'coding-feature',
+    })
+    const silent = await addTask(h.verbDeps, {
+      acceptanceCriteria: ['判据三'],
+      projectKey: h.projectKey,
+      slug: 'alpha',
+      title: 'B',
+      type: 'coding-feature',
+    })
+    seedLink(h, t.taskId, 'link-sess')
+    seedRecord(h, t.taskId, { verb: 'submit', sessionId: 'rec-sess' })
+    const detail = await taskDetail(
+      { db: h.db, resolveWsPath: () => '.' },
+      { projectKey: h.projectKey, taskId: t.taskId },
+    )
+    const cards = await listTasks(h.verbDeps, {
+      projectKey: h.projectKey,
+      slug: 'alpha',
+    })
+    const card = cards.find((c) => c.localId === t.localId)!
+    expect(card.acceptanceCriteria).toEqual(detail.acceptanceCriteria)
+    const cardSessionIds = card.sessionIds ?? []
+    expect([...cardSessionIds].sort()).toEqual(
+      [...new Set(detail.sessions.map((s) => s.sessionId))].sort(),
+    )
+    const silentCard = cards.find((c) => c.localId === silent.localId)!
+    expect(silentCard.acceptanceCriteria).toEqual(['判据三'])
+    // 无会话任务（无 links 无 records.session_id）——sessionIds 键缺席
+    expect('sessionIds' in silentCard).toBe(false)
+    const graph = await taskGraph(h.verbDeps, {
+      projectKey: h.projectKey,
+      slug: 'alpha',
+    })
+    const graphCard = graph.tasks.find((c) => c.localId === t.localId)!
+    expect(graphCard.acceptanceCriteria).toEqual(detail.acceptanceCriteria)
+    expect([...(graphCard.sessionIds ?? [])].sort()).toEqual(
+      [...cardSessionIds].sort(),
+    )
+  })
+
   it('taskStats：total/byStatus 零计数态含 0 键 + unmetPending/gatedPending 同 scope 口径', async () => {
     await addTask(h.verbDeps, {
       acceptanceCriteria: ['验收判据'],

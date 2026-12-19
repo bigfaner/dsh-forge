@@ -87,6 +87,10 @@ export interface TaskCard {
   readonly actualDurationMs?: number
   readonly prerequisites: readonly TaskPrerequisiteSummary[]
   readonly sessionCount: number
+  /** 任务定义侧判据文本（与 TaskDetail.acceptanceCriteria 同源同形；无判据键缺席） */
+  readonly acceptanceCriteria?: readonly string[]
+  /** 挂接会话 id 集（links ∪ records 去重——sessionCount 同集合；升序稳定；无会话键缺席） */
+  readonly sessionIds?: readonly string[]
   /** fix 链源自然键（fix 源标——非 fix 任务缺席） */
   readonly sourceTask?: TaskRef
   /** run-dag 判别面终态（slug 容器——source_kind 判别词退役，容器即 slug） */

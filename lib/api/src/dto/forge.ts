@@ -245,6 +245,10 @@ export interface TaskCard {
   prerequisites: TaskPrerequisiteSummary[]
   /** 挂接会话计数（links ∪ records 双源去重） */
   sessionCount: number
+  /** 任务定义侧判据文本（与 TaskDetail.acceptanceCriteria 同源同形——即其顶层判据清单；list/graph 水化携带，无判据键缺席）。同名异义互指同 TaskRecordEntry.acceptanceCriteria 口径。 */
+  acceptanceCriteria?: string[]
+  /** 挂接会话 id 集（links ∪ records 双源去重——sessionCount 同一集合；升序稳定；无会话键缺席）。 */
+  sessionIds?: string[]
   /** fix 链源自然键（fix 源标；非 fix 任务缺省） */
   sourceTask?: TaskRef
   /**
