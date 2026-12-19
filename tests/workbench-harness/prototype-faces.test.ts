@@ -1,4 +1,4 @@
-// 原型对照投影逐字段相等测试（disc-10）：prototype-faces 时间线 / checkpointRead 投影
+// 原型对照投影逐字段相等测试：prototype-faces 时间线 / checkpointRead 投影
 // 必须从 fixtures/prototype-dataset.ts 结构化推导（禁对时间线文本做正则反推），
 // 且投影内容与 design/prototype/index.html renderSecRetro 的渲染文本一致。
 // 期望值全部为字面量（按原型 renderSecRetro 规则逐行抄录），禁从被测实现派生。

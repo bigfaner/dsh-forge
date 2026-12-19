@@ -1,4 +1,4 @@
-// 里程碑详情真实形态回归锚（bug 3fa59572 ④ / b3074655）：真实登记册副本 M2 的
+// 里程碑详情真实形态回归锚：真实登记册副本 M2 的
 // milestoneDetail DTO 形态（UUID 里程碑、判据文本直出、对齐全 uncovered、所挂 Spec
 // 带 Goal AC）经真实页面流（Roadmap 展开 → 里程碑卡 → useMilestoneModal →
 // MilestoneModal 投影）端到端呈装——左栏判据文本与「未覆盖」、右栏所挂 Spec，
@@ -13,8 +13,6 @@ const CRITERIA = [
   '工作台跟随项目列表当前绑定的项目，项目概览展示 Roadmap 与里程碑的简介状态和 AC、Spec 列表、需关注与缺陷列表。',
   '可深入查看任一 Spec 的基本信息与关联文档、Goal、任务执行态与 Spec 级复盘，全程不触发页面级切换。',
 ]
-
-const EVIDENCE_DIR = '.forge/tmp/m2-evidence/disc-27'
 
 test('里程碑详情浮层（真实形态）：页面流打开、判据文本直出、全条未覆盖、所挂 Spec 在列、零 UUID 暴露', async ({
   page,
@@ -46,9 +44,12 @@ test('里程碑详情浮层（真实形态）：页面流打开、判据文本�
     UUID_SHAPE,
   )
 
-  // 真机截图留证（真实形态数据经真实页面流的浮层呈装）
+  // 真机截图留证（真实形态数据经真实页面流的浮层呈装）——落 Playwright 输出目录，
+  // 不覆写 git 外取证归档（归档以卡交付时一次性落盘为准）
   await page.screenshot({
-    path: `${EVIDENCE_DIR}/milestone-detail-realshape-${testInfo.project.name}.png`,
+    path: testInfo.outputPath(
+      `milestone-detail-realshape-${testInfo.project.name}.png`,
+    ),
     fullPage: true,
   })
 })

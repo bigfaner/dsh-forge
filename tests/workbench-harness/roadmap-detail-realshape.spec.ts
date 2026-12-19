@@ -1,4 +1,4 @@
-// 真实形态 UUID 数据的详情浮层断言（bug a129ab9b 回归锚）：左栏逐条判据文本、
+// 真实形态 UUID 数据的详情浮层断言：左栏逐条判据文本、
 // 不暴露 UUID 内部 id、承载判定正确（被指向不标「未承载」）。
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -37,9 +37,11 @@ test('Roadmap 详情浮层（真实形态 UUID）：判据文本直出、零 UUI
   await expect(modal.locator('[data-dswf-rmd-un-carried]')).toHaveCount(1)
   await expect(modal).toContainText('AC 清单与承载里程碑')
 
-  // 真机截图留证（bug a129ab9b 修复后形态——判据文本 + 承载连线）
+  // 真机截图留证（判据文本 + 承载连线）——落 Playwright 输出目录，不覆写 git 外取证归档
   await page.screenshot({
-    path: `.forge/tmp/m2-evidence/disc-21/roadmap-detail-realshape-${testInfo.project.name}.png`,
+    path: testInfo.outputPath(
+      `roadmap-detail-realshape-${testInfo.project.name}.png`,
+    ),
     fullPage: true,
   })
 })

@@ -2758,7 +2758,7 @@ test('关联文档树取证截图：双主题落 .forge/tmp/m2-evidence/23/', as
   await control(page, 'theme', 'light').click()
 })
 
-// ── 详情页关联文档树装配（disc-15）：基本信息卡右栏不再是空占位——
+// ── 详情页关联文档树装配：基本信息卡右栏不再是空占位——
 // 树在卡内渲染、点目录展开/收起、卡头计数、点文件经 D6 打开缝回调 ──
 async function openSpecDetailDocs(page: Page): Promise<void> {
   await page.goto('/')

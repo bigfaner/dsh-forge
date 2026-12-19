@@ -1,6 +1,6 @@
 // 缺陷块读失败不循环——独立壳真浏览器取证（fixture 模式，真实页面装配 + 真实 hooks）：
 // workbenchPage 持续失败时调用次数有界（不随帧/重渲染增长），失败落「暂不可用 + 重试」态，
-// 点重试恰好再读一次，成功即恢复（请求风暴回归钉——disc-30）。
+// 点重试恰好再读一次，成功即恢复（请求风暴回归钉）。
 import { expect, test } from '@playwright/test'
 
 const FRAME = '[data-dswf-workbench-frame]'

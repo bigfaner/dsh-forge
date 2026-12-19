@@ -551,11 +551,11 @@ const SWIM_TASKS: readonly TaskCard[] = [
   }),
 ]
 
-// AC 连线场景（任务 16）：行内展开/收起任务详情 + 详情内会话三态（运行中可点开该会话、
+// AC 连线场景：行内展开/收起任务详情 + 详情内会话三态（运行中可点开该会话、
 // 已结束与不可用不可点）；打开会话动作记录到状态条（所见即所得）。DAG/泳道视图 = 任务 18
 // 真实视图（lib layoutDag / swimColumnsOf 布局），消费本卡下发的 openTask 回调 +
 // openTaskFromKeyboard 键序（回车/空格同等触发打开任务详情浮层）。
-// 延迟读面（disc-26）：?delayed=1 时夹具数据挂载后异步到达——复现真机「数据异步到达后连线不出现」
+// 延迟读面：?delayed=1 时夹具数据挂载后异步到达——复现真机「数据异步到达后连线不出现」
 // 的时序（挂载时无数据，随后到达）。到货状态经 data-dswf-fx-delay-loaded 锚暴露（所见即所得）。
 const DELAYED_QUERY = harnessQuery.get('delayed') === '1'
 const DELAYED_DATA_MS = 400
@@ -798,7 +798,7 @@ function SpecDetailScenario(): ReactElement {
   )
 }
 
-// 详情页关联文档树场景（disc-15）：SpecDetail 装配层喂入 docTree 读面夹具——
+// 详情页关联文档树场景：SpecDetail 装配层喂入 docTree 读面夹具——
 // 基本信息卡右栏不再是空占位；点文件行经 D6 打开缝回调记录到状态条（所见即所得）。
 function SpecDetailDocsScenario(): ReactElement {
   const [opened, setOpened] = useState('')
@@ -1585,7 +1585,7 @@ const RM_DETAIL_MILESTONES = [
   },
 ] as const
 
-// 真实登记册形态（bug a129ab9b 复现形态——Desktop dsh-forge forge-workbench Roadmap 抽样）：
+// 真实登记册形态（Desktop dsh-forge forge-workbench Roadmap 抽样实测）：
 // AC 条目 id 为 UUID，里程碑条目携带 address 指向 roadmap AC id（读面补全后形态）。
 const RM_REAL_ACS = [
   {

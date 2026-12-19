@@ -1,4 +1,4 @@
-// 数据异步到达后连线不出现（disc-26 / bug 3fa59572 ②③）：?delayed=1 延迟读面复现真机时序
+// 数据异步到达后连线不出现：?delayed=1 延迟读面复现真机时序
 // ——挂载时无数据，随后到达；连线应出现且窗口（容器宽度）尺寸变化时重画。禁 window 监听，
 // 断言锚一律 data-dswf-* 稳定属性。
 import { expect, test } from '@playwright/test'

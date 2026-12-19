@@ -126,7 +126,7 @@ function sleep(ms: number): Promise<void> {
   })
 }
 
-// ── follow 帧风暴与 RPC 计数夹具（disc-22 性能取证——替身只落测试目录）────────────────
+// ── follow 帧风暴与 RPC 计数夹具（性能取证——替身只落测试目录）────────────────
 // 帧推送：pendingFrames 计数 + 单 waiter——pushFixtureFrames(n) 把 n 帧排入两个 follow 流
 //（specs/tasks 同队列）；RPC 计数：包一层计时读面；延迟覆盖：setFixtureReadDelay 供测试
 // 制造「帧在在途读未返回时到达」的密集场景。
@@ -153,7 +153,7 @@ declare global {
 
 const rpcRows: FixtureRpcRow[] = []
 const readDelayOverride = new Map<string, number>()
-// ?bugs-fail=1：夹具 bugs 读面自挂载起持续失败（请求风暴取证——disc-30）
+// ?bugs-fail=1：夹具 bugs 读面自挂载起持续失败（请求风暴取证；开关语义登记见本目录 README）
 const BUGS_FAIL_QUERY =
   typeof globalThis.location === 'object' && globalThis.location !== null
     ? new URLSearchParams(globalThis.location.search).get('bugs-fail') === '1'
@@ -222,7 +222,7 @@ if (typeof window !== 'undefined') {
   }
 }
 
-// ── 真实 wire 形态夹具（disc-26）：宿主 forgeTasks.detail 的 records 不带 acceptanceCriteria，
+// ── 真实 wire 形态夹具：宿主 forgeTasks.detail 的 records 不带 acceptanceCriteria，
 // 判据在 detail 出参顶层（lib-api dto/forge 契约类型同形，satisfies 不手写镜像）。
 // ?wire-shape=real 开启；?delayed=1 时读面延迟 400ms 到达，复现「挂载时无数据、随后到达」时序。
 // 键集对账形态（wire-captures.test.ts）：expert/priority/sourceTask 等宿主恒出键不可删——
@@ -401,9 +401,8 @@ export function fixtureHandles(): WorkbenchHandles {
           },
         ],
       }),
-      // 真实形态回归锚（bug 3fa59572 ④ / b3074655）：真实登记册副本 M2 实测 DTO 形态——
-      // UUID 里程碑、判据文本直出（无 address）、对齐判定全 uncovered、所挂 Spec 带
-      // Goals/AC 全文。真实取证 .forge/tmp/m2-evidence/disc-27/rpc-milestoneDetail.json。
+      // 真实形态回归锚：真实登记册副本 M2 实测 DTO 形态——UUID 里程碑、判据文本直出
+      //（无 address）、对齐判定全 uncovered、所挂 Spec 带 Goals/AC 全文。
       milestoneDetail: async () => ({
         milestoneId: '192a1bc6-f729-40f0-b8e0-b85f7ca47a67',
         roadmapSlug: 'forge-workbench',

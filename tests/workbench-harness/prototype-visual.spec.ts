@@ -865,8 +865,8 @@ const SEGMENTS: readonly SegmentDef[] = [
         .click()
       await shell.waitForSelector('[data-dswf-goal-pane="wires"]')
       // 导航点击的落点坐标在详情渲染后可能落在 AC 行下（浏览器对静止光标下的新内容派发
-      // mouseover）——截图前的悬停残影不是加载态（bug 84dba8db「默认 pin」实为残影，
-      // 状态机初始为空、移出即还原，探针 .forge/tmp/m2-evidence/fix-11/probe-hover.mjs 留证）；
+      // mouseover）——截图前的悬停残影不是加载态（「默认 pin」实为残影，
+      // 状态机初始为空、移出即还原）；
       // 移到中性位后截图，加载态无 .is-active / .is-peer，与原型一致。
       await page.mouse.move(0, 0)
       return undefined
