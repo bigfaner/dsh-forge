@@ -562,32 +562,34 @@ async function loadSpecTasks(
   criteriaByTask: Map<string, readonly string[]>
   sessionsByTask: Map<string, readonly string[]>
 }> {
-  const tasks = await readViaFace(
-    handles?.tasks,
-    'forgeTasks.list',
-    handles?.diag,
-    pid,
-    async (face) => {
-      try {
-        return await face.list({ projectId: pid, slug: target })
-      } catch {
-        return []
-      }
-    },
-  )
-  const edges = await readViaFace(
-    handles?.tasks,
-    'forgeTasks.graph',
-    handles?.diag,
-    pid,
-    async (face) => {
-      try {
-        return await face.graph({ projectId: pid, slug: target })
-      } catch {
-        return []
-      }
-    },
-  )
+  const [tasks, edges] = await Promise.all([
+    readViaFace(
+      handles?.tasks,
+      'forgeTasks.list',
+      handles?.diag,
+      pid,
+      async (face) => {
+        try {
+          return await face.list({ projectId: pid, slug: target })
+        } catch {
+          return []
+        }
+      },
+    ),
+    readViaFace(
+      handles?.tasks,
+      'forgeTasks.graph',
+      handles?.diag,
+      pid,
+      async (face) => {
+        try {
+          return await face.graph({ projectId: pid, slug: target })
+        } catch {
+          return []
+        }
+      },
+    ),
+  ])
   // 装配期零 detail：判据与会话 id 直接取 list 行加性字段（与 TaskDetail 同源同形）
   const criteriaByTask = new Map<string, readonly string[]>()
   const sessionsByTask = new Map<string, readonly string[]>()
@@ -612,33 +614,35 @@ async function loadSpecRetro(
     | import('@dsh-forge/lib-api/dto/forge').CheckpointReadDto
     | null
 }> {
-  const timeline = await readViaFace(
-    handles?.tasks,
-    'forgeTasks.reviewTimeline',
-    handles?.diag,
-    pid,
-    async (face) => {
-      try {
-        return (await face.reviewTimeline({ projectId: pid, slug: target }))
-          .entries
-      } catch {
-        return []
-      }
-    },
-  )
-  const checkpointRead = await readViaFace(
-    handles?.tasks,
-    'forgeTasks.checkpointRead',
-    handles?.diag,
-    pid,
-    async (face) => {
-      try {
-        return await face.checkpointRead({ projectId: pid, slug: target })
-      } catch {
-        return null
-      }
-    },
-  )
+  const [timeline, checkpointRead] = await Promise.all([
+    readViaFace(
+      handles?.tasks,
+      'forgeTasks.reviewTimeline',
+      handles?.diag,
+      pid,
+      async (face) => {
+        try {
+          return (await face.reviewTimeline({ projectId: pid, slug: target }))
+            .entries
+        } catch {
+          return []
+        }
+      },
+    ),
+    readViaFace(
+      handles?.tasks,
+      'forgeTasks.checkpointRead',
+      handles?.diag,
+      pid,
+      async (face) => {
+        try {
+          return await face.checkpointRead({ projectId: pid, slug: target })
+        } catch {
+          return null
+        }
+      },
+    ),
+  ])
   return { timeline, checkpointRead }
 }
 
@@ -656,16 +660,18 @@ export function useSpecDetailRead(
     followKey: 'specs',
     load: async (pid) => {
       const target = slug ?? ''
-      const spec = await readViaFace(
-        handles?.specs,
-        'forgeSpecs.detail',
-        handles?.diag,
-        pid,
-        (face) => face.detail({ projectId: pid, slug: target }),
-      )
-      const docs = await loadSpecDocs(handles, pid, target)
-      const taskData = await loadSpecTasks(handles, pid, target)
-      const retro = await loadSpecRetro(handles, pid, target)
+      const [spec, docs, taskData, retro] = await Promise.all([
+        readViaFace(
+          handles?.specs,
+          'forgeSpecs.detail',
+          handles?.diag,
+          pid,
+          (face) => face.detail({ projectId: pid, slug: target }),
+        ),
+        loadSpecDocs(handles, pid, target),
+        loadSpecTasks(handles, pid, target),
+        loadSpecRetro(handles, pid, target),
+      ])
       return {
         spec,
         docs,

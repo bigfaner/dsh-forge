@@ -7,11 +7,16 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { WorkbenchDiagPayload, WorkbenchHandles } from './faces.js'
+import type {
+  WorkbenchDiagPayload,
+  WorkbenchHandles,
+  WorkbenchSpecDetailDto,
+} from './faces.js'
 import {
   useRoadmapItems,
   useBlockRead,
   useAttentionDomains,
+  useSpecDetailRead,
   normalizeProjectId,
   FOLLOW_FRAME_DEBOUNCE_MS,
 } from './hooks.js'
@@ -910,6 +915,95 @@ describe('useBlockRead（同 face 共享一路 follow 流 + 变化帧尾随去�
       await vi.advanceTimersByTimeAsync(FOLLOW_FRAME_DEBOUNCE_MS)
     })
     expect(loadCalls).toBe(2)
+    probe.unmount()
+  })
+})
+
+describe('useSpecDetailRead（Spec 详情装配四段并行）', () => {
+  it('detail 挂起期间 docs/tasks/retro 各段读面已并行发出（修前串行 = 各段 0 次）', async () => {
+    const calls = {
+      specDetail: 0,
+      docTree: 0,
+      list: 0,
+      graph: 0,
+      reviewTimeline: 0,
+      checkpointRead: 0,
+    }
+    const gate = deferred<WorkbenchSpecDetailDto>()
+    const handles: WorkbenchHandles = {
+      ...BASE_HANDLES,
+      specs: {
+        ...BASE_HANDLES.specs,
+        follow: async function* (): AsyncGenerator<{ seq?: number }> {},
+        detail: async () => {
+          calls.specDetail += 1
+          return await gate.promise
+        },
+        docTree: async () => {
+          calls.docTree += 1
+          return {
+            root: [],
+            registered: 0,
+            dangling: 0,
+            countLabel: '0 篇在册 · 0 篇悬空',
+          }
+        },
+      },
+      tasks: {
+        ...BASE_HANDLES.tasks,
+        follow: async function* (): AsyncGenerator<{ seq?: number }> {},
+        list: async () => {
+          calls.list += 1
+          return []
+        },
+        graph: async () => {
+          calls.graph += 1
+          return []
+        },
+        reviewTimeline: async () => {
+          calls.reviewTimeline += 1
+          return { entries: [] }
+        },
+        checkpointRead: async () => {
+          calls.checkpointRead += 1
+          return await BASE_HANDLES.tasks.checkpointRead()
+        },
+      },
+    }
+    const probe = mountProbe(() => {
+      const state = useSpecDetailRead(handles, 'p1', 'spec-a', true)
+      return state.phase
+    })
+    await act(async () => {})
+    expect(calls.specDetail).toBe(1)
+    expect(calls.docTree).toBe(1)
+    expect(calls.list).toBe(1)
+    expect(calls.graph).toBe(1)
+    expect(calls.reviewTimeline).toBe(1)
+    expect(calls.checkpointRead).toBe(1)
+    probe.unmount()
+  })
+
+  it('任一段读面缺席 = unavailable 降级，不影响其余段已发出（并行失败语义与串行一致）', async () => {
+    diagLog.length = 0
+    const handles: WorkbenchHandles = {
+      ...BASE_HANDLES,
+      diag: (p) => diagLog.push(p.event),
+      specs: {
+        ...BASE_HANDLES.specs,
+        follow: async function* (): AsyncGenerator<{ seq?: number }> {},
+        detail: async () => {
+          throw new Error('specs detail 失败')
+        },
+      },
+    }
+    const probe = mountProbe(() => {
+      const state = useSpecDetailRead(handles, 'p1', 'spec-a', true)
+      return state.phase
+    })
+    await act(async () => {})
+    expect(probe.text()).toBe('unavailable')
+    expect(diagLog).toContain(READ_FAILED_EVENT)
     probe.unmount()
   })
 })
