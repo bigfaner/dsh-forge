@@ -1,6 +1,6 @@
 // 单测 + 修复面：安装通道单源（forgeInstallSource 三态）+
 // 陈旧 CAS 副本守卫（staleVirtualStoreCopies）——纯 fs 夹具自证，判据正反双向。
-// 契约锚 = proposals/plugin-forge-combo/issues//findings.md（037 轮②定谳：
+// 契约锚 = proposals/plugin-forge-combo/issues/findings.md（037 轮②定谳：
 // pnpm file: 虚拟 store CAS 键按源路径编码，worktree 稳定路径逐代命中同键陈旧副本）
 // + （039 轮定谳：link: add 不装 link 目标依赖闭包——发布树聚合源在
 // profile 侧五件零物化，npm 通道安装源必须为闭包物化副本）。

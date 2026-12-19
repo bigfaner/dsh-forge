@@ -23,7 +23,7 @@
 //       e2e 黑盒不可直读——占用归属以 AN-1/主体锚组合 DOM 代理判定（契约 AN-4
 //       「registrant + DOM 锚双证」的 e2e 可达半面；registrant 直读面归单元层
 //       dock-tabs-dual-form.test 持有）。
-// [ 锚调和 2026-11-18] 主体代理锚 data-dswf-ov-featurepage 退役——
+// [锚调和 2026-11-18] 主体代理锚 data-dswf-ov-featurepage 退役——
 //       feature 消费门已退役（overview-model.ts 单测钉死，2026-11-14
 //       用户裁定消费面退场，默认子 tab = tasks，FeaturesTab 不再默认渲染）。
 //       AN-4 DOM 代理半面改锚 data-dswf-ov-sticky（project OverviewFrame sticky 条——
@@ -31,11 +31,11 @@
 // 修复面（会话绑定开户 + 概览自解析缝 + ledger 归属径）随本
 //       锚承载同一「project 拥有 body」语义断言，断言强度不降（容器在座 + 唯一 +
 //       AC 段 + tab 唯一 + 零 pageerror 全保留）。
-// [ 形态判定词汇 2026-11-18] 运行期装卸驱动移植后各形态判定统一：
+// [形态判定词汇 2026-11-18] 运行期装卸驱动移植后各形态判定统一：
 //       集成形态 = sticky 在座 + AN-2 在座 + tab 唯一；task-loop 单装 = wrap 在座 +
 //       sticky/AN-2 双缺席；project 单装 = sticky 在座 + task-loop 专属残段锚（AN-2/chip/row）缺席。
 //       （wrap 两形态均在座——独立 body 消失断言以 sticky 唯一承载，同 INV-A2 口径。）
-// [ 残段判据判别性 2026-11-18] 修口——project 单装「task-loop 残段」
+// [残段判据判别性 2026-11-18] 修口——project 单装「task-loop 残段」
 //       判据弃共用锚 data-dswl-ov-wrap（task-loop overview-tab.tsx:84 与 project
 //       OverviewTab.tsx:224 均渲染；project 单装 wrap=1 属 project 自有概览根，作判据即假红，
 //       1.13/007 轮 r1 定谳 + cdp/w113-ct56-wrapforensic.mjs 归属取证）。改锚 task-loop

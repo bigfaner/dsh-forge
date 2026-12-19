@@ -240,8 +240,7 @@ function exemptionSelfCheckViolations(
   ]
   return (
     declared
-      // 路径级豁免（如 /acAlignment）覆盖子树键路径——前缀授信
-      // 路径级豁免（如 /acAlignment）覆盖子树键路径——前缀授信
+      // 路径级豁免（如 /acAlignment）覆盖子树键路径——前缀授信：
       .filter(
         (entry) =>
           ![...raw.violationKeyPaths].some(

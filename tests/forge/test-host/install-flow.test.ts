@@ -740,7 +740,7 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
     }
     expect(
       payload.pid,
-      '实例 pid = 宿主后代（非启动器 pid 424242—— 缺陷 A）',
+      '实例 pid = 宿主后代（非启动器 pid 424242——缺陷 A）',
     ).toBe(424999)
     expect(payload.port, 'state 端口 = 自选固定端口').toBe(FIXED_PORT)
     // 启动 argv 含自选端口（身份核销判据：命令行含实例端口）
@@ -891,7 +891,7 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
     expect(state?.port).toBe(FIXED_PORT)
   })
 
-  it(' 缺陷 A 反例：启动器无存活后代 → upOne 非零退出、说明原因、不写 state，且回收本次启动的进程树', async () => {
+  it('缺陷 A 反例：启动器无存活后代 → upOne 非零退出、说明原因、不写 state，且回收本次启动的进程树', async () => {
     const { root, worktreeRoot, sourceHome } = makeUpFixture()
     const fakePack = fakeAssemble()
     const fakeExec = execFileMaterializing()

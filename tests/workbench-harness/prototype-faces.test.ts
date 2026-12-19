@@ -347,7 +347,7 @@ describe('壳侧行文本 vs 原型渲染文本', () => {
     expect(retroEntryTextOf(fixCreate)).toBe('fix-1 创建修复任务')
   })
 
-  it('阻塞行台账文本经 blockedReason/rootCause 投影（与原型 sub 行同源）；行文本模板差为壳实现偏（台账 673ce378）', async () => {
+  it('阻塞行台账文本经 blockedReason/rootCause 投影（与原型 sub 行同源）；行文本模板差为壳实现偏——壳侧文案偏离原型行模板即红', async () => {
     const entries = await timeline()
     const blocked = entries.find(
       (e) => e.kind === 'settlement' && e.result === 'blocked',

@@ -222,7 +222,7 @@ test('@project-e2e @list-parity CT-J3-G3 rename：行内改名生效 + 非法输
     : `${original}-j3`
   await renameInput.fill(renamed)
   await renameInput.press('Enter')
-  // Output：行内改名生效（合法路径——精确标题比对， 修订：原 toContainText 存在子串歧义）
+  // Output：行内改名生效（合法路径——精确标题比对。修订：原 toContainText 存在子串歧义）
   await expect(
     page.locator('[data-dswf-project] .dswf-sidebar-project-title').first(),
     'CT-J3-G3 O-renamed-synced：改名后面板行标题=新名',

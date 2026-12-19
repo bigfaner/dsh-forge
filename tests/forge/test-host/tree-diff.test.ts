@@ -1,4 +1,4 @@
-// 快照比对单测（test-host-toolchain ——二-15 源 home 三块采集面 + treeDiff 通用比对）。
+// 快照比对单测（test-host-toolchain 二-15——源 home 三块采集面 + treeDiff 通用比对）。
 // 源 home 快照范围 = profiles/web 递归清单+mtime、forge 数据库主文件 mtime（-wal/-shm/
 // -journal 旁车不计）、顶层目录清单；范围外路径（sessions / storages / 旁车 / bak）的
 // 变动不报，范围内变动照报。反例注入留痕（断言可红性门）：各反例用例把注入的变动撤销

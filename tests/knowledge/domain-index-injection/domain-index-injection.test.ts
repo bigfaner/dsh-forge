@@ -208,7 +208,7 @@ describe('CT-domain-index-injection-01 绑定注入两态（DI-G2/G3/E5）', () 
     expect(r.fire(undefined)).toBe('')
   })
 
-  it('O3 无库退场：注册库注销后（registry 行删除）动态段 text 空返（静态段全局注册不以注册为前提—— 裁决 B 侧）', async () => {
+  it('O3 无库退场：注册库注销后（registry 行删除）动态段 text 空返（静态段全局注册不以注册为前提——裁决 B 侧）', async () => {
     const r = mountScoped()
     const wsX = join(W.root, 'wsX')
     const dirX = join(wsX, '.knowledge')

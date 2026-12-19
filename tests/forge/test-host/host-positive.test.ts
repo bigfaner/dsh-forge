@@ -331,7 +331,7 @@ describe.skipIf(!REAL_MACHINE)(
       const info = parsed as InstanceInfo
       expect(info.pid, '零新进程（pid 不变）').toBe(firstUp!.pid)
       expect(info.url, '入口地址一致且含令牌').toBe(firstUp!.url)
-      // ：账本 = 本步 runCli 自己的 argvLog（复用 up 零 dsh 调用 → 账本为空），
+      // 账本 = 本步 runCli 自己的 argvLog（复用 up 零 dsh 调用 → 账本为空），
       // 不按 mtime 猜「最新文件」——第二次 up 不产生新账本，mtime 取法会读到首次 up 的账
       expect(
         pluginLinesOf(res.argvLog),

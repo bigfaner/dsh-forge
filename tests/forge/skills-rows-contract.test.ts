@@ -274,7 +274,7 @@ function providerNames(yaml: string): string[] {
 }
 
 describe('forge patch 六插行（静态直检——直写正本）', () => {
-  /** forge 自插行 id（异 id——：≠ 官方 experimental-forge-bundle 服务行 id；
+  /** forge 自插行 id（异 id——不等于官方 experimental-forge-bundle 服务行 id；
    * 用户裁定 2026-11-22 自 dshforge 改名 forge-bundle——官方同款构词） */
   const FORGE_ROW_ID = 'forge-bundle'
   it('insert 块 id 序 = expert-squad（装配序修正——builtin-redistribution 裁决②）+ forge-bundle（forge 壳异 id）+ 四件，name = @dsh-forge/<pkg>', () => {

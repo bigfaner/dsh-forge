@@ -6,7 +6,7 @@
 // 观察面注记：profile forge = dsh-base 背板（无 web UI——CT-NPM-01 State）——
 // CT-NPM-03 client 半侧的全量双查在 desktop 通道（CT-DISK-02，同安装物同机械）承载；
 // 本 spec 以（a）forge 组合器条目直挂物化锚 +（b）CLI 冷启动零缺席装配两条机械锚取证
-// server 侧（闭包解析锚运行期冷启动装载——：不锁包管理器物化布局），
+// server 侧（闭包解析锚在运行期冷启动装载时核销——不锁包管理器物化布局），
 // web 校准轮（FORGE_COMBO_WEB_LOOP=1）补 HTTP 取件观察（journey 环境锚：校准轮 = dsh --profile web）。
 // 最小链交互段（CT-NPM-04 步 5/6）= 真机 agent 会话驱动——收口执行体完成交互后，spec 经
 // FORGE_COMBO_NPM_PROJECT_KEY 指认已注册项目键，机械断言共库双前缀分表与 config 落点。
@@ -164,7 +164,7 @@ test.describe('forge-npm-profile-minchain（旅程 2——CT-NPM-*）', () => {
     ).toBe(0)
 
     // State（CT-NPM-01）：profile 目录创建 + forge 组合器条目直挂物化（add 目标，
-    // 与依赖物化布局无关——：闭包解析锚运行期 CT-NPM-03，不锁布局）
+    // 与依赖物化布局无关；闭包解析锚在运行期核销 CT-NPM-03，不锁布局）
     // （Side-effect：add 后未启动宿主即检查——安装期完成，#B2）
     const nodeModules = profileNodeModules(env.dshHome, 'forge')
     const forgeEntry = installedPkgDir(nodeModules, FORGE_PKG)
@@ -200,7 +200,7 @@ test.describe('forge-npm-profile-minchain（旅程 2——CT-NPM-*）', () => {
       const bareId = bare.slice('@dsh-forge/'.length)
       expect(
         dump.stdout,
-        `dump-config 含 insert 条目 ${bare}（id: ${bareId} + 缩进 name: 行—— 序列化形状）`,
+        `dump-config 含 insert 条目 ${bare}（- id: ${bareId} + 缩进 name: 行——YAML 列表序列化形状）`,
       ).toMatch(new RegExp(`^- id: ${bareId}$\\r?\\n^  name: '${bare}'$`, 'm'))
     }
     const dbFileHits =
@@ -290,7 +290,7 @@ test.describe('forge-npm-profile-minchain（旅程 2——CT-NPM-*）', () => {
   })
 
   test('CT-NPM-03 #step-3b：删装重装幂等——发布树源重装不命中陈旧 CAS', async () => {
-    // 根因定谳面（037 轮② / issues//findings.md）：pnpm file: 依赖虚拟 store
+    // 根因定谳面（037 轮② / issues/findings.md）：pnpm file: 依赖虚拟 store
     // CAS 键按依赖源路径编码，worktree 稳定路径逐代复用同键陈旧副本（036 轮实证
     // 删 .pnpm 副本重装仍复现）。修复面 = 安装通道改发布树源（forgeInstallSource
     // 单源——一次性目录路径逐代不同，CAS 键天然逐代不同）。

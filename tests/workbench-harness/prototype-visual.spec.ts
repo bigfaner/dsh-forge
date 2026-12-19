@@ -11,7 +11,7 @@
 // 运行时隐藏 .mk 达成符列（占位回收，AC 文本列回到无达成符位置）、卡头「N/N 达成 · N 被承载」计数、
 // 锚点达成/未达成/未覆盖三态色（归一中性色，锚点本体与连线几何保留），不动原型源文件、不改容差，
 // 截图前经 computedStyle 探针断言隐藏生效并留证。仅段 8（AC 连线视图）适用。
-// 结构替代段（契约 §2.4「退到结构/几何断言的页段」）：：段 5（需关注块）跳过逐像素比对——
+// 结构替代段（契约 §2.4「退到结构/几何断言的页段」）：段 5（需关注块）跳过逐像素比对——
 // 壳侧按 spec D2 / ui-usage §5 分三域子区块、原型平铺，条目数与 AC 派生行的有无不计入差异（用户裁决
 // 2026-12-17），maxDiffPixelRatio 无法表达该规格驱动差异——改以几何/行形态断言组为验收口径
 // （块尺寸 530×388、列表区内滚、三类行行高/字号/状态点与标签位置与原型一致），探针数据取自原型页
@@ -894,7 +894,7 @@ const SEGMENTS: readonly SegmentDef[] = [
     skipIf: async (page) => {
       const tabs = page.locator("[data-dswf-goal-task-card] [role='tab']")
       return (await tabs.count()) === 0
-        ? '壳详情页未接三视图切换卡头（GoalTaskCard 仅任务弹窗接入）——实现偏，'
+        ? '壳详情页未接三视图切换卡头（GoalTaskCard 仅任务弹窗接入）——实现偏，按已知实现偏跳过'
         : null
     },
     protoPrepare: async (page) => {
@@ -931,7 +931,7 @@ const SEGMENTS: readonly SegmentDef[] = [
     skipIf: async (page) => {
       const tabs = page.locator("[data-dswf-goal-task-card] [role='tab']")
       return (await tabs.count()) === 0
-        ? '壳详情页未接三视图切换卡头（GoalTaskCard 仅任务弹窗接入）——实现偏，'
+        ? '壳详情页未接三视图切换卡头（GoalTaskCard 仅任务弹窗接入）——实现偏，按已知实现偏跳过'
         : null
     },
     protoPrepare: async (page) => {
@@ -1028,7 +1028,7 @@ test.describe('原型对照：独立壳同数据集逐页段逐像素比对', ()
         testInfo.annotations.push({
           type: 'notice',
           description:
-            '结构替代段（契约 §2.4「退到结构/几何断言的页段」）：：跳过 maxDiffPixelRatio 逐像素比对——壳侧三域子区块 vs 原型平铺、条目数与 AC 派生行有无不计入差异（用户裁决 2026-12-17），逐像素比对对该段不成立；改以几何/行形态断言组（块尺寸 530×388、列表区内滚、三类行行高/字号/状态点与标签位置）为验收口径，探针数据取自原型页同视口',
+            '结构替代段（契约 §2.4「退到结构/几何断言的页段」）：跳过 maxDiffPixelRatio 逐像素比对——壳侧三域子区块 vs 原型平铺、条目数与 AC 派生行有无不计入差异（用户裁决 2026-12-17），逐像素比对对该段不成立；改以几何/行形态断言组（块尺寸 530×388、列表区内滚、三类行行高/字号/状态点与标签位置）为验收口径，探针数据取自原型页同视口',
         })
         await attentionGeometryProbe(protoPage, shellPage, segment.snapshot)
         return
