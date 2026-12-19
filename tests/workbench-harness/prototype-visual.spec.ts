@@ -11,11 +11,11 @@
 // 运行时隐藏 .mk 达成符列（占位回收，AC 文本列回到无达成符位置）、卡头「N/N 达成 · N 被承载」计数、
 // 锚点达成/未达成/未覆盖三态色（归一中性色，锚点本体与连线几何保留），不动原型源文件、不改容差，
 // 截图前经 computedStyle 探针断言隐藏生效并留证。仅段 8（AC 连线视图）适用。
-// 结构替代段（契约 §2.4「退到结构/几何断言的页段」，fix-13 登记）：段 5（需关注块）跳过逐像素比对——
+// 结构替代段（契约 §2.4「退到结构/几何断言的页段」）：：段 5（需关注块）跳过逐像素比对——
 // 壳侧按 spec D2 / ui-usage §5 分三域子区块、原型平铺，条目数与 AC 派生行的有无不计入差异（用户裁决
 // 2026-12-17），maxDiffPixelRatio 无法表达该规格驱动差异——改以几何/行形态断言组为验收口径
 // （块尺寸 530×388、列表区内滚、三类行行高/字号/状态点与标签位置与原型一致），探针数据取自原型页
-// 同视口，test.info().annotations 带因跳过留痕，取证落 .forge/tmp/m2-evidence/fix-13/。
+// 同视口，test.info().annotations 带因跳过留痕，取证落 Playwright 输出目录。
 // 反例注入：?visual-delta=padding|tint|font 三档——逐像素段任一档开启对应页段比对即红（§8.4）；
 // 结构替代段由段内几何/行形态断言承担同款可红性（padding 改行内偏移、tint 改块底色、font 改卡头字号）。
 import { execFileSync } from 'node:child_process'
@@ -57,39 +57,29 @@ function prototypeSource(): string {
 
 const PROTO_HTML = prototypeSource()
 
-/** 字族取证落 .forge/tmp/m2-evidence/fix-3/（主检出侧，不入 git），NDJSON 逐行追加。 */
+/** 字族取证落 Playwright 输出目录（主检出侧，不入 git），NDJSON 逐行追加。 */
 function fontEvidenceFile(): string {
-  const dir = path.join(mainRepoRoot(), '.forge/tmp/m2-evidence/fix-3')
-  fs.mkdirSync(dir, { recursive: true })
-  return path.join(dir, 'font-parity.ndjson')
+  return test.info().outputPath('font-parity.ndjson')
 }
 
-/** AC 达成符隐藏取证落 .forge/tmp/m2-evidence/fix-10/（主检出侧，不入 git），NDJSON 逐行追加。 */
+/** AC 达成符隐藏取证落 Playwright 输出目录（主检出侧，不入 git），NDJSON 逐行追加。 */
 function acMarkHideEvidenceFile(): string {
-  const dir = path.join(mainRepoRoot(), '.forge/tmp/m2-evidence/fix-10')
-  fs.mkdirSync(dir, { recursive: true })
-  return path.join(dir, 'ac-mark-hide.ndjson')
+  return test.info().outputPath('ac-mark-hide.ndjson')
 }
 
-/** 需关注三类口径对齐取证落 .forge/tmp/m2-evidence/fix-12/（主检出侧，不入 git），NDJSON 逐行追加。 */
+/** 需关注三类口径对齐取证落 Playwright 输出目录（主检出侧，不入 git），NDJSON 逐行追加。 */
 function attentionAlignEvidenceFile(): string {
-  const dir = path.join(mainRepoRoot(), '.forge/tmp/m2-evidence/fix-12')
-  fs.mkdirSync(dir, { recursive: true })
-  return path.join(dir, 'attention-rows-align.ndjson')
+  return test.info().outputPath('attention-rows-align.ndjson')
 }
 
-/** 段 5 结构替代段几何探针取证落 .forge/tmp/m2-evidence/fix-13/（主检出侧，不入 git），NDJSON 逐行追加。 */
+/** 段 5 结构替代段几何探针取证落 Playwright 输出目录（主检出侧，不入 git），NDJSON 逐行追加。 */
 function attentionGeometryEvidenceFile(): string {
-  const dir = path.join(mainRepoRoot(), '.forge/tmp/m2-evidence/fix-13')
-  fs.mkdirSync(dir, { recursive: true })
-  return path.join(dir, 'attention-geometry.ndjson')
+  return test.info().outputPath('attention-geometry.ndjson')
 }
 
-/** 概览复合段需关注块屏蔽取证落 .forge/tmp/m2-evidence/fix-14/（主检出侧，不入 git），NDJSON 逐行追加。 */
+/** 概览复合段需关注块屏蔽取证落 Playwright 输出目录（主检出侧，不入 git），NDJSON 逐行追加。 */
 function attentionMaskEvidenceFile(): string {
-  const dir = path.join(mainRepoRoot(), '.forge/tmp/m2-evidence/fix-14')
-  fs.mkdirSync(dir, { recursive: true })
-  return path.join(dir, 'attention-mask.ndjson')
+  return test.info().outputPath('attention-mask.ndjson')
 }
 
 interface FontFamilyProbe {
@@ -292,7 +282,7 @@ async function acMarkHideProbe(
 /**
  * 原型页需关注块三类口径对齐（契约 §2.4「需关注块行构成（段 5）」）：原型 atts 多画的
  * AC 派生行（「AC x 未覆盖 / 任务 x 有不可对齐结算」）不属三类需求，产品不为像素对齐扩读面——
- * 对照时按三类口径过滤原型数据集并重渲染（同 fix-10 注入机制：不动原型源文件、不改容差、
+ * 对照时按三类口径过滤原型数据集并重渲染（同款注入机制：不动原型源文件、不改容差、
  * 占位随重渲染自然回收，「展开更多」分页与计数徽标随三类口径重算）。
  * 经 evaluate 字符串调页面全局（P / renderAttention 为原型经典 script 顶层绑定）。
  */
@@ -542,7 +532,7 @@ async function attentionGeometryProbe(
 }
 
 /**
- * 段 5 登记差屏蔽探针（fix-14，概览复合段）：两侧需关注块均在场（屏蔽前提）即过；NDJSON 留证。
+ * 段 5 登记差屏蔽探针（概览复合段）：两侧需关注块均在场（屏蔽前提）即过；NDJSON 留证。
  * 屏蔽本体由 toHaveScreenshot / 基线录制的 mask 选项承担（两侧同屏蔽 → 同色块，比对零贡献）。
  */
 async function attentionMaskProbe(
@@ -693,13 +683,13 @@ interface SegmentDef {
   /** AC 达成符隐藏（契约 §2.4「不呈现的内容」）：仅段 8 适用 */
   readonly hideAcMarks?: boolean
   /** 需关注三类口径对齐（契约 §2.4「需关注块行构成（段 5）」）：段 5 与概览复合段（段 1/2）适用——
-   *  复合段内的需关注块同样按三类口径过滤原型数据集（fix-14：已登记的规格驱动差不在复合段复记） */
+   * 复合段内的需关注块同样按三类口径过滤原型数据集（已登记的规格驱动差不在复合段复记） */
   readonly alignAttentionRows?: boolean
-  /** 段 5 登记差不计入（fix-14）：概览复合段（段 1/2）把需关注块区域从逐像素比对中屏蔽——
-   *  壳三域子区块 vs 原型平铺（用户裁决 2026-12-17 登记的规格驱动差）是位置性差异，行过滤注入
-   *  无法消去；按段 5「不计入差异」同一口径，两侧（壳块 + 原型块）同屏蔽，基线同口径录得 */
+  /** 段 5 登记差不计入：概览复合段（段 1/2）把需关注块区域从逐像素比对中屏蔽——
+   * 壳三域子区块 vs 原型平铺（用户裁决 2026-12-17 登记的规格驱动差）是位置性差异，行过滤注入
+   * 无法消去；按段 5「不计入差异」同一口径，两侧（壳块 + 原型块）同屏蔽，基线同口径录得 */
   readonly maskAttentionBlock?: boolean
-  /** 结构替代段（契约 §2.4「退到结构/几何断言的页段」，fix-13）：跳过逐像素比对，以几何/行形态断言组为验收口径——仅段 5 适用 */
+  /** 结构替代段（契约 §2.4「退到结构/几何断言的页段」）：跳过逐像素比对，以几何/行形态断言组为验收口径——仅段 5 适用 */
   readonly structuralOnly?: boolean
 }
 
@@ -794,7 +784,7 @@ const SEGMENTS: readonly SegmentDef[] = [
     protoPrepare: (page) => page.setViewportSize(OVERVIEW_VIEWPORT),
   },
   {
-    // 结构替代段（契约 §2.4，fix-13）：不做逐像素判定，几何/行形态断言组为验收口径
+    // 结构替代段（契约 §2.4）：不做逐像素判定，几何/行形态断言组为验收口径
     snapshot: ['prototype', 'seg-05-attention.png'].join('/'),
     protoSel: '#ga-att',
     shellSel: '[data-dswf-block-kind="attention"]',
@@ -904,7 +894,7 @@ const SEGMENTS: readonly SegmentDef[] = [
     skipIf: async (page) => {
       const tabs = page.locator("[data-dswf-goal-task-card] [role='tab']")
       return (await tabs.count()) === 0
-        ? '壳详情页未接三视图切换卡头（GoalTaskCard 仅任务弹窗接入）——实现偏，台账 673ce378'
+        ? '壳详情页未接三视图切换卡头（GoalTaskCard 仅任务弹窗接入）——实现偏，'
         : null
     },
     protoPrepare: async (page) => {
@@ -941,7 +931,7 @@ const SEGMENTS: readonly SegmentDef[] = [
     skipIf: async (page) => {
       const tabs = page.locator("[data-dswf-goal-task-card] [role='tab']")
       return (await tabs.count()) === 0
-        ? '壳详情页未接三视图切换卡头（GoalTaskCard 仅任务弹窗接入）——实现偏，台账 673ce378'
+        ? '壳详情页未接三视图切换卡头（GoalTaskCard 仅任务弹窗接入）——实现偏，'
         : null
     },
     protoPrepare: async (page) => {
@@ -1020,7 +1010,7 @@ test.describe('原型对照：独立壳同数据集逐页段逐像素比对', ()
         ).toBeGreaterThan(0)
         await attentionAlignProbe(protoPage, segment.snapshot)
       }
-      // 段 5 登记差屏蔽前提（fix-14）：复合段两侧需关注块均在场并留证，屏蔽随截图选项生效
+      // 段 5 登记差屏蔽前提：复合段两侧需关注块均在场并留证，屏蔽随截图选项生效
       if (segment.maskAttentionBlock === true) {
         await attentionMaskProbe(protoPage, shellPage, segment.snapshot)
       }
@@ -1033,17 +1023,17 @@ test.describe('原型对照：独立壳同数据集逐页段逐像素比对', ()
       await fontsReady(shellPage)
       await resetScroll(protoPage, segment.protoSel)
       await resetScroll(shellPage, segment.shellSel)
-      // 结构替代段（契约 §2.4，fix-13）：带因跳过逐像素比对，几何/行形态断言组为验收口径
+      // 结构替代段（契约 §2.4）：带因跳过逐像素比对，几何/行形态断言组为验收口径
       if (segment.structuralOnly === true) {
         testInfo.annotations.push({
           type: 'notice',
           description:
-            '结构替代段（契约 §2.4「退到结构/几何断言的页段」，fix-13 登记）：跳过 maxDiffPixelRatio 逐像素比对——壳侧三域子区块 vs 原型平铺、条目数与 AC 派生行有无不计入差异（用户裁决 2026-12-17），逐像素比对对该段不成立；改以几何/行形态断言组（块尺寸 530×388、列表区内滚、三类行行高/字号/状态点与标签位置）为验收口径，探针数据取自原型页同视口',
+            '结构替代段（契约 §2.4「退到结构/几何断言的页段」）：：跳过 maxDiffPixelRatio 逐像素比对——壳侧三域子区块 vs 原型平铺、条目数与 AC 派生行有无不计入差异（用户裁决 2026-12-17），逐像素比对对该段不成立；改以几何/行形态断言组（块尺寸 530×388、列表区内滚、三类行行高/字号/状态点与标签位置）为验收口径，探针数据取自原型页同视口',
         })
         await attentionGeometryProbe(protoPage, shellPage, segment.snapshot)
         return
       }
-      // 段 5 登记差不计入（fix-14）：概览复合段屏蔽两侧需关注块区域（基线与比对同口径）
+      // 段 5 登记差不计入：概览复合段屏蔽两侧需关注块区域（基线与比对同口径）
       const screenshotMask =
         segment.maskAttentionBlock === true
           ? [

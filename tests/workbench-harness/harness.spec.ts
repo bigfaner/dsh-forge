@@ -6,6 +6,11 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { SPEC_DOCS } from './fixtures/prototype-dataset.js'
 
+/** 取证截图落 Playwright 输出目录（test-results，不入 git），不写仓内临时目录。 */
+function evidenceFile(name: string): string {
+  return test.info().outputPath(name)
+}
+
 test.use({ viewport: { width: 2200, height: 1200 } })
 
 const FRAME = '[data-dswf-workbench-frame]'
@@ -174,7 +179,7 @@ test('≥900 并排几何：首尾块通栏、行二两列同顶、块组无横�
 // 收窄到 336px）按新判据改写，判据文本以外的行为断言逐条说明：
 // ①「块 2/3 带 data-collapsed」→「四块均无 data-collapsed」——折叠标记退役；
 // ②「块体高 < 内容高（收窄折叠生效）」→「块体高 ≥ 内容高（高内容完整呈现）」且 scrollHeight == clientHeight
-//   （不收窄即无裁剪，内滚语义由列表区承担）；
+// （不收窄即无裁剪，内滚语义由列表区承担）；
 // ③新增「块体高 ≥ 最小高度」与「列表区内滚（缺陷块列表 340px 上限内滚）」——M2 spec 堆叠判据。
 test('<900 堆叠不折叠：788 四块无折叠标记、块体不收窄且不低于最小高、列表区内滚；并排态行为不变', async ({
   page,
@@ -1431,7 +1436,6 @@ const FILTER_BTN = (kind: string) =>
   `[data-dswf-multiselect='${kind}'] > button`
 const FILTER_VALUE = (kind: string) =>
   `[data-dswf-multiselect='${kind}'] .dswf-select-value`
-const EVIDENCE_DIR = '.forge/tmp/m2-evidence/6'
 
 const ENUM_LABELS: Record<string, readonly string[]> = {
   roadmap: ['全部', '待开始', '进行中', '待验收', '已完成'],
@@ -1592,7 +1596,7 @@ test('状态枚举（AC-4）：三域选项与 forge 状态枚举逐一一致', 
   }
 })
 
-test('筛选原子双主题取证截图：浅色 / 深色落 .forge/tmp/m2-evidence/6/', async ({
+test('筛选原子双主题取证截图：浅色 / 深色落 Playwright 输出目录', async ({
   page,
 }) => {
   await page.goto('/')
@@ -1600,24 +1604,23 @@ test('筛选原子双主题取证截图：浅色 / 深色落 .forge/tmp/m2-evide
   await expect(page.locator('[data-dswf-fx-filters]')).toBeVisible()
 
   await page.screenshot({
-    path: `${EVIDENCE_DIR}/filters-light.png`,
+    path: evidenceFile('filters-light.png'),
     fullPage: true,
   })
   await control(page, 'theme', 'dark').click()
   await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
   await page.screenshot({
-    path: `${EVIDENCE_DIR}/filters-dark.png`,
+    path: evidenceFile('filters-dark.png'),
     fullPage: true,
   })
 })
 
 // ── 筛选原子（任务 7）：勾选即时刷新与保持展开、按钮定宽、MenuSurface 与按钮等宽
 // 行高 34px 与选中底色、键盘 ↑/↓/Enter/Esc、焦点移出即收起、搜索框 280px 上限与
-// 「清除全部筛选」重置；取证落 .forge/tmp/m2-evidence/7/ ──
+// 「清除全部筛选」重置；取证落 Playwright 输出目录 ──
 const FILTER_SEARCH = (kind: string) => `[data-dswf-search='${kind}']`
 const FILTER_SEARCH_RESET = (kind: string) =>
   `${FILTER_SEARCH(kind)} [data-dswf-search-reset]`
-const EVIDENCE_DIR_7 = '.forge/tmp/m2-evidence/7'
 
 async function boxOf(page: Page, selector: string): Promise<number> {
   const box = await page.locator(selector).boundingBox()
@@ -1811,7 +1814,7 @@ test('搜索框（AC-3/AC-4）：官方 Input 包裹、宽上限 280px、输入�
   await expect(page.locator(FILTER_SEARCH_RESET('roadmap'))).toHaveCount(0)
 })
 
-test('筛选原子（任务 7）双主题取证截图：浅色 / 深色落 .forge/tmp/m2-evidence/7/', async ({
+test('筛选原子（任务 7）双主题取证截图：浅色 / 深色落 Playwright 输出目录', async ({
   page,
 }) => {
   await page.goto('/')
@@ -1822,22 +1825,21 @@ test('筛选原子（任务 7）双主题取证截图：浅色 / 深色落 .forg
   await page.locator(FILTER_SEARCH('roadmap') + ' input').fill('rm')
 
   await page.screenshot({
-    path: `${EVIDENCE_DIR_7}/filters-light.png`,
+    path: evidenceFile('filters-light.png'),
     fullPage: true,
   })
   await control(page, 'theme', 'dark').click()
   await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
   await page.screenshot({
-    path: `${EVIDENCE_DIR_7}/filters-dark.png`,
+    path: evidenceFile('filters-dark.png'),
     fullPage: true,
   })
 })
 
 // 概览三行四块（任务 10）取证：布局骨架双主题 × 并排/堆叠截图落盘；
 // 依赖真实布局引擎的几何断言（388/388/444、单滚动条、堆叠统计栏位次）归任务 28 的 Playwright。
-const OVERVIEW_EVIDENCE_DIR = '.forge/tmp/m2-evidence/10'
 
-test('概览三行四块取证截图：双主题 × 并排/堆叠落 .forge/tmp/m2-evidence/10/', async ({
+test('概览三行四块取证截图：双主题 × 并排/堆叠落 Playwright 输出目录', async ({
   page,
 }) => {
   await page.goto('/')
@@ -1854,7 +1856,7 @@ test('概览三行四块取证截图：双主题 × 并排/堆叠落 .forge/tmp/
     'side-by-side',
   )
   await page.screenshot({
-    path: `${OVERVIEW_EVIDENCE_DIR}/overview-side-by-side-light.png`,
+    path: evidenceFile('overview-side-by-side-light.png'),
   })
 
   await control(page, 'width', '788').click()
@@ -1863,28 +1865,27 @@ test('概览三行四块取证截图：双主题 × 并排/堆叠落 .forge/tmp/
     'stacked',
   )
   await page.screenshot({
-    path: `${OVERVIEW_EVIDENCE_DIR}/overview-stacked-light.png`,
+    path: evidenceFile('overview-stacked-light.png'),
   })
 
   await control(page, 'theme', 'dark').click()
   await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
   await page.screenshot({
-    path: `${OVERVIEW_EVIDENCE_DIR}/overview-stacked-dark.png`,
+    path: evidenceFile('overview-stacked-dark.png'),
   })
 
   await control(page, 'width', '1440').click()
   await page.screenshot({
-    path: `${OVERVIEW_EVIDENCE_DIR}/overview-side-by-side-dark.png`,
+    path: evidenceFile('overview-side-by-side-dark.png'),
   })
   await control(page, 'theme', 'light').click()
 })
 
 // ── Spec 详情三卡装配壳 + 基本信息卡（任务 22）：三卡顺序与零独立小节标题、
 // 248px 固定高、54% 两栏、6+2 格排列与格边框分隔线、标题同款式不加粗、
-// 不显示文档路径与代码落位；双主题取证截图落 .forge/tmp/m2-evidence/22/ ──
+// 不显示文档路径与代码落位；双主题取证截图落 Playwright 输出目录 ──
 const SPEC_DETAIL = '[data-dswf-spec-detail]'
 const BI = '[data-dswf-bi]'
-const BI_EVIDENCE_DIR = '.forge/tmp/m2-evidence/22'
 
 test('Spec 详情三卡自上而下：基本信息、目标与任务、复盘；卡间零独立小节标题', async ({
   page,
@@ -2139,32 +2140,31 @@ test('基本信息字段值：slug 等宽 12px、状态与档位胶囊、AC 条�
   await expect(page.locator('[data-dswf-bi-docs]')).toContainText('关联文档')
 })
 
-test('基本信息卡取证截图：双主题 × 并排/堆叠落 .forge/tmp/m2-evidence/22/', async ({
+test('基本信息卡取证截图：双主题 × 并排/堆叠落 Playwright 输出目录', async ({
   page,
 }) => {
   await page.goto('/')
   await control(page, 'blocks', 'spec-detail').click()
   await expect(page.locator(SPEC_DETAIL)).toBeVisible()
 
-  await page.screenshot({ path: `${BI_EVIDENCE_DIR}/spec-detail-light.png` })
+  await page.screenshot({ path: evidenceFile('spec-detail-light.png') })
   await control(page, 'width', '788').click()
   await page.screenshot({
-    path: `${BI_EVIDENCE_DIR}/spec-detail-stacked-light.png`,
+    path: evidenceFile('spec-detail-stacked-light.png'),
   })
   await control(page, 'theme', 'dark').click()
   await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
   await page.screenshot({
-    path: `${BI_EVIDENCE_DIR}/spec-detail-stacked-dark.png`,
+    path: evidenceFile('spec-detail-stacked-dark.png'),
   })
   await control(page, 'width', '1440').click()
-  await page.screenshot({ path: `${BI_EVIDENCE_DIR}/spec-detail-dark.png` })
+  await page.screenshot({ path: evidenceFile('spec-detail-dark.png') })
   await control(page, 'theme', 'light').click()
 })
 
 // ── 复盘卡（任务 24）：左右两栏、卡体 560px 上限、竖线贯通、原地展开、阻塞/缺陷标签、
-// 指标计数；双主题取证截图落 .forge/tmp/m2-evidence/24/ ──
+// 指标计数；双主题取证截图落 Playwright 输出目录 ──
 const RETRO = '[data-dswf-retro]'
-const RETRO_EVIDENCE_DIR = '.forge/tmp/m2-evidence/24'
 
 async function openRetro(page: Page): Promise<void> {
   await page.goto('/')
@@ -2363,22 +2363,19 @@ test('右栏指标（AC-5）：四项硬指标与流程计数两组四格；无�
   expect(retroText, '首版不呈现「动态追加」').not.toContain('动态追加')
 })
 
-test('复盘卡取证截图：双主题落 .forge/tmp/m2-evidence/24/', async ({
-  page,
-}) => {
+test('复盘卡取证截图：双主题落 Playwright 输出目录', async ({ page }) => {
   await openRetro(page)
   await page.locator("[data-dswf-retro-ev='1']").click()
   await expect(page.locator('[data-dswf-retro-detail]')).toHaveCount(1)
-  await page.screenshot({ path: `${RETRO_EVIDENCE_DIR}/retro-light.png` })
+  await page.screenshot({ path: evidenceFile('retro-light.png') })
   await control(page, 'theme', 'dark').click()
   await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
-  await page.screenshot({ path: `${RETRO_EVIDENCE_DIR}/retro-dark.png` })
+  await page.screenshot({ path: evidenceFile('retro-dark.png') })
   await control(page, 'theme', 'light').click()
 })
 
 // ── 需关注块（任务 19）：三域轻组合、灰点置底、下钻回调、单域降级 ──
 const ATTENTION_BODY = '[data-dswf-attention-body]'
-const ATT_EVIDENCE_DIR = '.forge/tmp/m2-evidence/19'
 
 function attRow(page: Page, key: string) {
   return page.locator(`[data-dswf-att-row='${key}']`)
@@ -2511,24 +2508,21 @@ test('需关注块（AC-4）：单域缺席只降级该域子区块（「未关�
   ).toHaveCount(1)
 })
 
-test('需关注块取证截图：双主题落 .forge/tmp/m2-evidence/19/', async ({
-  page,
-}) => {
+test('需关注块取证截图：双主题落 Playwright 输出目录', async ({ page }) => {
   await openAttention(page)
-  await page.screenshot({ path: `${ATT_EVIDENCE_DIR}/attention-light.png` })
+  await page.screenshot({ path: evidenceFile('attention-light.png') })
   await control(page, 'theme', 'dark').click()
   await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
-  await page.screenshot({ path: `${ATT_EVIDENCE_DIR}/attention-dark.png` })
+  await page.screenshot({ path: evidenceFile('attention-dark.png') })
   await control(page, 'theme', 'light').click()
 })
 
 // ── 关联文档树（任务 23）：树行几何（缩进 14+16×层、行高 32、行间零分隔线、
 // 同级文件在目录前、计数在图标左）、点目录展开/收起（回车同等）、点文件/悬空文件
-// 开文档缝回调、卡头计数与列表内滚；双主题截图落 .forge/tmp/m2-evidence/23/ ──
+// 开文档缝回调、卡头计数与列表内滚；双主题截图落 Playwright 输出目录 ──
 const DOC_TREE = '[data-dswf-doc-tree]'
 const DOC_TREE_SCROLL = '[data-dswf-doc-scroll]'
 const DOC_TREE_HEAD_COUNT = '[data-dswf-doc-tree-count]'
-const DOC_EVIDENCE_DIR = '.forge/tmp/m2-evidence/23'
 
 async function openDocTree(page: Page): Promise<void> {
   await page.goto('/')
@@ -2747,14 +2741,12 @@ test('关联文档树卡头计数与列表内滚：卡头「N 篇在册 · M 篇
   expect(scrolled, `列表应可在卡内滚动（scrollTop=${scrolled}）`).toBe(80)
 })
 
-test('关联文档树取证截图：双主题落 .forge/tmp/m2-evidence/23/', async ({
-  page,
-}) => {
+test('关联文档树取证截图：双主题落 Playwright 输出目录', async ({ page }) => {
   await openDocTree(page)
-  await page.screenshot({ path: `${DOC_EVIDENCE_DIR}/doc-tree-light.png` })
+  await page.screenshot({ path: evidenceFile('doc-tree-light.png') })
   await control(page, 'theme', 'dark').click()
   await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
-  await page.screenshot({ path: `${DOC_EVIDENCE_DIR}/doc-tree-dark.png` })
+  await page.screenshot({ path: evidenceFile('doc-tree-dark.png') })
   await control(page, 'theme', 'light').click()
 })
 
@@ -2852,7 +2844,6 @@ test('prototype 数据集详情页关联文档树喂入：docTree 读面经装�
 // ── Roadmap 全景块（任务 11）：两行行形态、里程碑卡单行省略、Spec 行回调、展开更多 ──
 const ROADMAP = '[data-dswf-roadmap]'
 const ROADMAP_BODY = '[data-dswf-roadmap-body]'
-const ROADMAP_EVIDENCE_DIR = '.forge/tmp/m2-evidence/11'
 
 async function openRoadmap(page: Page): Promise<void> {
   await page.goto('/')
@@ -3034,15 +3025,15 @@ test('Roadmap 展开区（AC-3）：卡内按 D10 直接关联列所挂 Spec、�
   )
 })
 
-test('Roadmap 全景块取证截图：双主题落 .forge/tmp/m2-evidence/11/', async ({
+test('Roadmap 全景块取证截图：双主题落 Playwright 输出目录', async ({
   page,
 }) => {
   await openRoadmap(page)
   await page.locator("[data-dswf-rm-toggle='forge-workbench']").click()
-  await page.screenshot({ path: `${ROADMAP_EVIDENCE_DIR}/roadmap-light.png` })
+  await page.screenshot({ path: evidenceFile('roadmap-light.png') })
   await control(page, 'theme', 'dark').click()
   await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
-  await page.screenshot({ path: `${ROADMAP_EVIDENCE_DIR}/roadmap-dark.png` })
+  await page.screenshot({ path: evidenceFile('roadmap-dark.png') })
   await control(page, 'theme', 'light').click()
 })
 
@@ -3131,7 +3122,6 @@ test('Roadmap 卡头筛选条（AC 六-1）：状态多选与关键词前端过�
 
 // ── 详情连线浮层（任务 12）：Roadmap 详情（AC｜里程碑承载指向）与里程碑详情（AC｜Spec 判据对齐）──
 
-const LC_EVIDENCE_DIR = '.forge/tmp/m2-evidence/12'
 const LC = '[data-dswf-lc]'
 
 async function openDetailLinks(page: Page): Promise<void> {
@@ -3374,18 +3364,16 @@ test('里程碑详情浮层：AC｜Spec 判据对齐连线、未覆盖徽标、�
   )
 })
 
-test('详情连线浮层取证截图：双主题落 .forge/tmp/m2-evidence/12/', async ({
-  page,
-}) => {
+test('详情连线浮层取证截图：双主题落 Playwright 输出目录', async ({ page }) => {
   await openDetailLinks(page)
   await page.locator('[data-dswf-rmd-open]').click()
   await expect(page.locator('[data-dswf-rmd]')).toBeVisible()
-  await page.screenshot({ path: `${LC_EVIDENCE_DIR}/roadmap-detail-light.png` })
+  await page.screenshot({ path: evidenceFile('roadmap-detail-light.png') })
   await page.keyboard.press('Escape')
   await page.locator('[data-dswf-msd-open]').click()
   await expect(page.locator('[data-dswf-msd]')).toBeVisible()
   await page.screenshot({
-    path: `${LC_EVIDENCE_DIR}/milestone-detail-light.png`,
+    path: evidenceFile('milestone-detail-light.png'),
   })
   await page.keyboard.press('Escape')
   await control(page, 'theme', 'dark').click()
@@ -3393,21 +3381,20 @@ test('详情连线浮层取证截图：双主题落 .forge/tmp/m2-evidence/12/',
   await page.locator('[data-dswf-msd-open]').click()
   await expect(page.locator('[data-dswf-msd]')).toBeVisible()
   await page.screenshot({
-    path: `${LC_EVIDENCE_DIR}/milestone-detail-dark.png`,
+    path: evidenceFile('milestone-detail-dark.png'),
   })
   await page.keyboard.press('Escape')
   await page.locator('[data-dswf-rmd-open]').click()
   await expect(page.locator('[data-dswf-rmd]')).toBeVisible()
-  await page.screenshot({ path: `${LC_EVIDENCE_DIR}/roadmap-detail-dark.png` })
+  await page.screenshot({ path: evidenceFile('roadmap-detail-dark.png') })
   await page.keyboard.press('Escape')
   await control(page, 'theme', 'light').click()
 })
 
 // ── Spec 列表块（任务 13）：两行行形态、行尾「任务」钮不触发行点击、空态 EmptyState + 清除过滤、
-// 默认 10 条 + 展开更多；取证截图落 .forge/tmp/m2-evidence/13/ ──
+// 默认 10 条 + 展开更多；取证截图落 Playwright 输出目录 ──
 const SPECLIST = '[data-dswf-spec]'
 const SPECLIST_BODY = '[data-dswf-spec-body]'
-const SPECLIST_EVIDENCE_DIR = '.forge/tmp/m2-evidence/13'
 
 async function openSpecList(page: Page): Promise<void> {
   await page.goto('/')
@@ -3545,19 +3532,17 @@ test('Spec 列表空态（AC-5）：EmptyState 统一文案「无匹配Spec—�
   )
 })
 
-test('Spec 列表取证截图：双主题落 .forge/tmp/m2-evidence/13/', async ({
-  page,
-}) => {
+test('Spec 列表取证截图：双主题落 Playwright 输出目录', async ({ page }) => {
   await openSpecList(page)
   await page.locator(`${SPECLIST_BODY} [data-dswf-expand-more]`).click()
   await page.screenshot({
-    path: `${SPECLIST_EVIDENCE_DIR}/spec-list-light.png`,
+    path: evidenceFile('spec-list-light.png'),
     fullPage: true,
   })
   await control(page, 'theme', 'dark').click()
   await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
   await page.screenshot({
-    path: `${SPECLIST_EVIDENCE_DIR}/spec-list-dark.png`,
+    path: evidenceFile('spec-list-dark.png'),
     fullPage: true,
   })
   await control(page, 'theme', 'light').click()
@@ -3622,10 +3607,9 @@ test('Spec 列表卡头筛选条（AC 六-1）：状态多选与关键词前端�
 
 // ── 缺陷块（任务 20）：左右两栏各半、列表行（StateDot + 摘要 + error_type 标签，无编号/位置/时间）、
 // 复发链折叠一行「复发 N 次」徽标、点链根展开/收起子行、点孤条或子行开详情回调、
-// 状态/来源/关键词服务端筛选与「命中 / 总数 条」口径、展开更多；取证截图落 .forge/tmp/m2-evidence/20/ ──
+// 状态/来源/关键词服务端筛选与「命中 / 总数 条」口径、展开更多；取证截图落 Playwright 输出目录 ──
 const BUGS = '[data-dswf-bug]'
 const BUGS_LIST = '[data-dswf-bug-list]'
-const BUGS_EVIDENCE_DIR = '.forge/tmp/m2-evidence/20'
 
 async function openBugs(page: Page): Promise<void> {
   await page.goto('/')
@@ -3791,24 +3775,21 @@ test('筛选（AC-5）：来源下拉带计数并服务端筛选，条数切「�
   await expect(page.locator(`${BUGS_LIST} [data-dswf-bug-row]`)).toHaveCount(1)
 })
 
-test('缺陷块取证截图：双主题落 .forge/tmp/m2-evidence/20/', async ({
-  page,
-}) => {
+test('缺陷块取证截图：双主题落 Playwright 输出目录', async ({ page }) => {
   await openBugs(page)
   await page.locator("[data-dswf-bug-row='bg-root']").click()
   await expect(page.locator(`${BUGS_LIST} [data-dswf-bug-sub]`)).toHaveCount(3)
-  await page.screenshot({ path: `${BUGS_EVIDENCE_DIR}/bugs-light.png` })
+  await page.screenshot({ path: evidenceFile('bugs-light.png') })
   await control(page, 'theme', 'dark').click()
   await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
-  await page.screenshot({ path: `${BUGS_EVIDENCE_DIR}/bugs-dark.png` })
+  await page.screenshot({ path: evidenceFile('bugs-dark.png') })
   await control(page, 'theme', 'light').click()
 })
 
 // ── 缺陷统计栏三面板与缺陷详情浮层（任务 21）：三面板由 host 聚合读面（fixtureBugPage
 // 进程内镜像）提供；点链行清空其他筛选并定位展开该链；点状态图例按该状态筛选并同步勾选卡头
 // 多选、再点取消；点类型行按类型筛选再点取消；统计栏超高纵向滚动；详情浮层列全字段与
-// 修复方式/无法复现原因（琥珀）/关闭方式/复发链。取证落 .forge/tmp/m2-evidence/21/ ──
-const BUG_STATS_EVIDENCE_DIR = '.forge/tmp/m2-evidence/21'
+// 修复方式/无法复现原因（琥珀）/关闭方式/复发链。取证落 Playwright 输出目录 ──
 const BUG_DETAIL = '[data-dswf-bugd]'
 
 async function selectStatus(page: Page, label: string): Promise<void> {
@@ -4053,19 +4034,19 @@ test('缺陷详情浮层复发链与回填字段（AC-1 续）：前驱标注、
   await expect(page.locator(BUG_DETAIL)).toHaveCount(0)
 })
 
-test('缺陷统计栏与详情浮层取证截图：双主题落 .forge/tmp/m2-evidence/21/', async ({
+test('缺陷统计栏与详情浮层取证截图：双主题落 Playwright 输出目录', async ({
   page,
 }) => {
   await openBugs(page)
   await page.locator("[data-dswf-bug-row='bg-root']").click()
   await expect(page.locator(`${BUGS_LIST} [data-dswf-bug-sub]`)).toHaveCount(3)
   await page.screenshot({
-    path: `${BUG_STATS_EVIDENCE_DIR}/bug-stats-light.png`,
+    path: evidenceFile('bug-stats-light.png'),
   })
   await control(page, 'theme', 'dark').click()
   await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
   await page.screenshot({
-    path: `${BUG_STATS_EVIDENCE_DIR}/bug-stats-dark.png`,
+    path: evidenceFile('bug-stats-dark.png'),
   })
   await control(page, 'theme', 'light').click()
 
@@ -4073,7 +4054,7 @@ test('缺陷统计栏与详情浮层取证截图：双主题落 .forge/tmp/m2-ev
   await page.locator("[data-dswf-bug-sub='bg-rec2']").click()
   await expect(page.locator(BUG_DETAIL)).toBeVisible()
   await page.screenshot({
-    path: `${BUG_STATS_EVIDENCE_DIR}/bug-detail-light.png`,
+    path: evidenceFile('bug-detail-light.png'),
   })
   await page.keyboard.press('Escape')
   await expect(page.locator(BUG_DETAIL)).toHaveCount(0)
@@ -4082,17 +4063,17 @@ test('缺陷统计栏与详情浮层取证截图：双主题落 .forge/tmp/m2-ev
   await page.locator("[data-dswf-bug-sub='bg-rec2']").click()
   await expect(page.locator(BUG_DETAIL)).toBeVisible()
   await page.screenshot({
-    path: `${BUG_STATS_EVIDENCE_DIR}/bug-detail-dark.png`,
+    path: evidenceFile('bug-detail-dark.png'),
   })
   await page.keyboard.press('Escape')
   await expect(page.locator(BUG_DETAIL)).toHaveCount(0)
   await control(page, 'theme', 'light').click()
 })
 
-test('M2 页面装配取证：四块真实数据呈装与降级诊断锚、双主题截图落 .forge/tmp/m2-evidence/25/', async ({
+test('M2 页面装配取证：四块真实数据呈装与降级诊断锚、双主题截图落 Playwright 输出目录', async ({
   page,
 }) => {
-  const dir = '.forge/tmp/m2-evidence/25'
+  const dir = test.info().outputPath()
   await page.goto('/')
   await control(page, 'blocks', 'page').click()
   await expect(
@@ -4127,10 +4108,9 @@ test('M2 页面装配取证：四块真实数据呈装与降级诊断锚、双�
 // ── 概览整页几何与边界夹具（任务 28）：三行最小高 388/388/444px、默认完整显示 5 条、
 // 页面单滚动条（列表无二级滚动条）、无整页横向溢出、堆叠态统计在上列表在下、
 // 快速切换竞态（冻结不闪空 + 迟到的过时响应作废）、任务弹窗连线端点对齐、
-// 浮层挂裁剪容器外与焦点恢复；截图落 .forge/tmp/m2-evidence/28/ ──
+// 浮层挂裁剪容器外与焦点恢复；截图落 Playwright 输出目录 ──
 const PAGE_SPEC_BLOCK = "[data-dswf-block-kind='spec']"
 const PAGE_SPEC_ROWS = `${PAGE_SPEC_BLOCK} [data-dswf-spec-item]`
-const EVIDENCE_DIR_28 = '.forge/tmp/m2-evidence/28'
 const PROJECT_A = 'fixture-project'
 const PROJECT_B = 'fixture-project-b'
 const PROJECT_A_SLUG = 'forge-workbench-panorama'
@@ -4498,7 +4478,7 @@ test('浮层挂裁剪容器外：弹窗不在主区滚动容器内、滚动深�
   await expect(trigger).toBeFocused()
 })
 
-test('概览整页取证截图：并排/堆叠 × 双主题落 .forge/tmp/m2-evidence/28/', async ({
+test('概览整页取证截图：并排/堆叠 × 双主题落 Playwright 输出目录', async ({
   page,
 }) => {
   await page.goto('/')
@@ -4508,12 +4488,12 @@ test('概览整页取证截图：并排/堆叠 × 双主题落 .forge/tmp/m2-evi
     'side-by-side',
   )
   await page.screenshot({
-    path: `${EVIDENCE_DIR_28}/page-side-by-side-light.png`,
+    path: evidenceFile('page-side-by-side-light.png'),
   })
   await control(page, 'theme', 'dark').click()
   await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
   await page.screenshot({
-    path: `${EVIDENCE_DIR_28}/page-side-by-side-dark.png`,
+    path: evidenceFile('page-side-by-side-dark.png'),
   })
 
   await control(page, 'width', '788').click()
@@ -4521,7 +4501,7 @@ test('概览整页取证截图：并排/堆叠 × 双主题落 .forge/tmp/m2-evi
     'data-dswf-arrange',
     'stacked',
   )
-  await page.screenshot({ path: `${EVIDENCE_DIR_28}/page-stacked-dark.png` })
+  await page.screenshot({ path: evidenceFile('page-stacked-dark.png') })
 
   await control(page, 'theme', 'light').click()
   await control(page, 'width', '1440').click()
