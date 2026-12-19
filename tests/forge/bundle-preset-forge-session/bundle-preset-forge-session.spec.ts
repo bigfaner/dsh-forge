@@ -93,7 +93,7 @@ test('CT-BPf-G3 #O-G3-1：Forge模式插行成套生效（persona 行 + preset �
     forgeEnd < 0 ? dump.length : forgeEnd,
   )
   // 原锚 `- name: '@deepseek-ai/dsh-persona'`（顶层 name 键行）→ 现锚「- id: persona 行 + 缩进 name 行」
-  // （bug 7a8e2eab C 簇：现行序列化行带 id 键，name 换行缩进）；语义判据不变（persona 行在 forge 预设子树成套）。
+  // （C 簇：现行序列化行带 id 键，name 换行缩进）；语义判据不变（persona 行在 forge 预设子树成套）。
   expect(
     forgePresetBlock,
     'persona 行成套在场（@deepseek-ai/dsh-persona）',

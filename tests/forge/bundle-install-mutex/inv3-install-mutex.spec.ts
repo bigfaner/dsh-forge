@@ -1,4 +1,4 @@
-// e2e 旅程 spec：安装互斥 loud-fail（INV-3——bug ef3e92ea，forge-aggregate-bundle 1.32）。
+// e2e 旅程 spec：安装互斥 loud-fail（INV-3，forge-aggregate-bundle 1.32）。
 // journey = bundle-install-fullchain journey.md 边界分支 B1 双向 + INV-3 不变式真机取证：
 //   Path A：bundle 已装 → solo 成员 add（exit 0）→ 重启宿主 = 激活期 loud-fail；
 //   Path B：solo 成员已装 → bundle add → 重启宿主 = 同判 loud-fail。

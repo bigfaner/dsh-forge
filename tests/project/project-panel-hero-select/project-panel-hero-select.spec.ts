@@ -158,7 +158,7 @@ test('@project-e2e @project-panel CT-J1-G3 行点击 openWorkspace 等价链路�
 test('@project-e2e @project-panel CT-J1-G4 hero 双 select：两步交互级联收敛 + WYSIWYG 归属', async () => {
   test.setTimeout(60_000)
   const page = harness.page
-  // 真机形态（bug 07a520b2 CDP 取证）：一级项目点选后 Menu 关闭，二级为独立
+  // 真机形态（CDP 取证）：一级项目点选后 Menu 关闭，二级为独立
   // data-dswt-hero-trigger chip（hero-worktree-picker.tsx TriggerChip，弹层卡
   // .dswt-hero-menu）——非 Menu 内换层。按实测两步交互建模步骤链：
   //   ①一级点选 → Menu 关闭断言（旧「Menu 内换层」模型在此反例红——留痕锚）

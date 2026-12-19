@@ -1,17 +1,16 @@
 // @feature:knowledge
 // Journey: domain-index-injection（proposal knowledge-stage3-retrieval §2.2 C2 / 裁决 #3/#9 / §7）。
 // 溯源（断言-契约溯源，条目 id 注于每条断言）：
-//   .forge/docs/proposals/knowledge-stage3-retrieval/testing/journey-domain-index-injection/contracts/contract.md
-//   （CT-domain-index-injection-01..07 ← journey DI-G1..G5 / DI-E1..E7）。
+// .forge/docs/proposals/knowledge-stage3-retrieval/testing/journey-domain-index-injection/contracts/contract.md
+// （CT-domain-index-injection-01..07 ← journey DI-G1..G5 / DI-E1..E7）。
 // 策略与锚实锚说明：
 // · 装配链在本 spec 走「真实服务面 + 真实 DB + 动态段 text 求值体
-//   （createKnowledgeDomainsText——全局注册段的 text 函数）每步按 context.agent 求值」，
-//   仅官方装配上下文（context.agent）以桩承载。
-//   静态段 forge:knowledge 归插件工厂全局注册（fix-11 裁决 B 侧 Interface 3——bug
-//   90d9b515 判例），不经 scoped 缝：本 spec 以 renderKnowledgeStaticSection({ maxDepth }) 纯函数
-//   为静态段锚（注册面由 plugin.test.ts / pin-06 钉）。
+// （createKnowledgeDomainsText——全局注册段的 text 函数）每步按 context.agent 求值」，
+// 仅官方装配上下文（context.agent）以桩承载。
+// 静态段 forge:knowledge 归插件工厂全局注册（裁决 B 侧 Interface 3 判例），不经 scoped 缝：
+// 本 spec 以 renderKnowledgeStaticSection({ maxDepth }) 纯函数为静态段锚（注册面由 plugin.test.ts / pin-06 钉）。
 // · 真机限定面（it.skip 留痕，归 test-run）：真实 Electron 宿主的 session-bind 两态
-//   （G2/G3/G5 完整链）与最终系统提示词内两段相对 FILE_REFERENCE 的位次（E7 O1）。
+// （G2/G3/G5 完整链）与最终系统提示词内两段相对 FILE_REFERENCE 的位次（E7 O1）。
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -177,7 +176,7 @@ function mountScoped() {
 }
 
 const dynamicOf = (dynamic: string): string => dynamic
-/** 静态段锚（全局注册的固定文本——fix-11 裁决 B 侧 Interface 3，注册面由 plugin.test/pin-06 钉） */
+/** 静态段锚（全局注册的固定文本——裁决 B 侧 Interface 3，注册面由 plugin.test/pin-06 钉） */
 const staticTextOf = (): string =>
   renderKnowledgeStaticSection({ maxDepth: FRONTMATTER_DOMAIN_MAX_DEPTH })
 
@@ -193,7 +192,7 @@ describe('CT-domain-index-injection-01 绑定注入两态（DI-G2/G3/E5）', () 
     })
   })
 
-  it('O1 绑定注入：cwd 命中绑定行且注册库在场 → 动态段求值得域树（顶域简介行在场）；静态段全局注册（fix-11 裁决）', () => {
+  it('O1 绑定注入：cwd 命中绑定行且注册库在场 → 动态段求值得域树（顶域简介行在场）；静态段全局注册（裁决）', () => {
     const r = mountScoped()
     // DI-G2：静态段全局在场（插件工厂注册）+ 动态段按会话 cwd 求值（段名/段序为注册面常量）
     expect(KNOWLEDGE_DOMAINS_SECTION_NAME).toBe('forge:knowledge-domains')
@@ -209,7 +208,7 @@ describe('CT-domain-index-injection-01 绑定注入两态（DI-G2/G3/E5）', () 
     expect(r.fire(undefined)).toBe('')
   })
 
-  it('O3 无库退场：注册库注销后（registry 行删除）动态段 text 空返（静态段全局注册不以注册为前提——fix-11 裁决 B 侧）', async () => {
+  it('O3 无库退场：注册库注销后（registry 行删除）动态段 text 空返（静态段全局注册不以注册为前提—— 裁决 B 侧）', async () => {
     const r = mountScoped()
     const wsX = join(W.root, 'wsX')
     const dirX = join(wsX, '.knowledge')

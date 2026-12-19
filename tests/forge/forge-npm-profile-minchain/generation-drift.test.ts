@@ -5,14 +5,14 @@
 //   ②服务面 bundle 缺现行代际标记（stale bundle 误测形态）→ service-face 违例；
 //   ③服务面文件缺席 → service-face 违例；
 //   ④装载闭包断裂（冷启动解析缺席）→ manifest 违例。
-// bug a9404b5d 再锚自证（stale-anchor 三律：锚布局不锚行为——1.13 探针自身即反例判例）：
+// 再锚自证（stale-anchor 三律：锚布局不锚行为——1.13 探针自身即反例判例）：
 // - 正向⑤：pnpm v11 嵌套物化形态（五件兄弟依赖物化于 forge 条目自身 node_modules，
 //   profile node_modules 零五件直挂物化）→ 冷启动解析命中 → 零违例；
 // - 反向⑥：嵌套物化副本代际陈旧 → 探针红（解析基命中的是陈旧副本，不静默放行）。
 // 环境封闭：源侧/安装侧均落在临时目录夹具（sourcePluginsRoot 注入），不依赖仓内
 // 构建产物、不锁 pnpm 物化布局（判据 = 冷启动 Node 解析 + manifest exports["./client"]
 // 声明的服务面入口）。
-// bug b4c4d1d7 反例锚：夹具 exports["."] 取真实五件同形（types+import 双条件、无
+// 反例锚：夹具 exports["."] 取真实五件同形（types+import 双条件、无
 // require/default——ESM-only），CJS require.resolve 打不通该形态
 // （ERR_PACKAGE_PATH_NOT_EXPORTED），探针解析面必须双形态兼容（CJS 条件可达走
 // require.resolve；ESM-only 走 exports["."] 声明物存在性回落）。

@@ -1,4 +1,4 @@
-// 安装互斥守卫的卸载级联贯通（bug 9fb7496c 守卫部分——常驻回归守卫）：真实 cordis ctx
+// 安装互斥守卫的卸载级联贯通（守卫部分——常驻回归守卫）：真实 cordis ctx
 // 上 forge 与 solo 成员（task-loop）同装，INV-3 冲突组合恰一方激活、被拒一方零装配
 // 副作用；激活方 fiber 卸载后其在场问询（forge/plugin-presence-query，bail）应答监听
 // 随 fiber 级联摘除——问询无应答等同缺席，对方可复装（卸载级联闭环）。

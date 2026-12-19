@@ -6,7 +6,7 @@
 // 的打包与安装面——official-host 的 buildProjectTarball/installViaPluginManager
 // 硬编码 @dsh-forge/project，不覆盖 task-loop / knowledge 两件被测包。
 // UI 词汇同源移植（插件页 → 添加插件 → 包路径 → 安装 → 允许/信任 → 立即启用/关闭 → 启用）。
-// fix-8 补运行期卸载面（uninstallPkgViaPluginManager——ui-plugin-manager 实锚词汇）
+// 补运行期卸载面（uninstallPkgViaPluginManager——ui-plugin-manager 实锚词汇）
 // 与右栏展开驱动单源复用（expandRightSidebar——official-host 单源，本层转出口）。
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
@@ -78,7 +78,7 @@ export async function installPkgViaPluginManager(
     .first()
     .click({ force: true })
   await page.waitForTimeout(5_000)
-  // 「添加插件」点击有界重试（official-host.installViaPluginManager fix-8 同修口）
+  // 「添加插件」点击有界重试（official-host.installViaPluginManager 同修口）
   const input = page.locator('input[aria-label="包名或地址"]')
   for (let i = 0; i < 3 && (await input.count()) === 0; i++) {
     const addEntry = page.getByText('添加插件', { exact: true }).first()
@@ -249,7 +249,7 @@ export async function installPkgViaPluginManager(
     )
   }
 
-  // 启用兜底（核验制——同 official-host.installViaPluginManager fix-8 修口：点击路径
+  // 启用兜底（核验制——同 official-host.installViaPluginManager 修口：点击路径
   // 不信任，以 Switch aria-checked 真值核验收口；「立即启用」已点击仍可能被吞）
   const enableSwitch = page.getByRole('switch', { name: /^启用/ }).first()
   if (
@@ -406,7 +406,7 @@ async function returnToMainView(page: Page, log: string[]): Promise<void> {
 }
 
 /**
- * 运行期卸载驱动（ui-plugin-manager 实锚词汇——fix-8 移植，与安装通道同源对偶）：
+ * 运行期卸载驱动（ui-plugin-manager 实锚词汇——移植，与安装通道同源对偶）：
  * 插件页行卡 → 详情面（data-plugin-detail）→ 卸载钮（uninstallLabel「卸载 {name}」/
  * PluginManagerPage.tsx:789）→ 确认弹窗（confirmUninstallTitle「卸载「{name}」？」+
  * confirmUninstall 主操作「卸载」，:1535-1558）→ 收敛断言 = 行卡离场（卸载后包从列表
@@ -463,7 +463,7 @@ export async function uninstallPkgViaPluginManager(
 }
 
 /**
- * 项目注册驱动（project 插件官方添加项目向导——fix-8 移植；web 宿主无原生目录桥 =
+ * 项目注册驱动（project 插件官方添加项目向导——移植；web 宿主无原生目录桥 =
  * 内嵌浏览器相位回退形态，DirectoryBrowser.tsx:131 锚面）：
  * 入口（hero CTA/侧栏 nav）→ 内嵌目录浏览（上一级至根 → 逐段双击进入 targetDir）→
  * 「下一步」→ 表单（data-dswf-rf-name 填 projectName）→「确认」→ success 相位 +

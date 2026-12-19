@@ -1,5 +1,5 @@
 // writeBaselineGuarded（三条 lint 的 --write-baseline 共用写入口）分支单测：
-// 临时目录上跑，不碰真实仓库树。覆盖 bug 3fd6561d 教训——写入口的两条允许分支
+// 临时目录上跑，不碰真实仓库树。覆盖 教训——写入口的两条允许分支
 // （基线不存在整体写入 / 新计数均不高于既有基线写入）与两条拒绝分支
 // （任一条目超基线拒整体写 / 既有基线不可解析拒写不覆盖）都要有可运行的证据。
 import {
@@ -73,7 +73,7 @@ describe('writeBaselineGuarded 拒绝分支', () => {
     expect(readFileSync(file, 'utf8')).toBe(before)
   })
 
-  it('既有基线无法解析 → 拒写且不得覆盖（bug 9d91a397 同类风险护栏）', () => {
+  it('既有基线无法解析 → 拒写且不得覆盖（同类风险护栏）', () => {
     const root = tracked()
     const file = join(root, 'baseline.json')
     const corrupted = '{ "comment": "broken", "files": {'
@@ -86,7 +86,7 @@ describe('writeBaselineGuarded 拒绝分支', () => {
   })
 })
 
-describe('writeBaselineGuarded allowNewPaths 回调（移动/拆分放行，bug 88d4a2e5）', () => {
+describe('writeBaselineGuarded allowNewPaths 回调（移动/拆分放行）', () => {
   it('回调放行 → 允许整体写入：既有条目缩减 + 新路径入库，不再误拒合规拆分', () => {
     const root = tracked()
     const file = join(root, 'baseline.json')

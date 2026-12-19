@@ -274,10 +274,10 @@ function providerNames(yaml: string): string[] {
 }
 
 describe('forge patch 六插行（静态直检——直写正本）', () => {
-  /** forge 自插行 id（异 id——bug 1102d9d8：≠ 官方 experimental-forge-bundle 服务行 id；
+  /** forge 自插行 id（异 id——：≠ 官方 experimental-forge-bundle 服务行 id；
    * 用户裁定 2026-11-22 自 dshforge 改名 forge-bundle——官方同款构词） */
   const FORGE_ROW_ID = 'forge-bundle'
-  it('insert 块 id 序 = expert-squad（装配序修正——builtin-redistribution 裁决②）+ forge-bundle（forge 壳异 id——bug 1102d9d8）+ 四件，name = @dsh-forge/<pkg>', () => {
+  it('insert 块 id 序 = expert-squad（装配序修正——builtin-redistribution 裁决②）+ forge-bundle（forge 壳异 id）+ 四件，name = @dsh-forge/<pkg>', () => {
     const insertBody = FORGE_PATCH.slice(
       FORGE_PATCH.indexOf('- insert:'),
       FORGE_PATCH.indexOf('\n    - id: preset-forge'),
@@ -302,7 +302,7 @@ describe('forge patch 六插行（静态直检——直写正本）', () => {
     expect(FORGE_PATCH).not.toContain("'@dsh-forge/plugin-dep-watcher'")
   })
 
-  it('交付 patch 插行 id 与官方 @deepseek-ai/dsh-experimental-forge-bundle 服务行 id 零交集（bug 1102d9d8——同 id 行合并整行替换官方服务行 → 官方 forge/forgeSession 缺席 → forge-session/forge-panel pending → StartupError；官方 id 集自 app.asar 官方 patch 提取件 pin，缺断言即红）', () => {
+  it('交付 patch 插行 id 与官方 @deepseek-ai/dsh-experimental-forge-bundle 服务行 id 零交集（同 id 行合并整行替换官方服务行 → 官方 forge/forgeSession 缺席 → forge-session/forge-panel pending → StartupError；官方 id 集自 app.asar 官方 patch 提取件 pin，缺断言即红）', () => {
     const officialServiceRowIds = [
       'worktree',
       'tool-worktree',
@@ -467,7 +467,7 @@ describe('forge patch 正本自含性（WYSIWYG——bundle 全量在正本）',
     expect(FORGE_PATCH).toContain('providerName: filesystem-expert-squad')
   })
 
-  it('零 tool-exclude-office 行 + preset 子树零 @dsh-forge/ 子路径 name（bug bfd37960 回归根因——profile 根解析封锁双预设 broken；office 排除归 1.35 宿主债务）', () => {
+  it('零 tool-exclude-office 行 + preset 子树零 @dsh-forge/ 子路径 name（回归根因——profile 根解析封锁双预设 broken；office 排除归 1.35 宿主债务）', () => {
     expect(FORGE_PATCH).not.toMatch(/- id: tool-exclude-office/m)
     expect(FORGE_PATCH).not.toMatch(/name: '@dsh-forge\/[^']*tools-exclude'/)
     const presetScoped = FORGE_PATCH.slice(

@@ -6,7 +6,7 @@
 // 观察面注记：profile forge = dsh-base 背板（无 web UI——CT-NPM-01 State）——
 // CT-NPM-03 client 半侧的全量双查在 desktop 通道（CT-DISK-02，同安装物同机械）承载；
 // 本 spec 以（a）forge 组合器条目直挂物化锚 +（b）CLI 冷启动零缺席装配两条机械锚取证
-// server 侧（闭包解析锚运行期冷启动装载——bug c26a8c2a fix-4：不锁包管理器物化布局），
+// server 侧（闭包解析锚运行期冷启动装载——：不锁包管理器物化布局），
 // web 校准轮（FORGE_COMBO_WEB_LOOP=1）补 HTTP 取件观察（journey 环境锚：校准轮 = dsh --profile web）。
 // 最小链交互段（CT-NPM-04 步 5/6）= 真机 agent 会话驱动——收口执行体完成交互后，spec 经
 // FORGE_COMBO_NPM_PROJECT_KEY 指认已注册项目键，机械断言共库双前缀分表与 config 落点。
@@ -142,10 +142,10 @@ test.describe('forge-npm-profile-minchain（旅程 2——CT-NPM-*）', () => {
       ['plugin', '--profile', 'forge', 'remove', FORGE_PKG],
       env.dshHome,
     )
-    // 构建脚本批准面（fix-20 单源）——file: 闭包物化安装引入 better-sqlite3 构建脚本，
+    // 构建脚本批准面（单源）——file: 闭包物化安装引入 better-sqlite3 构建脚本，
     // dsh init 占位批准值下 pnpm 拦截 exit 1（ERR_PNPM_IGNORED_BUILDS，029 探针实锚）
     ensureProfileBuildApprovals(env.dshHome, 'forge')
-    // Input（CT-NPM-01）：npm CLI 自定义 profile add——file: 协议（bug 8c4b8e35 修复面：
+    // Input（CT-NPM-01）：npm CLI 自定义 profile add——file: 协议（修复面：
     // link: 不装 link 目标依赖闭包，file: 物化五件装载闭包进 profile 侧）
     const add = await runDsh(
       env.dshBin,
@@ -164,7 +164,7 @@ test.describe('forge-npm-profile-minchain（旅程 2——CT-NPM-*）', () => {
     ).toBe(0)
 
     // State（CT-NPM-01）：profile 目录创建 + forge 组合器条目直挂物化（add 目标，
-    // 与依赖物化布局无关——bug c26a8c2a fix-4：闭包解析锚运行期 CT-NPM-03，不锁布局）
+    // 与依赖物化布局无关——：闭包解析锚运行期 CT-NPM-03，不锁布局）
     // （Side-effect：add 后未启动宿主即检查——安装期完成，#B2）
     const nodeModules = profileNodeModules(env.dshHome, 'forge')
     const forgeEntry = installedPkgDir(nodeModules, FORGE_PKG)
@@ -177,10 +177,10 @@ test.describe('forge-npm-profile-minchain（旅程 2——CT-NPM-*）', () => {
       'forge 组合器条目目录非空',
     ).toBeGreaterThan(0)
 
-    // State（CT-NPM-01）：boot 期 insert patch 行生效证据（fix-6 锚修订——
+    // State（CT-NPM-01）：boot 期 insert patch 行生效证据（锚修订——
     // dsh.profile.bundles 为 profile 目录字段，patch 插行不经该面，bundles 对账断言废除；
     // 生效判据 = dump-config 组合实况五条 insert 条目 + 共库 config 全量在场；
-    // 断言字面按 dump-config 实际序列化形状（bug 13ffb081 fix-7）：
+    // 断言字面按 dump-config 实际序列化形状：
     // 逐条目 `- id: <bareId>` 行 + 缩进 `  name: '@dsh-forge/<bare>'` 行（\r?\n CRLF 容忍），
     // 实锚样本 = task_logs 1.6/007-fcombo16c/dump-config.txt 与 009-fcombo16d/dump-config2.txt L373-400；
     // 五件冷启动装载运行期锚归 CT-NPM-03）
@@ -200,7 +200,7 @@ test.describe('forge-npm-profile-minchain（旅程 2——CT-NPM-*）', () => {
       const bareId = bare.slice('@dsh-forge/'.length)
       expect(
         dump.stdout,
-        `dump-config 含 insert 条目 ${bare}（- id: ${bareId} + 缩进 name: 行——bug 13ffb081 fix-7 序列化形状）`,
+        `dump-config 含 insert 条目 ${bare}（id: ${bareId} + 缩进 name: 行—— 序列化形状）`,
       ).toMatch(new RegExp(`^- id: ${bareId}$\\r?\\n^  name: '${bare}'$`, 'm'))
     }
     const dbFileHits =
@@ -256,7 +256,7 @@ test.describe('forge-npm-profile-minchain（旅程 2——CT-NPM-*）', () => {
   test('CT-NPM-03 #step-3（server 侧）：dsh --profile forge 冷启动——五件 bundle 全解析装载 + 零缺席装配 + 版本双校验', async () => {
     const nodeModules = profileNodeModules(env.dshHome, 'forge')
     // 版本双校验前置（CT-NPM-03 Invariants / AGENTS 1.8）——收窄至 forge 组合器条目
-    // （bug c26a8c2a fix-4：依赖闭包不锁物化布局；不符即停取证）
+    // （依赖闭包不锁物化布局；不符即停取证）
     const { pkg, installed, source } = comboEntryVersionPair(nodeModules)
     expect(installed, `版本双校验 ${pkg}`).toBe(source)
     // 五件裸包代际漂移探针（M-3——AGENTS 1.8 程序化锚）：逐件 manifest 版本 + 服务面
@@ -265,11 +265,11 @@ test.describe('forge-npm-profile-minchain（旅程 2——CT-NPM-*）', () => {
       generationDriftViolations(nodeModules),
       '五件裸包代际漂移探针全绿（manifest + 服务面标记双校验）',
     ).toEqual([])
-    // fix-24 陈旧 CAS 副本守卫（037 轮②定谳面）：虚拟 store 零「无 dist」陈旧副本——
+    // 陈旧 CAS 副本守卫（037 轮②定谳面）：虚拟 store 零「无 dist」陈旧副本——
     // 断言锚装载行为的前置机械锚（entry 指向物缺席 = 036 轮断裂实锚签名）
     expect(
       staleVirtualStoreCopies(nodeModules),
-      '虚拟 store 零陈旧 CAS 副本（fix-24 守卫）',
+      '虚拟 store 零陈旧 CAS 副本（守卫）',
     ).toEqual([])
 
     // Input（CT-NPM-03）：`dsh --profile forge` 冷启动——观察窗内存活（装载链无崩溃退出）。
@@ -277,7 +277,7 @@ test.describe('forge-npm-profile-minchain（旅程 2——CT-NPM-*）', () => {
     // 全解析、装载链通——不预设依赖物化在 profile 侧的布局位置）
     const win = await bootWindow(env.dshBin, 'forge', env.dshHome, [], 20_000)
     expect(win.alive, 'CLI 宿主冷启动观察窗内存活').toBe(true)
-    // State（CT-NPM-03）：零缺席装配 = stderr 无真缺席线索（bug 47af0d8c fix-8 锚收窄——
+    // State（CT-NPM-03）：零缺席装配 = stderr 无真缺席线索（锚收窄——
     // 缺席判据 = entries 未解析/装载失败形态；合法 pending 诊断行
     // `did not activate … (@dsh-forge/x): pending (waiting for service …)` 为背板服务缺席的
     // 正常非缺席证据（headless CLI 背板无 webServer/connection 等服务），不判 FAIL。
@@ -289,8 +289,8 @@ test.describe('forge-npm-profile-minchain（旅程 2——CT-NPM-*）', () => {
     ).toEqual([])
   })
 
-  test('CT-NPM-03 #step-3b（fix-24）：删装重装幂等——发布树源重装不命中陈旧 CAS', async () => {
-    // 根因定谳面（037 轮② / issues/fix-24/findings.md）：pnpm file: 依赖虚拟 store
+  test('CT-NPM-03 #step-3b：删装重装幂等——发布树源重装不命中陈旧 CAS', async () => {
+    // 根因定谳面（037 轮② / issues//findings.md）：pnpm file: 依赖虚拟 store
     // CAS 键按依赖源路径编码，worktree 稳定路径逐代复用同键陈旧副本（036 轮实证
     // 删 .pnpm 副本重装仍复现）。修复面 = 安装通道改发布树源（forgeInstallSource
     // 单源——一次性目录路径逐代不同，CAS 键天然逐代不同）。
@@ -332,7 +332,7 @@ test.describe('forge-npm-profile-minchain（旅程 2——CT-NPM-*）', () => {
       process.env.FORGE_COMBO_WEB_LOOP !== '1',
       'web 校准轮门未置位（journey 环境锚：校准轮 = dsh --profile web）——SMOKE-LEDGER §8',
     )
-    // 版本门偏斜裁决（bug 3a0467b5/4d1f5038——2026-11-19 npm registry 实态核销）：
+    // 版本门偏斜裁决（4d1f5038——2026-11-19 npm registry 实态核销）：
     // @deepseek-ai/dsh-base 与 @deepseek-ai/dsh-web-app dist-tags latest=0.0.1-rc.1
     // （偏斜陈旧，低于现行 runtime 兼容带——裸 tag add 被版本门拒「installation rejected
     // … incompatible」）、next=0.2.2-rc.5，0.2.2-rc.2 精确在列。裁决 = spec pin 到
@@ -344,13 +344,13 @@ test.describe('forge-npm-profile-minchain（旅程 2——CT-NPM-*）', () => {
       `@deepseek-ai/dsh-base@${pin}`,
       `@deepseek-ai/dsh-web-app@${pin}`,
     ]
-    // 校准 profile 固化（bug a85b6816 / 台账留痕 dff389f6——fix-20，消费侧配置单源）：
+    // 校准 profile 固化（消费侧配置单源）：
     // ①package.json 预物化（spec pins 直挂）——dsh CLI 对缺席 profile 走 initProfile 默认
     //   背板（CLI 安装世代 pin），与 registry pin 混代即触发版本门 reject（Round C 实证）；
     //   package.json 在场 init 整体跳过（Round D 实证 exit 0）。
     // ②构建脚本批准面（PROFILE_ALLOW_BUILDS 单源全键 true）——dsh init 落占位值（未批准）
     //   时 pnpm 11 拦截构建脚本 exit 1（ERR_PNPM_IGNORED_BUILDS，两轮同签名 026-webloop +
-    //   fix-20/001-repro Round A）。两者 add 前写入，registry 通道零临场交互。
+    // /001-repro Round A）。两者 add 前写入，registry 通道零临场交互。
     ensureRegistryProfile(env.dshHome, calProfile, registrySpecs)
     // 校准回路：同一安装物装 web 模板 profile → HTTP 直取五件 client bundle（裸名行 client 注入正门）。
     // 取件路径经 clientBundleFiles 装载链解析（profile 侧 → 链接包自身 node_modules 回落——c26a8c2a）
@@ -444,11 +444,11 @@ test.describe('forge-npm-profile-minchain（旅程 2——CT-NPM-*）', () => {
         true,
       )
       // State 观察点 B（CT-NPM-03）：五件 client bundle 经官方 client 注入通道可访问（HTTP 200）。
-      // 取件锚（fix-32 官方核销正本 + fix-34 根修改锚——bug d22957df）：官方 client-modules
+      // 取件锚（官方核销正本 + 根修改锚）：官方 client-modules
       // 组合 URL = `plugins/??<pkg>/client.js,…&rev=<rev>`（文档相对形态，boot 注入面下发）；
       // 旧判据 `/node_modules/<pkg>/<platform>` 非官方路由恒 404（stale-anchor 改锚）。
       // 断言面 = ①boot 注入面（GET / 文档）含五件 @dsh-forge 组合行 ②组合 URL 携会话
-      // Cookie 取件可达。断言锚「解码后可达」，不锁 doc 序列化形态（1.26 债务 / fix-37）：
+      // Cookie 取件可达。断言锚「解码后可达」，不锁 doc 序列化形态（1.26 债务）：
       // doc 中 combo URL 可为 HTML 转义形（`…client.js&amp;rev=…`，含多包聚合行）——
       // 转义与否属宿主呈现自由，捕获后先 entity 解码再 fetch。实锚 = task_logs
       // plugin-forge-combo/1.26/002-e2e-fix24-r16/：webloop-probe2.txt（project 专属行
@@ -491,7 +491,7 @@ test.describe('forge-npm-profile-minchain（旅程 2——CT-NPM-*）', () => {
 
   test('CT-NPM-05 #B3（server 侧干跑）：config 缺失变体（仓外副本 link:）——五件装载 + patch config 缺席 + 回落前提', async () => {
     // 安装物变体 = scripts/build-forge-copy-variant.mjs --strip-config 出树的仓外副本
-    // （bug 63a9a2b8 修复面：link: add 不装 link 目标依赖闭包——变体必须物化 Node
+    // （修复面：link: add 不装 link 目标依赖闭包——变体必须物化 Node
     // 解析闭包后方可安装；构造器保证，本用例先行为锚复核再取证）。
     // DB 行级锚（双单装库新行 + 共库零新行）归真机收口轮交互段补做（SMOKE-LEDGER §8）。
     const copyForgeDir = process.env.FORGE_COMBO_COPY_FORGE_DIR
@@ -502,7 +502,7 @@ test.describe('forge-npm-profile-minchain（旅程 2——CT-NPM-*）', () => {
     if (copyForgeDir === undefined || copyForgeDir === '') return
     const copyProfile = 'forge-copy'
 
-    // 前置行为锚（bug 63a9a2b8）：副本五件 entry 自解析基冷启动可达（闭包断裂即停取证）
+    // 前置行为锚：副本五件 entry 自解析基冷启动可达（闭包断裂即停取证）
     expect(
       bundleResolutionGaps([
         copyForgeDir,
@@ -581,7 +581,7 @@ test.describe('forge-npm-profile-minchain（旅程 2——CT-NPM-*）', () => {
       '最小链交互段（真机 agent 会话 add_task/dispatch_task）未完成——SMOKE-LEDGER §8',
     )
     const nodeModules = profileNodeModules(env.dshHome, 'forge')
-    // 版本双校验（AGENTS 1.8——取证前廉价校验；收窄至 forge 组合器条目，c26a8c2a fix-4）
+    // 版本双校验（AGENTS 1.8——取证前廉价校验；收窄至 forge 组合器条目，c26a8c2a）
     const { pkg, installed, source } = comboEntryVersionPair(nodeModules)
     expect(installed, `版本双校验 ${pkg}`).toBe(source)
     // 五件裸包代际漂移探针（M-3）——大取证前廉价校验（AGENTS 1.8 取证顺序纪律）

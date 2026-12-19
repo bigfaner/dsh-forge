@@ -1,4 +1,4 @@
-// cheapGenerationGate 收窄透传单元测试（bug 7a8e2eab F1——B 簇 5 例假红钉子）：
+// cheapGenerationGate 收窄透传单元测试（F1——B 簇 5 例假红钉子）：
 // 底层 generationDriftViolations（scripts/test-host.mjs——测试侧不改动）恒查全五件；
 // cheapGenerationGate 须把调用侧 pkgs 收窄语义落到违例过滤——单装一件时未装四件物理缺席，
 // 不得报「冷启动解析缺席」。夹具 = 临时 node_modules 只装 @dsh-forge/project 一件
@@ -83,7 +83,7 @@ afterAll(() => {
   rmSync(fixtureRoot, { recursive: true, force: true })
 })
 
-describe('cheapGenerationGate pkgs 收窄透传（bug 7a8e2eab F1）', () => {
+describe('cheapGenerationGate pkgs 收窄透传（F1）', () => {
   it('单装一件：未装四件物理缺席不报「冷启动解析缺席」（收窄过滤生效）', () => {
     expect(() => cheapGenerationGate(nm, [PKG])).not.toThrow()
   })

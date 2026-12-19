@@ -79,7 +79,7 @@ async function openProjectMenu(page: Page): Promise<boolean> {
   if ((await row.count()) === 0) return false
   const menuButton = row.locator('[data-dswf-project-action="menu"]').first()
   if ((await menuButton.count()) === 0) return false
-  // 模态/菜单 mask 清场前导（fix-16）：前序改名流可能留开模态（空名被拒 = 模态留场 +
+  // 模态/菜单 mask 清场前导：前序改名流可能留开模态（空名被拒 = 模态留场 +
   //   错误提示，官方 Modal 同型）——Escape 关闭在场 overlay，防 mask 拦截 hover 挂死
   await page.keyboard.press('Escape')
   await page.waitForTimeout(500)
@@ -115,7 +115,7 @@ test('@project-e2e @list-parity CT-J3-G1 搜索过滤：投影层实时过滤、
     filtered,
     `CT-J3-G1：过滤行集收敛（${filtered} ≤ ${before}）`,
   ).toBeLessThanOrEqual(before)
-  // 过滤语义钉住（bug 3d453e91 弱断言修复）：未匹配项必须被排除——零失败过滤器
+  // 过滤语义钉住（弱断言修复）：未匹配项必须被排除——零失败过滤器
   //   （行集原样透传）在此红。可见行标题全部含查询片段 = 排除语义成立。
   const visibleTitles = (
     await page
@@ -140,7 +140,7 @@ test('@project-e2e @list-parity CT-J3-G1 搜索过滤：投影层实时过滤、
 test('@project-e2e @list-parity CT-J3-E1 搜索无匹配：空态不清空崩溃', async () => {
   test.setTimeout(60_000)
   const page = harness.page
-  // 消串（bug c04a4c1c 修法）：搜索控件锚定 scoped locator——限定项目列表面板域内
+  // 消串（修法）：搜索控件锚定 scoped locator——限定项目列表面板域内
   // （.dswf-sidebar-projects 段：搜索钮/搜索槽/空态均在段内；rail 态另一枚
   // data-dswf-search-toggle 在段外，页面级 first() 会串场命中）。
   const panel = page.locator('.dswf-sidebar-projects').first()
@@ -222,7 +222,7 @@ test('@project-e2e @list-parity CT-J3-G3 rename：行内改名生效 + 非法输
     : `${original}-j3`
   await renameInput.fill(renamed)
   await renameInput.press('Enter')
-  // Output：行内改名生效（合法路径——精确标题比对，fix-16 修订：原 toContainText 存在子串歧义）
+  // Output：行内改名生效（合法路径——精确标题比对， 修订：原 toContainText 存在子串歧义）
   await expect(
     page.locator('[data-dswf-project] .dswf-sidebar-project-title').first(),
     'CT-J3-G3 O-renamed-synced：改名后面板行标题=新名',
@@ -244,7 +244,7 @@ test('@project-e2e @list-parity CT-J3-G3 rename：行内改名生效 + 非法输
         page.locator('[role="alert"]').first(),
         'CT-J3-G3：空名拒绝错误提示在场',
       ).toBeVisible({ timeout: 10_000 })
-      // fix-16 修订：原 not.toContainText('') 为恒假恒真式（空串是任意文本子串）——
+      // 修订：原 not.toContainText('') 为恒假恒真式（空串是任意文本子串）——
       // 改为行名非空断言（空名输入被拒 = 行名保持非空原值）
       const rowTitle = (
         await page

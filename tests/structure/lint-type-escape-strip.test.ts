@@ -1,4 +1,4 @@
-// lint-type-escape 字面量掩码剥离回归测试（台账 97f11388）：模板插值 ${...} 内代码与
+// lint-type-escape 字面量掩码剥离回归测试：模板插值 ${...} 内代码与
 // 含引号正则字面量之后的代码及 @ts-* 指令必须参与逃逸计数；字符串、正则字面量内部与
 // 注释里提及 any / unknown 不计。逐样本断言 typeEscapeHits 的命中数。
 import { describe, expect, it } from 'vitest'

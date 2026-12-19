@@ -1,5 +1,5 @@
 // pin ㉒：tsc 启动器隐藏子进程窗口契约。
-// 背景（bug 487ef4e4）：TypeScript 7.0.2 的 lib/tsc.js 以 execFileSync(tsc.exe, { stdio: 'inherit' })
+// 背景：TypeScript 7.0.2 的 lib/tsc.js 以 execFileSync(tsc.exe, { stdio: 'inherit' })
 // 起原生编译器，不带 windowsHide。无控制台的 node 进程下每次 `tsc -b` 都给 tsc.exe 分配一个
 // 可见控制台，经 Windows 默认终端移交产生 OpenConsole.exe -Embedding 且不收——两天累积 1587 个，
 // commit charge 顶到 93%。修法 = pnpm patchedDependencies 给启动器加 windowsHide: true。

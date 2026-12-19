@@ -1,6 +1,6 @@
 // 联接扫描单测（spec 一.17）：外指 junction 与目录符号链接均被列出（报文含联接路径与越界目标）；
 // 指向隔离 home 内部的联接不报（win32 不 skip）；外指联接在场时 upOne 非零退出且安装账零 plugin 调用。
-// 判定单源 = isInsideDir（规范化绝对路径前缀 + 分隔符）。判例 bug c1d7c8c4：旧判据看 `relative(home, target)`
+// 判定单源 = isInsideDir（规范化绝对路径前缀 + 分隔符）。判例 ：旧判据看 `relative(home, target)`
 // 是否以 `..` 开头，root 与目标分属不同盘符时 relative 原样返回目标绝对路径——跨盘的外指联接恒漏检
 // （真机 home 在 Z 盘、变异目标在 D 盘）。本文件的同盘夹具拦不住它，故另有跨盘纯函数用例。
 // 外部依赖：扫描走 realDeps（真实 fs 临时目录夹具）；upOne 的子进程依赖经 deps 注入替身。

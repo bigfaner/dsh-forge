@@ -23,19 +23,19 @@
 //       e2e 黑盒不可直读——占用归属以 AN-1/主体锚组合 DOM 代理判定（契约 AN-4
 //       「registrant + DOM 锚双证」的 e2e 可达半面；registrant 直读面归单元层
 //       dock-tabs-dual-form.test 持有）。
-//   [fix-6 锚调和 2026-11-18] 主体代理锚 data-dswf-ov-featurepage 退役——
+// [ 锚调和 2026-11-18] 主体代理锚 data-dswf-ov-featurepage 退役——
 //       feature 消费门已退役（overview-model.ts 单测钉死，2026-11-14
 //       用户裁定消费面退场，默认子 tab = tasks，FeaturesTab 不再默认渲染）。
 //       AN-4 DOM 代理半面改锚 data-dswf-ov-sticky（project OverviewFrame sticky 条——
 //       project 唯一承载，task-loop 单装 seat 零此锚）；契约 last_anchor_sync 同步。
-//       bug 84acf85c 修复面（会话绑定开户 + 概览自解析缝 + ledger 归属径）随本
+// 修复面（会话绑定开户 + 概览自解析缝 + ledger 归属径）随本
 //       锚承载同一「project 拥有 body」语义断言，断言强度不降（容器在座 + 唯一 +
 //       AC 段 + tab 唯一 + 零 pageerror 全保留）。
-//   [fix-8 形态判定词汇 2026-11-18] 运行期装卸驱动移植后各形态判定统一：
+// [ 形态判定词汇 2026-11-18] 运行期装卸驱动移植后各形态判定统一：
 //       集成形态 = sticky 在座 + AN-2 在座 + tab 唯一；task-loop 单装 = wrap 在座 +
 //       sticky/AN-2 双缺席；project 单装 = sticky 在座 + task-loop 专属残段锚（AN-2/chip/row）缺席。
 //       （wrap 两形态均在座——独立 body 消失断言以 sticky 唯一承载，同 INV-A2 口径。）
-//   [fix-9 残段判据判别性 2026-11-18] bug d8dac1f3 修口——project 单装「task-loop 残段」
+// [ 残段判据判别性 2026-11-18] 修口——project 单装「task-loop 残段」
 //       判据弃共用锚 data-dswl-ov-wrap（task-loop overview-tab.tsx:84 与 project
 //       OverviewTab.tsx:224 均渲染；project 单装 wrap=1 属 project 自有概览根，作判据即假红，
 //       1.13/007 轮 r1 定谳 + cdp/w113-ct56-wrapforensic.mjs 归属取证）。改锚 task-loop
@@ -43,7 +43,7 @@
 //       data-dswl-ov-row（均仅 task-loop OverviewFrame 渲染，project 零此词汇）；
 //       project 自有锚 sticky 仍作正面断言保留。契约 last_anchor_sync 同步。
 //
-// 驱动面（fix-8 移植——通道实锚词汇，不臆造）：
+// 驱动面（移植——通道实锚词汇，不臆造）：
 //   - 右栏展开 = official-host.expandRightSidebar 单源（ui-sidebar-right 实锚机械：
 //     [data-sidebar-right-expand] DOM click + Ctrl+Shift+B 兜底 + [data-sidebar-right-open]
 //     展开态断言；收起态 seed 抑制使引导页入口卡仅在展开后物化——stores.ts:254）。
@@ -187,7 +187,7 @@ test.afterAll(async () => {
 })
 
 /** project 概览 dock 页签定位（官方 dockkit 机械锚——AN-1；精确 = 项目概览——
- *  fix-8 锚调和：task-loop 单装形态自有「任务概览」页签同族 hasText，泛匹配会误亲和） */
+ * 锚调和：task-loop 单装形态自有「任务概览」页签同族 hasText，泛匹配会误亲和） */
 function overviewTab(page: Page) {
   return page.locator(DOCKKIT_STRIP_TAB).filter({ hasText: '项目概览' }).first()
 }
@@ -201,7 +201,7 @@ function overviewFamilyTabs(page: Page) {
  * 概览 tab 官方开出径（ui-sidebar-right README「The guide」机械——README.md:119）：默认页
  * 按在册 guide 入口数裁决，零/多入口 = 开引导页——概览页型不自动开出，须经引导页入口
  * 拾取（`tab.actions.openTab(kind, { replaceTab: true })`，产品零代码）。tab 已在座 =
- * 零动作（布局记忆/上轮开出形态）；未在座 = 展开右栏（fix-8 展开驱动——展开态实锚断言）
+ * 零动作（布局记忆/上轮开出形态）；未在座 = 展开右栏（展开驱动——展开态实锚断言）
  * + 点引导页 `dswf-overview` 入口卡。
  */
 async function openOverviewViaGuide(page: Page): Promise<void> {
@@ -215,7 +215,7 @@ async function openOverviewViaGuide(page: Page): Promise<void> {
     if (await family.nth(i).isVisible()) return
   }
   // 可见入口 DOM click 直发（多 pane 时隐藏 pane 的同名入口可能排 first——命中测试取
-  // 可见者；force 坐标点击可被层叠面吞事件——fix-8 同族判例）
+  // 可见者；force 坐标点击可被层叠面吞事件——同族判例）
   const picked = await page
     .locator('[data-sidebar-right-guide-entry="dswf-overview"]')
     .evaluateAll((els) => {
@@ -286,7 +286,7 @@ async function openAndAnchorOverview(page: Page): Promise<void> {
 }
 
 /** 运行期卸载 + 世代轮换（装卸轮共用——卸载后 reload 使断言跑卸载后运行面）。
- *  实体包移除收敛（fix-8 r25 判例：行卡离场 ≠ 实体包已删——removeBundle 异步删目录，
+ * 实体包移除收敛（r25 判例：行卡离场 ≠ 实体包已删——removeBundle 异步删目录，
  *  未收敛即重装 = 「这个包已经安装」拒绝）：有界轮询实体包目录消失，未消失则二次卸载
  *  一轮再等；仍不消失 = 宿主移除通道未收敛，如实上抛（不伪造重装前置）。 */
 async function uninstallAndRotate(
@@ -422,7 +422,7 @@ async function assertIntegratedForm(page: Page, label: string): Promise<void> {
 }
 
 /** task-loop 单装形态断言面（CT-3-O1/CT-4-O1 同语义复用）。
- *  fix-8 锚调和：AN-2 意向锚语义 = project AC 进度段，实锚 data-dswl-ov-ac = task-loop
+ * 锚调和：AN-2 意向锚语义 = project AC 进度段，实锚 data-dswl-ov-ac = task-loop
  *  OverviewSeat AC 统计段根（overview-tab.tsx:90）——task-loop 单装形态下该段随 seat 合法
  *  在座（disc-HIF-A-1 实锚两形态同席），「AN-2 零残留」不可经此锚承载；project 段零残留
  *  以 sticky 缺席唯一承载（project 唯一锚，同 INV-A2 口径）。 */
@@ -466,11 +466,11 @@ async function assertProjectOnlyForm(page: Page, label: string): Promise<void> {
     ).toBe(0)
     expect(
       await page.locator('[data-dswl-ov-chip]').count(),
-      `${label}：task-loop 题写 chip 零在座（fix-9 判别性残段锚——仅 task-loop 渲染）`,
+      `${label}：task-loop 题写 chip 零在座（判别性残段锚——仅 task-loop 渲染）`,
     ).toBe(0)
     expect(
       await page.locator('[data-dswl-ov-row]').count(),
-      `${label}：task-loop 行列表零在座（fix-9 判别性残段锚——仅 task-loop 渲染）`,
+      `${label}：task-loop 行列表零在座（判别性残段锚——仅 task-loop 渲染）`,
     ).toBe(0)
     await expect(
       overviewTab(page),
@@ -499,11 +499,11 @@ async function assertProjectOnlyForm(page: Page, label: string): Promise<void> {
   ).toBe(0)
   expect(
     await page.locator('[data-dswl-ov-chip]').count(),
-    `${label}：task-loop 题写 chip 零在座（fix-9 判别性残段锚——仅 task-loop 渲染）`,
+    `${label}：task-loop 题写 chip 零在座（判别性残段锚——仅 task-loop 渲染）`,
   ).toBe(0)
   expect(
     await page.locator('[data-dswl-ov-row]').count(),
-    `${label}：task-loop 行列表零在座（fix-9 判别性残段锚——仅 task-loop 渲染）`,
+    `${label}：task-loop 行列表零在座（判别性残段锚——仅 task-loop 渲染）`,
   ).toBe(0)
   await expect(
     overviewTab(page),
@@ -526,7 +526,7 @@ test('@hif-e2e @overview-dual-form CT-OVERVIEW-1 集成形态终态：project �
   // Input（CT-OVERVIEW-1 ①②）：进入侧栏工作区 + 双插件装载（上一步已装）→ 概览 tab 开出
   // （官方引导页开出径——默认页按 guide 入口数裁决，见 openOverviewViaGuide 注）
   await openAndAnchorOverview(page)
-  // Output（CT-OVERVIEW-1-O1）：body = project 概览主体（AN-4 DOM 代理半面——fix-6 锚调和：
+  // Output（CT-OVERVIEW-1-O1）：body = project 概览主体（AN-4 DOM 代理半面——锚调和：
   //   代理锚 = data-dswf-ov-sticky；前代理锚 data-dswf-ov-featurepage 退役，见头注）
   await assertIntegratedForm(page, 'CT-OVERVIEW-1-O1')
 })

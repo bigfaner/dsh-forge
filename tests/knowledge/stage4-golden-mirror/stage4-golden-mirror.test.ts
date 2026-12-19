@@ -1,5 +1,5 @@
 // stage④ 1.2 golden 零漂移对照（J2-CT-04——契约↔golden 形状一致）。
-// 迁移自旧 contracts 包 dto/knowledge.test.ts（bug c8a50d50）：运行期 fixture 对照
+// 迁移自旧 contracts 包 dto/knowledge.test.ts：运行期 fixture 对照
 // 违反 dto 测试自述「纯类型零逻辑零依赖」，且 e2e/support import 越出 contracts 测试
 // tsconfig rootDir（TS6059）——按执行树归位 tests/knowledge（vitest knowledge-journeys
 // 工程；tests/tsconfig 无 rootDir 锁）。

@@ -7,11 +7,11 @@
 // subagents / skills / agentPresets——其 inject 名单），不注入任何跨插件键；事件面与
 // 反射面 = cordis 本体真实现；保留各插件 fiber 句柄供卸载。跨插件协作一律走 cordis 官方面
 // （reflect.provide / on / emit / serial），由各用例自行驱动与断言。
-// 任务 5（时序与降级用例）扩展：specInstall: 'deferred' —— spec 域服务照常装配（seed/断言面），
+// 任务 5（时序与降级用例）扩展：specInstall: 'deferred' ——spec 域服务照常装配（seed/断言面），
 // spec 插件本体延后经 mountSpecLater() 装（监听方晚于发射方注册的时序用例装配形态）；
-// onCtx —— Context 创建后、插件装配前的钩子（测试侧对 ctx 通道面做记录型包装的注入位，
+// onCtx ——Context 创建后、插件装配前的钩子（测试侧对 ctx 通道面做记录型包装的注入位，
 // 只包装不替换语义）。
-// 任务 6.1（多方可装载扩展——bug 9fb7496c 握手贯通）：装载面由 spec + task-loop 两方扩到
+// 任务 6.1（多方可装载扩展——握手贯通）：装载面由 spec + task-loop 两方扩到
 // 多方——parties.{expertSquad,project,forge} 即装、deferredParties 经 mountPartyLater()
 // 延后装（消费方先装/声明方先装两种装载顺序用例的装配形态）；task-loop 亦可延后
 // （taskLoopInstall: 'deferred' + mountTaskLoopLater()）。装载序钉死「声明方先装」：

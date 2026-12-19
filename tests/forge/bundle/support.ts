@@ -73,7 +73,7 @@ export const memberSkillId = (member: Member): string =>
 export const memberProvider = (member: Member): string => `filesystem-${member}`
 /** 预设序位定值 pin（官方仓 preset 底稿核销 standard=1/forge=2） */
 export const PRESET_FORGE_ORDER = 2
-/** bundle patch 顶层 forge 行 id（异 id——bug 1102d9d8：≠ 官方 experimental-forge-bundle
+/** bundle patch 顶层 forge 行 id（异 id——：≠ 官方 experimental-forge-bundle
  *  服务行 id `forge`，同 id 行合并整行替换官方服务行 → StartupError；
  *  用户裁定 2026-11-22 自 dshforge 改名 forge-bundle——官方同款构词） */
 export const FORGE_ROW_ID = 'forge-bundle'
@@ -114,7 +114,7 @@ export const memberSource = (env: ComboEnv, member: Member): string => {
   return join(treeRoot, member)
 }
 
-/** npm pack 成员 tarball（file: 闭包物化正道——fix-34 判例同径） */
+/** npm pack 成员 tarball（file: 闭包物化正道——判例同径） */
 export function packTarball(dir: string): string {
   const dest = mkdtempSync(join(tmpdir(), 'dsh-forge-bundle-pack-'))
   // shell:true 承载 PATH 解析（Node ≥22 spawnSync 对 .cmd 无 shell 直接 EINVAL）
@@ -195,7 +195,7 @@ export function cheapGenerationGate(
       source,
     )
   }
-  // bug 7a8e2eab F1（B 簇）收窄透传：底层 generationDriftViolations（scripts/test-host.mjs——
+  // F1（B 簇）收窄透传：底层 generationDriftViolations（scripts/test-host.mjs——
   // 本任务 scripts/ 零改动）恒查全五件、无 pkgs 收窄参数；单装一件时未装四件物理缺席，
   // 不过滤必报「冷启动解析缺席」假红——违例清单按调用侧 pkgs 过滤（五件全集时零行为变化）。
   const violations = generationDriftViolations(nodeModules).filter(
@@ -314,7 +314,7 @@ export function expectSixInsertEntries(dump: string): void {
 }
 
 /** 四持库件 dbFile 派发单源（共库落点 {DSH_HOME}/forge/db/forge/forge.db——CT-BIF-G7 config face）。
- * 形态适配（bug 7a8e2eab D-dump 簇真机实锚）：现行 dsh 世代 dump-config 对 !!js 表达式
+ * 形态适配（D-dump 簇真机实锚）：现行 dsh 世代 dump-config 对 !!js 表达式
  * 原样输出不求值——dbFile 值 = `!!js dshHomePath(...forge.db...)` 调用字面（物化路径子串
  * forge/db/forge/forge.db 出现 0 次）。原锚「物化路径子串 ≥4 处」→ 现锚「dshHomePath(
  * 调用含 forge.db 参数 ≥4 处」；语义判据不变（四持库件共库 dbFile 单源）。 */
@@ -1003,7 +1003,7 @@ export function generationFrozen(env: ComboEnv, profile = 'web'): boolean {
 }
 
 /** 基线净化（幂等——隔离 home 内零真机污染）。
- * bug 7a8e2eab F3（C 簇第三行）：原实现 best-effort 静默吞掉 remove 失败/半卸——solo 残件
+ * F3（C 簇第三行）：原实现 best-effort 静默吞掉 remove 失败/半卸——solo 残件
  * 自带 cordis.patch.yml 顶层 skills 行（`- id: skill-filesystem-<member>`，缩进 2）泄入后续
  * 套件 dump-config，「标准模式零顶层成员 skills 行」假红（干净 home 对照该行为 0）。现补
  * 六包目录尽出核验（60s 收敛窗），残留 fail-loud 带逐件清单。 */

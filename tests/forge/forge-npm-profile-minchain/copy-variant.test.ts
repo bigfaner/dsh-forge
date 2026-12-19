@@ -1,4 +1,4 @@
-// bug 63a9a2b8 修复面单测（fix-17）——仓外副本变体构造器 + 五件 entry 冷启动解析
+// 修复面单测——仓外副本变体构造器 + 五件 entry 冷启动解析
 // 行为锚判据（e2e/support/forge-combo.ts bundleResolutionGaps）双极性自证：
 // 闭包在场正向绿 / 闭包缺席反向红（CT-NPM-05 反例红依据）。
 // 判据域 = 装载/解析行为面（Node node_modules 上溯 + exports["."] 声明物存在性），

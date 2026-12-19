@@ -144,7 +144,7 @@ describe.skipIf(!REAL_MACHINE)(
           ).dependencies ?? {},
         )
       }
-      // 二-15（fix-6）：采集面 = profiles/web 清单+mtime、forge.db 主文件 mtime、顶层目录清单
+      // 二-15：采集面 = profiles/web 清单+mtime、forge.db 主文件 mtime、顶层目录清单
       sourceHomeSnapshot =
         sourceHome !== null ? snapshotSourceHome(sourceHome) : null
       releaseSnapshot = snapshotTree(join(WORKTREE_ROOT, 'release'))
@@ -208,7 +208,7 @@ describe.skipIf(!REAL_MACHINE)(
       const pluginLines = pluginLinesOf(account)
       const removes = verbLinesOf(pluginLines, 'remove')
       const adds = verbLinesOf(pluginLines, 'add')
-      // 一.12（fix-7 缺陷 B-1）：spec 原文 = 移除隔离 profile 内「既有的」六包条目——
+      // 一.12（缺陷 B-1）：spec 原文 = 移除隔离 profile 内「既有的」六包条目——
       // 干净克隆的 profile 只在场其源 dependencies 所含条目，remove 集合 = 在场 ∩ 六包
       const presentSix = SIX_PKGS.filter((pkg) =>
         preInstallDepKeys.includes(pkg),
@@ -230,7 +230,7 @@ describe.skipIf(!REAL_MACHINE)(
       ).toBe(join(firstUp!.outDir, 'bundle'))
       const launch = account.filter((l) => l.argv[0] !== 'plugin').at(-1)
       expect(launch, '启动账在场').toBeInstanceOf(Object)
-      // 一.18（fix-6）：--port = 启动前自选的空闲端口，且与 state.json 记录端口一致
+      // 一.18：--port = 启动前自选的空闲端口，且与 state.json 记录端口一致
       const state = JSON.parse(readFileSync(STATE_FILE, 'utf8')) as {
         port: number
       }
@@ -253,7 +253,7 @@ describe.skipIf(!REAL_MACHINE)(
       const forgeEntries = Object.entries(pkgJson.dependencies ?? {}).filter(
         ([k]) => k.startsWith('@dsh-forge'),
       )
-      // 一.13（fix-7 缺陷 B-2）：spec 原文 = 不含指向 out/ 以外的 @dsh-forge file: 条目——
+      // 一.13（缺陷 B-2）：spec 原文 = 不含指向 out/ 以外的 @dsh-forge file: 条目——
       // 直接条目只有 forge 一条（五件经 forge 的 file:./members/<pkg> 间接引入），判据 =
       // 至少一条在场且无一条指向出包目录之外
       expect(
@@ -280,7 +280,7 @@ describe.skipIf(!REAL_MACHINE)(
           `实体拷贝（LinkType 空）${pkg}`,
         ).toBe(false)
       }
-      // 一.15（bug 943ac1a9 裁决后判据）：解析路径落在隔离 profile 的 node_modules 内 +
+      // 一.15（裁决后判据）：解析路径落在隔离 profile 的 node_modules 内 +
       // 已装物内容哈希与出包目录同包逐包一致（pnpm 11 实体副本解析路径必然在出包目录之外）
       const bundleDir = join(firstUp!.outDir, 'bundle')
       for (const pkg of SIX_PKGS) {
@@ -306,7 +306,7 @@ describe.skipIf(!REAL_MACHINE)(
     }, 60_000)
 
     it('step2：再次 up 复用——pid 不变、同 JSON 含令牌、六包已装物内容哈希逐包一致且安装账零命令（一.16/二.1/2）', () => {
-      // 一.16（bug 943ac1a9 裁决后判据）：跳过安装前提 = 六包已装物内容哈希与出包逐包一致，
+      // 一.16（裁决后判据）：跳过安装前提 = 六包已装物内容哈希与出包逐包一致，
       // 不再以解析路径落在出包目录为前提
       const bundleDir = join(firstUp!.outDir, 'bundle')
       for (const pkg of SIX_PKGS) {
@@ -331,7 +331,7 @@ describe.skipIf(!REAL_MACHINE)(
       const info = parsed as InstanceInfo
       expect(info.pid, '零新进程（pid 不变）').toBe(firstUp!.pid)
       expect(info.url, '入口地址一致且含令牌').toBe(firstUp!.url)
-      // fix-8：账本 = 本步 runCli 自己的 argvLog（复用 up 零 dsh 调用 → 账本为空），
+      // ：账本 = 本步 runCli 自己的 argvLog（复用 up 零 dsh 调用 → 账本为空），
       // 不按 mtime 猜「最新文件」——第二次 up 不产生新账本，mtime 取法会读到首次 up 的账
       expect(
         pluginLinesOf(res.argvLog),
@@ -402,7 +402,7 @@ describe.skipIf(!REAL_MACHINE)(
         .split(/\r?\n/)
         .filter((l) => l.trim() !== '')
         .at(-1)
-      // 二.13（fix-7 缺陷 B-3）：spec 文中空格只是排版——工具输出紧凑 JSON，判据 = 解析
+      // 二.13（缺陷 B-3）：spec 文中空格只是排版——工具输出紧凑 JSON，判据 = 解析
       // 后 deep-equal {"running": false}
       expect(last, '末行 JSON 在场').toBeTypeOf('string')
       expect(

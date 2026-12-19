@@ -1,4 +1,4 @@
-// 安装链单测（fix-2——remove 清场改为按 profile package.json 在场跳过，不解析 stderr）。
+// 安装链单测（remove 清场改为按 profile package.json 在场跳过，不解析 stderr）。
 // AC 一（调用序）：克隆 → 清理克隆来的 node_modules → 隔离 profile 目录 pnpm install
 // → remove dependencies 在场条目 → file: add——execFile 替身逐条记账 + 记账时点文件系统
 // 探针断言。AC 二（remove 在场过滤）：dependencies 不含某包 → 该包零 remove（清场目的
@@ -487,7 +487,7 @@ describe('resolvePnpmBin', () => {
   })
 })
 
-// ── up 状态机（fix-5 缺陷 B：宿主 stdio 直写日志文件 + unref，upOne 打印 JSON 后自返） ────
+// ── up 状态机（缺陷 B：宿主 stdio 直写日志文件 + unref，upOne 打印 JSON 后自返） ────
 
 const MEMBER_SHORTS = [
   'project',
@@ -627,7 +627,7 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
     return { calls, fn }
   }
 
-  it('替身子进程不触发 exit 事件，upOne 仍返回 code 0；state 记长命宿主后代 pid（fix-7）；启动 stdio 直写日志文件（非管道）且 unref', async () => {
+  it('替身子进程不触发 exit 事件，upOne 仍返回 code 0；state 记长命宿主后代 pid；启动 stdio 直写日志文件（非管道）且 unref', async () => {
     const { root, worktreeRoot, sourceHome } = makeUpFixture()
     const fakePack = fakeAssemble()
     const fakeExec = execFileMaterializing()
@@ -656,7 +656,7 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
         stderr: null,
       }
     }) as typeof realDeps.spawn
-    // fix-7 缺陷 A：进程快照替身——启动器 424242 已亡，其宿主后代 424999 存活且命令行
+    // 缺陷 A：进程快照替身——启动器 424242 已亡，其宿主后代 424999 存活且命令行
     // 含 --profile web 与端口；state/payload 记的是后代 pid 而非启动器
     const fakeChildProcesses = (): {
       pid: number
@@ -669,7 +669,7 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
         commandLine: `"DSH Desktop.exe" bin.js --profile web --no-open --port ${String(FIXED_PORT)}`,
       },
     ]
-    // net 替身：固定端口取号（fix-6——listen(0, '127.0.0.1') 后即取 address().port 关服务器）
+    // net 替身：固定端口取号（listen(0, '127.0.0.1') 后即取 address().port 关服务器）
     const FIXED_PORT = 4321
     const fakeNet = {
       createServer: () => ({
@@ -740,9 +740,9 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
     }
     expect(
       payload.pid,
-      '实例 pid = 宿主后代（非启动器 pid 424242——fix-7 缺陷 A）',
+      '实例 pid = 宿主后代（非启动器 pid 424242—— 缺陷 A）',
     ).toBe(424999)
-    expect(payload.port, 'state 端口 = 自选固定端口（fix-6）').toBe(FIXED_PORT)
+    expect(payload.port, 'state 端口 = 自选固定端口').toBe(FIXED_PORT)
     // 启动 argv 含自选端口（身份核销判据：命令行含实例端口）
     expect(spawnCalls).toHaveLength(1)
     expect(
@@ -770,7 +770,7 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
       'state.json',
     )
     const state = readState(deps, stateFile)
-    expect(state?.pid, 'state.json pid = 宿主后代（fix-7）').toBe(424999)
+    expect(state?.pid, 'state.json pid = 宿主后代').toBe(424999)
     expect(state?.port, 'state.json 端口 = 自选端口（与启动 argv 同值）').toBe(
       FIXED_PORT,
     )
@@ -891,7 +891,7 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
     expect(state?.port).toBe(FIXED_PORT)
   })
 
-  it('fix-7 缺陷 A 反例：启动器无存活后代 → upOne 非零退出、说明原因、不写 state，且回收本次启动的进程树', async () => {
+  it(' 缺陷 A 反例：启动器无存活后代 → upOne 非零退出、说明原因、不写 state，且回收本次启动的进程树', async () => {
     const { root, worktreeRoot, sourceHome } = makeUpFixture()
     const fakePack = fakeAssemble()
     const fakeExec = execFileMaterializing()
@@ -1018,7 +1018,7 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
   })
 })
 
-describe('pickFreePort（fix-6——net 注入替身，启动前自选空闲端口）', () => {
+describe('pickFreePort（net 注入替身，启动前自选空闲端口）', () => {
   it('net 替身返回固定端口 → 取号后关闭服务器', async () => {
     let closed = false
     const fakeNet = {

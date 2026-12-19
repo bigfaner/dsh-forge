@@ -99,7 +99,7 @@ async function soloCase(member: (typeof MEMBERS)[number]): Promise<void> {
     `实例标识 = 双改后互异 providerName ${memberProvider(member)}`,
   ).toBe(memberProvider(member))
   // 原锚 `forge/db/forge/forge.db` 物化路径子串 → 现锚 sharedDbDispatchCount（dshHomePath 调用
-  // 含 forge.db 参数计数——bug 7a8e2eab D-dump 簇：!!js 表达式原样输出不求值，物化子串恒 0）；
+  // 含 forge.db 参数计数——D-dump 簇：!!js 表达式原样输出不求值，物化子串恒 0）；
   // 语义判据不变（solo 零 forge 下发面）。
   expect(
     sharedDbDispatchCount(dump),
@@ -145,7 +145,7 @@ test('CT-BSo-B3 #O-B3-1：单装后 bundle 安装互斥（与 CT-BIF-B1 对称�
   expect(dump, '单装件原样在场（spec 插行原样）').toContain(
     `- id: ${memberSkillId('spec')}`,
   )
-  // bug 7a8e2eab F3（套件内状态残留来源之一）：B3 原实现卸载收尾缺席——spec solo 安装残留
+  // F3（套件内状态残留来源之一）：B3 原实现卸载收尾缺席——spec solo 安装残留
   // （顶层 skills 行 skill-filesystem-spec）泄入后续套件 dump-config；purgeBaseline（现带
   // 残留核验 fail-loud）收尾归零。
   await purgeBaseline(env, PROFILE)

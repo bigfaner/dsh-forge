@@ -41,7 +41,7 @@ describe('pin ㉒-1 contracts 面（族常量 + 平铺视图 + allowlist + dto �
     })
   })
 
-  it('forge:features/* 族含 listDocs（fix-2 读面 + M3 UF-4 消费）', () => {
+  it('forge:features/* 族含 listDocs（读面 + M3 UF-4 消费）', () => {
     expect(FEATURES_CHANNELS.listDocs).toBe('forge:features/listDocs')
   })
 

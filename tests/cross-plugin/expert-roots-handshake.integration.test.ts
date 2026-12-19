@@ -1,5 +1,5 @@
 // 专家档案握手（forge/expert-root-declared ↔ forge/expert-roots-request）跨插件贯通
-// （plugin-interaction-contract-review-remediation 任务 6.1——bug 9fb7496c 握手部分）：
+// （plugin-interaction-contract-review-remediation 任务 6.1——握手部分）：
 // 真实声明方插件（spec、task-loop）与真实消费方（expert-squad）装在同一个真实 cordis
 // Context（公共夹具 mountPlugins 多方可装载扩展），两种装载顺序各一用例，断言登记结果：
 //   顺序 A——声明方先装：spec/task-loop 启动广播 declared 时 expert-squad 未装（emit 零

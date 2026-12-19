@@ -662,7 +662,7 @@ describe('CT-bm25-recall-07 采集分列口径（BR-E6）', () => {
 
       // O2（判定性）：回归题集全部落 mount 临时库——日常库滚动值不变；mount 零命中数与
       // 报告 zero-hit 归因一致（OR 容错通路后固定题集可全命中——mountZero 允许为 0，
-      // bug db58e1c4 修复的预期结果；日常/回归两库分离不变量由 O2 首断言承载）
+      // 修复的预期结果；日常/回归两库分离不变量由 O2 首断言承载）
       expect(dailyStat(daily)).toEqual(before)
       const mountZero = (
         mount.db

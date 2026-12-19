@@ -1,4 +1,4 @@
-// 任务 1.2 结构化 pin 测试 —— Monorepo 五工件骨架 + G0–G2 质量门基建。
+// 任务 1.2 结构化 pin 测试 ——Monorepo 五工件骨架 + G0–G2 质量门基建。
 // 权威来源：docs/features/dsh-forge-p1-mvp/design/tech-design.md「Monorepo 工程规范与协作机制」
 // /「样式风格纪律」/「Testing Strategy」。业务实现自 2.x 起，本文件只 pin 骨架形状。
 // apps/* 断言随壳退役剔除（host-and-packages-retirement 1.7——1.5/1.6/1.8 删除后会红的
@@ -150,7 +150,7 @@ describe('AC2–AC4 G0 规则面（oxlint 三铁律 + SC2 watch 禁令）', () =
     // lib-api 裸根禁令：plugins/* 只许 @dsh-forge/lib-api/<域>，裸根即违规；其它 lib-* 裸根不限
     expect(imp).toContain('lib-api 裸根')
     expect(imp).toMatch(/lib-api\['"\]/)
-    // 零空白形态也拦截：from 分支收紧为 from\s*（判例 bug 44d09edd——`from'@dsh-forge/lib-api'` 曾绕过）
+    // 零空白形态也拦截：from 分支收紧为 from\s*（判例 ——`from'@dsh-forge/lib-api'` 曾绕过）
     expect(imp).toMatch(
       /from\\s\*\|import\\s\*\\\(\\s\*\|require\\s\*\\\(\\s\*\)\['"\]@dsh-forge\\\/lib-api/,
     )

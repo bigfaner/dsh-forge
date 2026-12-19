@@ -1,4 +1,4 @@
-// M3.1 D30 结构 pin —— 自绘面原生 title= 悬浮提示清零 → 官方 Tooltip 件
+// M3.1 D30 结构 pin ——自绘面原生 title= 悬浮提示清零 → 官方 Tooltip 件
 // （任务 dsh-forge-m3.1-ui-alignment/1.15 机械面锚——读文件法 = 本目录 scaffold/web-shell
 //  先例；apps/web 测试面无 DOM 环境（renderToStaticMarkup 纯静态渲染，气泡/handler
 //  不入静态标记），TSX 源面 AST 扫描归此；实机亮/暗双主题气泡走查归证据面 SC-8。）
@@ -159,7 +159,7 @@ const TOOLTIP_FILES = [
   'plugins/project/ui/dock-tabs/overview/task-tab/task-tab.tsx',
   // 1.13 迁移退役：面板正本迁 @dsh-forge/task-loop（ui/dispatch-events-panel/）——Tooltip 采纳锚改指迁地面
   'plugins/task-loop/ui/dispatch-events-panel/DispatchEventsPanel.tsx',
-  // disc-2 壳侧死面退役：RecallTab 本体迁 @dsh-forge/knowledge（ui/RecallTab.tsx）——扫描路径随迁
+  // 壳侧死面退役：RecallTab 本体迁 @dsh-forge/knowledge（ui/RecallTab.tsx）——扫描路径随迁
   'plugins/knowledge/ui/RecallTab.tsx',
   // sidebar-official-workspace-browser：ui/sidebar/ 整目录退役（面板正本零在场——扫描路径随删）
 ] as const
@@ -186,7 +186,7 @@ const EXEMPT_LEDGER: Readonly<Record<string, number>> = {
   RecallSnapshotDialog: 1,
   // read 快照 dialog 内容件标题文本 prop（兜底标题——布局对齐就地详情，标题文本非悬浮提示位）
   RecallSnapshotContent: 1,
-  // 自绘 dialog 头标题文本 prop ×1（remote/ForgeRemoteEntry RemoteDialogHead——fix-19 ⑥
+  // 自绘 dialog 头标题文本 prop ×1（remote/ForgeRemoteEntry RemoteDialogHead——⑥
   // 标题读数，标题文本非悬浮提示位）
   // +1 位：spec 子 tab 状态流转对话框（spec-transition-dialog Modal 承载，随 spec 流转入口入场）
   // 官方 Rows 行标题文本 prop ×1（ForgeEventEntries

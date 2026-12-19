@@ -1,4 +1,4 @@
-// 构建脚本批准面固化自证（bug a85b6816 / 台账留痕 dff389f6——fix-20）：
+// 构建脚本批准面固化自证）：
 // ensureProfileBuildApprovals + profileBuildApprovalGaps（e2e/support/forge-combo.ts）
 // 正反双向验证（消费侧配置单源 = lib/api profile-template PROFILE_ALLOW_BUILDS）：
 // - 文件缺席 → 写最小 yaml（单源全键 true）——round B 实证形态（dsh init 零触碰已存在文件）；
@@ -61,7 +61,7 @@ const DSH_INIT_PLACEHOLDER = [
   '',
 ].join('\n')
 
-describe('PROFILE_ALLOW_BUILDS 单源（bug dff389f6 失败签名覆盖）', () => {
+describe('PROFILE_ALLOW_BUILDS 单源（失败签名覆盖）', () => {
   it('覆盖 ERR_PNPM_IGNORED_BUILDS 五包（全 true；1.40 better-sqlite3 条目退役——node:sqlite 零安装脚本）', () => {
     for (const pkg of [
       '@deepseek-ai/dsh-subprocess-local',
@@ -131,7 +131,7 @@ describe('ensureProfileBuildApprovals（消费侧批准面固化）', () => {
   })
 })
 
-describe('ensureRegistryProfile（registry 校准 profile 固化——fix-20 Round C/D 闭环面）', () => {
+describe('ensureRegistryProfile（registry 校准 profile 固化—— Round C/D 闭环面）', () => {
   const SPECS = [
     '@deepseek-ai/dsh-base@0.2.2-rc.2',
     '@deepseek-ai/dsh-web-app@0.2.2-rc.2',

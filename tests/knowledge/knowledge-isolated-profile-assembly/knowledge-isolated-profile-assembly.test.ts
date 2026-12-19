@@ -6,7 +6,7 @@
 // 策略：vitest 装配链面——knowledgePlugin 真身 + 结构化 ctx 子面（tools/systemPrompt/
 // reflect/emit 收集器，faces.ts 官方面结构兼容）驱动装配，断言三面在场性（机械可检，
 // 不依赖模型凭据）；profile 物化机械（paths/presets/overlay）真机面 skip 留痕。
-// 面③不一致已消解：fix-2（659ab59a）落地 registerProject 第九法 + knowledge-register
+// 面③不一致已消解：（659ab59a）落地 registerProject 第九法 + knowledge-register
 //   事件域（storage/diag.ts）——skip 解除，落真断言（成败两径）。
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -166,7 +166,7 @@ describe('CT-isolated-profile-1（J3-1：仅 knowledge 行 → 装配面在场�
     dispose()
   })
 
-  // 面③（注册表落行 + knowledge-register 事件）——fix-2（659ab59a）已落地第九法 +
+  // 面③（注册表落行 + knowledge-register 事件）——（659ab59a）已落地第九法 +
   // knowledge-register 事件域（storage/diag.ts），skip 解除、落真断言。
   it('面③-成功径：registerProject 落注册行 + info 级 knowledge-register 事件产生', async () => {
     const root = tmpRoot()
@@ -366,7 +366,7 @@ describe('CT-isolated-profile-3（J3-3：对照面隔离——config 未命中�
           },
         }),
       ),
-      // 随 knowledge-worktree-multi-checkout（fix-10 文案收敛）：解析未命中的 fail-loud
+      // 随 knowledge-worktree-multi-checkout（文案收敛）：解析未命中的 fail-loud
       // 裸错统一为「项目不存在：<键>（未注册或已移除）」——不再暴露解析链内部措辞
     ).rejects.toThrow(/项目不存在/)
     dispose()

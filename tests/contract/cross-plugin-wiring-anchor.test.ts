@@ -1337,7 +1337,7 @@ describe('扫描器自测（临时夹具源码——拆任一方接线必红并�
     expect(failures[0]).toContain('fixture/lib-event')
   })
 
-  it('serial 契约夹具（fix-4）：保留注释与诊断文案、删掉真实挂接 → 红并点名；注释与文案不再使判定命中', () => {
+  it('serial 契约夹具：保留注释与诊断文案、删掉真实挂接 → 红并点名；注释与文案不再使判定命中', () => {
     // 消费方文件只剩：注释提及 + 诊断文案字符串——零真实 lib 调用（lib-call 判定）
     const commentOnly: VFile = {
       path: 'plugins/b/host/listener.ts',
@@ -2240,7 +2240,7 @@ describe('接线锚：当前代码实扫（wired 判定 + 清单输出——AC18
     expect(failures).toEqual([])
   })
 
-  it('存量缺口已出清：spec-list/spec-anchor 翻 wired，清单零剩余 gap（fix-1）', () => {
+  it('存量缺口已出清：spec-list/spec-anchor 翻 wired，清单零剩余 gap', () => {
     const gaps = baseline.contracts.filter((c) => c.status === 'gap')
     expect(gaps).toEqual([])
     const flipped = baseline.contracts.filter(

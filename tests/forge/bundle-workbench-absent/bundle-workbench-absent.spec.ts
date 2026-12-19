@@ -118,7 +118,7 @@ async function reloadAndReady(page: WebHost['page']): Promise<void> {
   })
 }
 
-/** 五成员 client bundle 取件锚（plugins/?? 组合 URL 全集——fix-34 组合路由实锚） */
+/** 五成员 client bundle 取件锚（plugins/?? 组合 URL 全集——组合路由实锚） */
 async function expectClientUrlsFetched(
   page: WebHost['page'],
   fetched: string[],

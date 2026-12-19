@@ -1,4 +1,4 @@
-// 删除守卫跨插件贯通（spec-discard-and-delete disc-1）：spec + task-loop 双真实插件装
+// 删除守卫跨插件贯通（spec-discard-and-delete）：spec + task-loop 双真实插件装
 // 同一真实 cordis Context，spec 删除守卫经 forge/task-cards-query serial 查询事件现发取数
 // （forgeTasks 服务键 M2 退役后的既定径）——
 //   ① 容器零卡：deleteSpecByKey 放行（spec 行删除落库）；

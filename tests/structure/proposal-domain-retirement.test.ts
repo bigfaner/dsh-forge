@@ -156,7 +156,7 @@ describe('proposal 域下线机检（plugin-spec/1.11 三族名单钉死——�
   })
 
   it('族①契约 pin 面正向 pin 残留（tests/contract 含测试文件——退役标识符只许 not.toContain 退役断言形态）', () => {
-    // bug 392c6929 判例：pin-14 正向 pin 已拆除的 proposals 装配行——
+    // 判例：pin-14 正向 pin 已拆除的 proposals 装配行——
     // 同族漏扫根因之一即 SCAN_TARGETS 缺 tests/contract/。此面禁词只查正向 pin 形态
     // （toContain('退役token')），not.toContain 退役反转断言合法放行。
     const positivePin = /(?<!\.not\s*\.)toContain\(\s*['"`]([^'"`]+)['"`]/g

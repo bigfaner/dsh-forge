@@ -182,7 +182,7 @@ export async function installViaPluginManager(
     .click({ force: true })
   await page.waitForTimeout(5_000)
   // ② tarball 正式安装（禁 junction/dist 直载——通道本体即 plugin-manager 安装面）
-  // 「添加插件」点击有界重试（force 坐标点击可被吞——fix-8 同族判例 r5：input 永不出）
+  // 「添加插件」点击有界重试（force 坐标点击可被吞——同族判例 r5：input 永不出）
   const input = page.locator('input[aria-label="包名或地址"]')
   for (let i = 0; i < 3 && (await input.count()) === 0; i++) {
     const addEntry = page.getByText('添加插件', { exact: true }).first()
@@ -368,7 +368,7 @@ export async function installViaPluginManager(
   }
 
   // 启用（核验制——不信任点击路径：弹窗「立即启用」/行内钮 force 坐标点击可被弹窗层
-  // 叠面吞事件——fix-8 同族判例 r4「已关闭」残留）：详情页 Switch aria-checked=false
+  // 叠面吞事件——同族判例 r4「已关闭」残留）：详情页 Switch aria-checked=false
   // → DOM click 直发 → aria-checked=true 断言；Switch 缺席（旧词汇）→ 行内「启用」钮兜底。
   const enableSwitch = page.getByRole('switch', { name: /^启用/ }).first()
   if (
@@ -453,7 +453,7 @@ async function returnToMainView(page: Page, log: string[]): Promise<void> {
  *   Ctrl+Shift+B）。收起态 seed 抑制（stores.ts:254——空收起列零默认页），故引导页入口
  *   卡仅在展开后物化，展开是引导页前置的必要机械。
  * 驱动序列：DOM click 直发（Playwright force 坐标点击经命中测试，tooltip/层叠面可吞
- * 事件——fix-8 失败判例：钮在座 30s 而展开态零变化）→ 展开锚核验 → 快捷键兜底 →
+ * 事件——失败判例：钮在座 30s 而展开态零变化）→ 展开锚核验 → 快捷键兜底 →
  * 展开锚最终断言（不弱化：断言对象是展开态实锚，不是钮的存在性）。
  */
 export async function expandRightSidebar(

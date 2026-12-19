@@ -1,13 +1,13 @@
-// CT-NPM-03 零缺席锚收窄自证（bug 47af0d8c · fix-8）——判据实现 forgeBundleAbsenceClues
+// CT-NPM-03 零缺席锚收窄自证——判据实现 forgeBundleAbsenceClues
 // （e2e/support/bundle-absence.ts）正反双向验证：
 // - 正向：第 5 周期实锚样本（含四件合法 pending 诊断行的 stderr）→ 零真缺席线索 → 判 PASS；
 // - 反向：真缺席样本（bundle 未解析/导入失败）→ 真缺席线索非空 → 判 FAIL。
 // 实锚样本来源：
 // - pending：task_logs plugin-forge-combo/1.6/010-fcombo16e/probe-stderr.txt（第五周期复跑，
 //   headless dsh-base CLI 背板——两轮手工探针 + spec 三轮确定性一致）；
-// - 真缺席：task_logs plugin-forge-combo/1.6/001-cli-gate/findings.md（bug e4aa1a5f 形态：
+// - 真缺席：task_logs plugin-forge-combo/1.6/001-cli-gate/findings.md（形态：
 //   task-loop import { Peer } 失败 → 1 entry did not activate 非缺席块内非 pending 行）。
-// 契约条目 = proposals/plugin-forge-combo/testing/forge-npm-profile-minchain/contracts/contract.md CT-NPM-03（fix-8 修订版）。
+// 契约条目 = proposals/plugin-forge-combo/testing/forge-npm-profile-minchain/contracts/contract.md CT-NPM-03（修订版）。
 import { describe, expect, it } from 'vitest'
 import { forgeBundleAbsenceClues } from '../../../e2e/support/bundle-absence.js'
 
@@ -22,7 +22,7 @@ const LEGAL_PENDING_STDERR = [
   'more runtime noise',
 ].join('\r\n')
 
-describe('forgeBundleAbsenceClues（CT-NPM-03 fix-8 收窄判据）', () => {
+describe('forgeBundleAbsenceClues（CT-NPM-03 收窄判据）', () => {
   it('正向：合法 pending 诊断行判 PASS（零真缺席线索）——第 5 周期实锚样本', () => {
     expect(forgeBundleAbsenceClues(LEGAL_PENDING_STDERR)).toEqual([])
   })

@@ -35,7 +35,7 @@
 //   - CT-J2-E5 host 重启恢复：官方宿主为 harness 域外进程，重启归舞台管理（cdp 序列既定）；
 //   - CT-J2-E6 四缝同屏互不干扰：四面 precondition 同时成立的舞台不可稳定构造（chip 需
 //     绑定会话 + seal 态）——可构造子集在各面用例内覆盖；
-//   - CT-J2-G2 web 舞台 dock tabs 结构性缺席：官方源码核销（fix-9，dsh-client-ui-sidebar-right
+// - CT-J2-G2 web 舞台 dock tabs 结构性缺席：官方源码核销（dsh-client-ui-sidebar-right
 //     lib/client.js:6326-6445）——resource 型 tab 仅经 openResource face 放置后才进 strip，
 //     无 URL 路由通道（路由触发不成立，维持静态在席断言）；web 舞台零 dswf tab = 1.13/001
 //     既判机制（apply 期 sessions/uiWorkspace 缺席 → keyed body 注册降级不注册，fail-soft
@@ -162,7 +162,7 @@ test('@project-e2e @a-faces CT-J2-E1 未绑定会话：零 chip、零干扰', as
 test('@project-e2e @a-faces CT-J2-G2 dock bug tab 直挂：台账 tab + 概览 Bug 子页投影呈现', async () => {
   test.setTimeout(300_000)
   const page = harness.page
-  // Preconditions 现查（契约「已登记 bug ≥1」——fix-9 补核对欠账）：dshForge 桥软通道
+  // Preconditions 现查（契约「已登记 bug ≥1」——补核对欠账）：dshForge 桥软通道
   // forge:bugs/list 读台账真值（host 权威投影）；桥缺席或零登记 = 留痕 skip
   // （Preconditions 不满足不可伪造，非退役候选——不满足即跳过，不降级断言）。
   const bugs = await tryForgeInvoke<readonly { id: string }[]>(

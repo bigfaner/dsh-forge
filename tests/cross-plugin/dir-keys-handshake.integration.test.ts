@@ -1,5 +1,5 @@
 // 目录键握手（forge/dir-keys-declared / request / withdrawn）跨插件贯通
-// （plugin-interaction-contract-review-remediation 任务 6.1——bug 9fb7496c 握手部分）：
+// （plugin-interaction-contract-review-remediation 任务 6.1——握手部分）：
 // 真实声明方插件（spec）与真实消费方（task-loop 声明表）装在同一个真实 cordis Context
 // （公共夹具 mountPlugins 多方可装载扩展），两种装载顺序各一用例断言登记结果，另加
 // 声明方卸载撤回用例（fiber dispose 真实执行 → withdrawn 广播 → 消费方声明表删行）：

@@ -1,4 +1,4 @@
-// e2e 端口分配器单测（fix-37 ③ 验收面——「端口撞段消除（分配器单测）」）。
+// e2e 端口分配器单测（③ 验收面——「端口撞段消除（分配器单测）」）。
 // 撞段史：固定基数 + pid 取模在两对 spec 间交叠（19810：web-shell × project-registration；
 // 19710：flywheel × host-boot）——分配器 = 进程内单调序号 + pid 派生基段，本测试钉：
 // ① 进程内连续分配零重复（撞段消除的直接面）；② 端口恒在预期段内（基 + [0, SPAN)）；
@@ -12,7 +12,7 @@ import {
   portBaseForPid,
 } from '../../e2e/support/ports.js'
 
-describe('e2e 端口分配器（fix-37 ③）', () => {
+describe('e2e 端口分配器（③）', () => {
   it('进程内连续分配零重复（撞段消除——段内轮转周期 PORT_SPAN；轮转点前必已 closeApp）', () => {
     const allocator = createPortAllocator(1234)
     const seen = new Set<number>()

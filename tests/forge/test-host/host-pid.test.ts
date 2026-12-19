@@ -1,4 +1,4 @@
-// 长命宿主后代解析单测（fix-7 缺陷 A——state 记真宿主 pid，不记短命启动器壳）。
+// 长命宿主后代解析单测（缺陷 A——state 记真宿主 pid，不记短命启动器壳）。
 // 判据（AC）：注入进程快照里启动器已亡、其子进程存活且命令行含 --profile web 与端口
 // → 断言解析结果是子进程 pid；壳穿透；深度上限 3；无存活后代 → null（up 级反例见
 // install-flow.test.ts 的 up 状态机 describe——非零退出、不写 state）。
@@ -26,7 +26,7 @@ const hostProc = (pid: number, port: number): Proc => ({
   commandLine: `"DSH Desktop.exe" Z:\\app\\apps\\cli\\lib\\bin.js --profile web --no-open --port ${String(port)}`,
 })
 
-describe('resolveHostPid（fix-7——从启动器向下找长命宿主）', () => {
+describe('resolveHostPid（从启动器向下找长命宿主）', () => {
   it('启动器已亡、其子进程存活且命令行含 --profile web 与端口 → 记子进程 pid', () => {
     const tree = new Map<number, Proc[]>([[42192, [hostProc(32292, 3660)]]])
     const alive = new Set([32292])

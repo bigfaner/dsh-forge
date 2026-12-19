@@ -1,4 +1,4 @@
-// bug d36710e5/21f0e9a7 陈旧副本遮蔽探针自证——staleRuntimeShadowCopies +
+// /21f0e9a7 陈旧副本遮蔽探针自证——staleRuntimeShadowCopies +
 // desktopInstallShadowLayers/desktopInstallShadowViolations（e2e/support/forge-combo.ts）
 // 正反双向验证：
 // - 正向：安装树候选层缺席（resources/runtime 目录不存在 + app.asar.unpacked 无
@@ -205,7 +205,7 @@ describe('desktopInstallShadowLayers / desktopInstallShadowViolations（21f0e9a7
     )
   })
 
-  it('反向（第三读路径关断——fix-21/033 轮核销）：锚 dsh-forge.exe（harness 本体旧安装树）→ fail-loud 拒读', () => {
+  it('反向（第三读路径关断——/033 轮核销）：锚 dsh-forge.exe（harness 本体旧安装树）→ fail-loud 拒读', () => {
     const root = mkdtempSync(join(tmpdir(), 'shadow-legacy-'))
     mkdirSync(join(root, 'resources'), { recursive: true })
     const exe = join(root, 'dsh-forge.exe')

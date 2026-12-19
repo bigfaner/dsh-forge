@@ -1,4 +1,4 @@
-// plugin-bundle.mjs 契约测试（bug c146dec8 回归守卫）：
+// plugin-bundle.mjs 契约测试（回归守卫）：
 //   a. 配置/参数失败形态——经子进程 spawnSync 跑 CLI 断 exit code 与 stderr（node 直呼，零 cmd 壳）；
 //   b. 直接 import 共享脚本已 export 的审计函数，对 tmp 目录人造违规 dist 逐类命中；
 //   c. auditTarballManifest / auditTarballTree 对人造违规各报违规；
@@ -97,7 +97,7 @@ const configOf = (body: string) => `export default { ${body} }\n`
 
 // ── a. 配置/参数失败形态 ────────────────────────────────────────────────────
 
-describe('plugin-bundle CLI 配置/参数受控失败（bug c146dec8）', () => {
+describe('plugin-bundle CLI 配置/参数受控失败', () => {
   it('配置文件缺席 → exit 非 0 且 stderr 含配置路径', () => {
     const dir = tmpPlugin('no-config')
     const r = runCli(['clean', dir])
@@ -384,7 +384,7 @@ describe('self-check CLI 人造违规 dist 受控失败', () => {
   })
 })
 
-// ── e. 平台家族内联守卫（bug 7d5a64c9）──────────────────────────────────────
+// ── e. 平台家族内联守卫──────────────────────────────────────
 // react / react-dom 只能外置取宿主种子表单例；审计只扫残留说明符，内联后说明符消失
 // 即不可见——内联的 react-dom@18 在 React 19 前端宿主求值期读 __SECRET_INTERNALS… 崩。
 

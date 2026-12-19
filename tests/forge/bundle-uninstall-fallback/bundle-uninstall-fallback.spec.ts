@@ -129,7 +129,7 @@ test('CT-BUn-G3 #O-G3-1：呈现面回落干净（管理页零条目 + dump-conf
   }
   const dump = await dumpConfig(env, PROFILE)
   // 原锚 `forge/db/forge/forge.db` 物化路径子串 → 现锚 sharedDbDispatchCount（dshHomePath 调用
-  // 含 forge.db 参数计数——bug 7a8e2eab D-dump 簇：!!js 表达式原样输出不求值，物化子串恒 0，
+  // 含 forge.db 参数计数——D-dump 簇：!!js 表达式原样输出不求值，物化子串恒 0，
   // 原断言对装态恒绿失锚）；语义判据不变（forge 下发面清零）。
   expect(
     sharedDbDispatchCount(dump),

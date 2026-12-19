@@ -1,4 +1,4 @@
-// forge client 形状 pin（bug 95c1fed6——forge-aggregate-bundle 1.31）：
+// forge client 形状 pin（forge-aggregate-bundle 1.31）：
 // 官方 web client-modules（0.2.2-rc.5 registry）按 cordis registry.plugin 判定要求
 // module.exports 携带 apply——forge 壳入口必须为 cordis 插件 apply 面形态，五件成员
 // client 行装载路径同径复核 pin（各件入口自带 apply 导出）。任一漂移即红，防装载面
@@ -21,7 +21,7 @@ const MEMBERS = [
 
 const read = (rel: string) => readFileSync(join(REPO_ROOT, rel), 'utf8')
 
-describe('forge 壳 client apply 面形态（bug 95c1fed6）', () => {
+describe('forge 壳 client apply 面形态', () => {
   const entry = read('plugins/forge/ui/index.ts')
 
   it('ui 入口导出 cordis 插件面：default 插件对象（含 apply）+ apply 具名导出兜底', () => {
