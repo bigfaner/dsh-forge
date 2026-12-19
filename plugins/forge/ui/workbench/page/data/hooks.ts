@@ -232,43 +232,28 @@ export function useRoadmapItems(
     followKey: 'specs',
     load: async (pid) => {
       const specs = handles?.specs
-      const rows = await readViaFace(
+      return readViaFace(
         specs,
         'forgeSpecs.roadmaps',
         handles?.diag,
         pid,
         (face) => face.roadmaps({ projectId: pid }),
+      ).then((rows) =>
+        rows.map(
+          (row): RoadmapListItem => ({
+            slug: row.slug,
+            status: row.roadmapStatus as RoadmapListItem['status'],
+            brief: row.brief ?? null,
+            acCount: row.acJson?.length ?? 0,
+            milestones: (row.milestones ?? []).map((milestone) => ({
+              milestoneId: milestone.id,
+              seq: milestone.seq,
+              title: milestone.title,
+              status: milestone.milestoneStatus as RoadmapListItem['status'],
+            })),
+          }),
+        ),
       )
-      const details = await Promise.all(
-        rows.map(async (row) => {
-          try {
-            return await readViaFace(
-              specs,
-              'forgeSpecs.roadmapDetail',
-              handles?.diag,
-              pid,
-              (face) => face.roadmapDetail({ projectId: pid, slug: row.slug }),
-            )
-          } catch {
-            return undefined
-          }
-        }),
-      )
-      return rows.map((row, index) => {
-        const detail = details[index]
-        return {
-          slug: row.slug,
-          status: row.roadmapStatus as RoadmapListItem['status'],
-          brief: detail?.roadmap.brief ?? null,
-          acCount: detail?.roadmap.acJson?.length ?? 0,
-          milestones: (detail?.milestones ?? []).map((milestone) => ({
-            milestoneId: milestone.id,
-            seq: milestone.seq,
-            title: milestone.title,
-            status: milestone.milestoneStatus as RoadmapListItem['status'],
-          })),
-        }
-      })
     },
   })
 }

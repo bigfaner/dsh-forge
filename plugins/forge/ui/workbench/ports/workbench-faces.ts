@@ -10,6 +10,7 @@ import type {
   TaskCard,
   TaskGraphEdge,
 } from '@dsh-forge/lib-api/dto/forge'
+import type { SpecRoadmapMilestoneSummary } from '@dsh-forge/lib-api/dto/spec-remote'
 import type { OpenDocumentPort, OpenDocumentRequest } from './open-document.js'
 import type { SessionSummary, SessionSummaryPort } from './session-summary.js'
 
@@ -55,14 +56,12 @@ export interface WorkbenchRoadmapRowDto {
   readonly brief?: string | null
   readonly acJson?: readonly WorkbenchAcEntryDto[]
   readonly roadmapStatus: string
+  readonly milestones?: readonly WorkbenchRoadmapMilestoneDto[]
 }
 
-export interface WorkbenchRoadmapMilestoneDto {
-  readonly id: string
-  readonly seq: number
-  readonly title: string
+export interface WorkbenchRoadmapMilestoneDto
+  extends SpecRoadmapMilestoneSummary {
   readonly acJson?: readonly WorkbenchAcEntryDto[]
-  readonly milestoneStatus: string
 }
 
 export interface WorkbenchRoadmapDetailDto {

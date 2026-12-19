@@ -636,11 +636,23 @@ export function prototypeHandles(): WorkbenchHandles {
           }
         }),
       roadmaps: async () =>
+        // 清单行加性扩面（宿主水化层同源）：装配零逐行 roadmapDetail 后
+        // 概览 Roadmap 块的简介/AC 数/里程碑取行字段——夹具同形
         project.roadmaps.map((roadmap) => ({
           slug: roadmap.slug,
           title: roadmap.title,
           brief: roadmap.brief,
+          acJson: roadmap.acs.map((ac) => ({
+            id: ac.id,
+            criterion: ac.text,
+          })),
           roadmapStatus: roadmap.st,
+          milestones: roadmap.milestones.map((milestone, index) => ({
+            id: `${roadmap.slug}:${milestone.no}`,
+            seq: index + 1,
+            title: milestone.title,
+            milestoneStatus: milestone.st,
+          })),
         })),
       roadmapDetail: async (q) => {
         const roadmap = project.roadmaps.find((entry) => entry.slug === q.slug)

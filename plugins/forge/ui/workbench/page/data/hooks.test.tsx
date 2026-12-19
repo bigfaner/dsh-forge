@@ -698,33 +698,73 @@ describe('useBlockRead（follow 帧合并与在途抑制）', () => {
   })
 })
 
-describe('useRoadmapItems（Roadmap 清单 + 详情下钻装配）', () => {
-  it('roadmapDetail 单条失败不拖垮整块——该行空里程碑呈现', async () => {
+describe('useRoadmapItems（Roadmap 清单装配——调用计数与行数无关）', () => {
+  interface CallRow {
+    roadmaps: number
+    roadmapDetail: number
+  }
+
+  function stormRows(): readonly {
+    slug: string
+    title: string
+    brief: string
+    acJson: readonly { id: string; criterion: string }[]
+    roadmapStatus: string
+    milestones: readonly {
+      id: string
+      seq: number
+      title: string
+      milestoneStatus: string
+    }[]
+  }[] {
+    return Array.from({ length: 24 }, (_unused, index) => ({
+      slug: `storm-rm-${index + 1}`,
+      title: `风暴 Roadmap ${index + 1}`,
+      brief: `简介 ${index + 1}`,
+      acJson: [
+        { id: `AC-${index + 1}-1`, criterion: `判据 ${index + 1}` },
+        { id: `AC-${index + 1}-2`, criterion: `判据 ${index + 1}B` },
+      ],
+      roadmapStatus: index % 2 === 0 ? 'in_progress' : 'completed',
+      milestones: [
+        {
+          id: `storm-ms-${index + 1}`,
+          seq: 1,
+          title: `里程碑 ${index + 1}`,
+          milestoneStatus: 'in_progress',
+        },
+      ],
+    }))
+  }
+
+  function stormHandles(rows: ReturnType<typeof stormRows>): {
+    handles: WorkbenchHandles
+    calls: CallRow
+  } {
+    const calls: CallRow = { roadmaps: 0, roadmapDetail: 0 }
     const handles: WorkbenchHandles = {
       ...BASE_HANDLES,
       specs: {
         ...BASE_HANDLES.specs,
-        roadmaps: async () => [
-          { slug: 'ok-rm', title: 'ok', roadmapStatus: 'pending' },
-          { slug: 'bad-rm', title: 'bad', roadmapStatus: 'pending' },
-        ],
-        roadmapDetail: async (q) => {
-          if (q.slug === 'bad-rm') throw new Error('detail failed')
+        follow: async function* (): AsyncGenerator<{ seq?: number }> {},
+        roadmaps: async () => {
+          calls.roadmaps += 1
+          return rows
+        },
+        roadmapDetail: async () => {
+          calls.roadmapDetail += 1
           return {
-            roadmap: {
-              slug: q.slug,
-              title: q.slug,
-              brief: '简介',
-              acJson: [{ id: 'AC-1', criterion: 'c' }],
-              roadmapStatus: 'pending',
-            },
-            milestones: [
-              { id: 'm1', seq: 1, title: 'M1', milestoneStatus: 'completed' },
-            ],
+            roadmap: { slug: 'x', title: 'x', roadmapStatus: 'pending' },
+            milestones: [],
           }
         },
       },
     }
+    return { handles, calls }
+  }
+
+  it('24 行清单装配：roadmaps 恰 1 次、roadmapDetail 为 0，卡片字段取行加性扩面', async () => {
+    const { handles, calls } = stormHandles(stormRows())
     const probe = mountProbe(() => {
       const state = useRoadmapItems(handles, 'p1', true)
       return `${state.phase}:${JSON.stringify(state.data)}`
@@ -732,9 +772,32 @@ describe('useRoadmapItems（Roadmap 清单 + 详情下钻装配）', () => {
     await act(async () => {})
     const text = probe.text()
     expect(text).toContain('ready')
-    expect(text).toContain('"brief":"简介"')
-    expect(text).toContain('"acCount":1')
+    expect(text).toContain('"brief":"简介 1"')
+    expect(text).toContain('"acCount":2')
+    expect(text).toContain('"milestoneId":"storm-ms-1"')
+    expect(calls.roadmaps).toBe(1)
+    expect(calls.roadmapDetail).toBe(0)
+    probe.unmount()
+  })
+
+  it('水化缺席（行无 milestones/brief/acJson）诚实降级为空——不回退逐行 detail', async () => {
+    const bareRows = Array.from({ length: 24 }, (_unused, index) => ({
+      slug: `bare-rm-${index + 1}`,
+      title: `裸行 Roadmap ${index + 1}`,
+      roadmapStatus: 'pending',
+    }))
+    const { handles, calls } = stormHandles(bareRows)
+    const probe = mountProbe(() => {
+      const state = useRoadmapItems(handles, 'p1', true)
+      return `${state.phase}:${JSON.stringify(state.data)}`
+    })
+    await act(async () => {})
+    const text = probe.text()
+    expect(text).toContain('ready')
+    expect(text).toContain('"brief":null')
     expect(text).toContain('"milestones":[]')
+    expect(calls.roadmaps).toBe(1)
+    expect(calls.roadmapDetail).toBe(0)
     probe.unmount()
   })
 })

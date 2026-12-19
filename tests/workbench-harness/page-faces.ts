@@ -367,43 +367,84 @@ export function fixtureHandles(): WorkbenchHandles {
           return cardsOf(projectId)
         }),
       roadmaps: async () =>
-        countRpc('forgeSpecs', 'roadmaps', async () => [
-          {
-            slug: 'forge-workbench',
+        countRpc('forgeSpecs', 'roadmaps', async () => {
+          // ?roadmap-storm=1：真实规模样本（≥ 20 行）——调用计数断言用（N+1 拦截）；
+          // 默认单行保持既有视觉/几何夹具不变。
+          if (harnessParams.get('roadmap-storm') === '1') {
+            return Array.from({ length: 24 }, (_unused, index) => ({
+              slug: `storm-rm-${index + 1}`,
+              title: `风暴 Roadmap ${index + 1}（夹具）`,
+              brief: `简介 ${index + 1}`,
+              acJson: [
+                { id: `AC-${index + 1}`, criterion: `判据 ${index + 1}` },
+              ],
+              roadmapStatus: index % 2 === 0 ? 'in_progress' : 'completed',
+              milestones: [
+                {
+                  id: `storm-ms-${index + 1}`,
+                  seq: 1,
+                  title: `里程碑 ${index + 1}`,
+                  milestoneStatus: 'in_progress',
+                },
+              ],
+            }))
+          }
+          return [
+            {
+              slug: 'forge-workbench',
+              title: 'Forge 工作台（夹具）',
+              brief: '整页工作台：骨架、布局与 M2 全景（夹具）',
+              acJson: [
+                { id: 'AC-1', criterion: '整页承载骨架（夹具）' },
+                { id: 'AC-2', criterion: '四块区位排布（夹具）' },
+              ],
+              roadmapStatus: 'in_progress',
+              milestones: [
+                {
+                  id: 'fm-1',
+                  seq: 1,
+                  title: 'M1 骨架与布局',
+                  milestoneStatus: 'completed',
+                },
+                {
+                  id: 'fm-2',
+                  seq: 2,
+                  title: 'M2 概览与 Spec 详情',
+                  milestoneStatus: 'in_progress',
+                },
+              ],
+            },
+          ]
+        }),
+      roadmapDetail: async (q) =>
+        countRpc('forgeSpecs', 'roadmapDetail', async () => ({
+          roadmap: {
+            slug: q.slug,
             title: 'Forge 工作台（夹具）',
             brief: '整页工作台：骨架、布局与 M2 全景（夹具）',
-            acJson: [{ id: 'AC-1', criterion: '整页承载骨架（夹具）' }],
+            acJson: [
+              { id: 'AC-1', criterion: '整页承载骨架（夹具）' },
+              { id: 'AC-2', criterion: '四块区位排布（夹具）' },
+            ],
             roadmapStatus: 'in_progress',
           },
-        ]),
-      roadmapDetail: async (q) => ({
-        roadmap: {
-          slug: q.slug,
-          title: 'Forge 工作台（夹具）',
-          brief: '整页工作台：骨架、布局与 M2 全景（夹具）',
-          acJson: [
-            { id: 'AC-1', criterion: '整页承载骨架（夹具）' },
-            { id: 'AC-2', criterion: '四块区位排布（夹具）' },
+          milestones: [
+            {
+              id: 'fm-1',
+              seq: 1,
+              title: 'M1 骨架与布局',
+              acJson: [],
+              milestoneStatus: 'completed',
+            },
+            {
+              id: 'fm-2',
+              seq: 2,
+              title: 'M2 概览与 Spec 详情',
+              acJson: [],
+              milestoneStatus: 'in_progress',
+            },
           ],
-          roadmapStatus: 'in_progress',
-        },
-        milestones: [
-          {
-            id: 'fm-1',
-            seq: 1,
-            title: 'M1 骨架与布局',
-            acJson: [],
-            milestoneStatus: 'completed',
-          },
-          {
-            id: 'fm-2',
-            seq: 2,
-            title: 'M2 概览与 Spec 详情',
-            acJson: [],
-            milestoneStatus: 'in_progress',
-          },
-        ],
-      }),
+        })),
       // 真实形态回归锚：真实登记册副本 M2 实测 DTO 形态——UUID 里程碑、判据文本直出
       //（无 address）、对齐判定全 uncovered、所挂 Spec 带 Goals/AC 全文。
       milestoneDetail: async () => ({
