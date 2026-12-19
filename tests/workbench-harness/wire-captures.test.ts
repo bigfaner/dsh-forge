@@ -1,4 +1,4 @@
-﻿// wire-captures 键集对账（家族拦截）：夹具读面响应键集 ↔ wire-captures/*.json 真机采集
+// wire-captures 键集对账（家族拦截）：夹具读面响应键集 ↔ wire-captures/*.json 真机采集
 // 逐字段对账（只比键不比值，嵌套递归）——拦「独立壳夹具全绿、真实链路红」家族
 // （wire 缺 source / 夹具漂移 / records 字段错位 / milestoneDetail 旧形态）。
 //
@@ -38,6 +38,11 @@ import type {
   WorkbenchSpecDetailDto,
 } from '../../plugins/forge/ui/workbench/ports/workbench-faces.js'
 import type { TaskDetailDto } from '../../plugins/task-loop/host/assembly/typert-remotes.js'
+import {
+  DIRS_CLIENT_DERIVED_KEYS,
+  DIRS_WIRE_KEY_RENAME as DIRS_WIRE_KEY_RENAME_TABLE,
+} from '../../plugins/forge/ui/workbench/ports/remote-faces.js'
+import type {} from '../../plugins/forge/ui/typert-remote-contracts.js' // remote-faces 依赖的 forge wire 契约增广——测试程序须同入 program，否则 invokeRemote 返回值按基签名推导漂移
 import bugsList from './wire-captures/bugs.list.json'
 import bugsWorkbenchPage from './wire-captures/bugs.workbenchPage.json'
 import dirsFacts from './wire-captures/dirs.facts.json'
@@ -250,19 +255,13 @@ function exemptionSelfCheckViolations(
   )
 }
 
-// ── dirs.facts 改名契约（原始出方键 ↔ 客户端 face 键，remote-faces dirFacts 同源）────
+// ── dirs.facts 改名契约（原始出方键 ↔ 客户端 face 键）────────────────────────────
 //
-// 客户端 face（WorkbenchDirFactRow）对 wire 原始出方（DirFactRow）做键改名投影——
-// 改名面在此声明为契约并与 capture 原始键机械对账：wire 出方键漂移（改名/新增/删除）
-// 一律红；reachable 为客户端派生键（dir !== null），capture 无对应 wire 键，如实声明。
+// 改名映射单源消费：映射表由 remote-faces dirFacts 改名现场导出（DIRS_WIRE_KEY_RENAME /
+// DIRS_CLIENT_DERIVED_KEYS），本文件不手写映射——wire 出方键漂移与现场改名同源同改。
+// reachable 为客户端派生键（dir !== null），capture 无对应 wire 键，现场如实声明。
 
-const DIRS_WIRE_KEY_RENAME: Readonly<Record<string, string>> = {
-  dirKey: 'dirKey',
-  description: 'label',
-  dir: 'path',
-}
-
-const DIRS_CLIENT_DERIVED_KEYS: readonly string[] = ['reachable']
+const DIRS_WIRE_KEY_RENAME = new Map(Object.entries(DIRS_WIRE_KEY_RENAME_TABLE))
 
 /** dirs.facts 改名契约对账：返回违例描述清单（空 = 对账通过） */
 function reconcileDirsKeys(
@@ -276,11 +275,11 @@ function reconcileDirsKeys(
     return ['夹具 dirs.facts 行集为空——无形态可对账']
   if (captureBucket === undefined)
     return ['capture dirs.facts 行集为空——采集面无形态可对账']
-  const renameTargets = new Set(Object.values(DIRS_WIRE_KEY_RENAME))
-  const derived = new Set(DIRS_CLIENT_DERIVED_KEYS)
+  const renameTargets = new Set<string>(DIRS_WIRE_KEY_RENAME.values())
+  const derived = new Set<string>(DIRS_CLIENT_DERIVED_KEYS)
   // capture 原始出方键必须全部被改名契约声明（未声明 = wire 出方键漂移——新增/改名）
   for (const key of captureBucket.keys.keys()) {
-    const target = DIRS_WIRE_KEY_RENAME[key]
+    const target = DIRS_WIRE_KEY_RENAME.get(key)
     if (target === undefined) {
       violations.push(
         `capture 原始键 /${key} 未在改名契约声明（wire 出方键漂移）`,
@@ -292,7 +291,7 @@ function reconcileDirsKeys(
       violations.push(`capture 键 /${key} 的映射目标 /${target} 夹具缺失`)
   }
   // 改名契约声明的 wire 源键必须全部在 capture 出现（capture 键删除 = 键漂移）
-  for (const source of Object.keys(DIRS_WIRE_KEY_RENAME)) {
+  for (const source of DIRS_WIRE_KEY_RENAME.keys()) {
     if (!captureBucket.keys.has(source))
       violations.push(`capture 缺改名契约声明的 wire 键 /${source}（键漂移）`)
   }

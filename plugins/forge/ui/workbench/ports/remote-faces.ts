@@ -4,10 +4,13 @@ import type {
 } from '@dsh-forge/lib-api/dto/bugs'
 import type {
   ReviewReadQuery,
+  TaskCard,
+  TaskDetail,
   TasksChannelRequests,
   TasksFollowQuery,
 } from '@dsh-forge/lib-api/dto/forge'
 import type {
+  DirFactRow,
   DirFactsQuery,
   ProjectSummary,
 } from '@dsh-forge/lib-api/dto/project'
@@ -148,6 +151,17 @@ export function listRegisteredProjects(): Promise<readonly ProjectSummary[]> {
   return workbenchRpcCore.invokeRemote('forgeProjects', 'list', [])
 }
 
+export const DIRS_WIRE_KEY_RENAME: Readonly<
+  Record<keyof DirFactRow & string, keyof WorkbenchDirFactRow & string>
+> = {
+  dirKey: 'dirKey',
+  description: 'label',
+  dir: 'path',
+}
+
+export const DIRS_CLIENT_DERIVED_KEYS: readonly (keyof WorkbenchDirFactRow &
+  string)[] = ['reachable']
+
 export async function dirFacts(
   projectId: string,
 ): Promise<readonly WorkbenchDirFactRow[]> {
@@ -217,7 +231,7 @@ export function createWorkbenchReadFaces(): {
   }
   const tasks: TasksReadFace = {
     list: (q) =>
-      workbenchRpcCore.invokeRemote('forgeTasks', 'list', [
+      workbenchRpcCore.invokeRemote<readonly TaskCard[]>('forgeTasks', 'list', [
         tasksListQueryOf(q) satisfies TasksChannelRequests['list'],
       ]),
     graph: async (q) => {
@@ -247,7 +261,7 @@ export function createWorkbenchReadFaces(): {
         q satisfies ReviewReadQuery,
       ]),
     detail: (q) =>
-      workbenchRpcCore.invokeRemote('forgeTasks', 'detail', [
+      workbenchRpcCore.invokeRemote<TaskDetail>('forgeTasks', 'detail', [
         {
           projectId: q.projectId,
           taskId: q.taskId,

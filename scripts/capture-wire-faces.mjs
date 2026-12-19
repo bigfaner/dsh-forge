@@ -1,11 +1,16 @@
-﻿// @ts-check
+// @ts-check
 // wire-captures 采集脚本：经测试宿主端点直调，逐面采集真实响应 JSON，
 // 写盘前做键集投影（对象留键、数组跨元素键并集、标量记类型名）——capture 只承担
 // 键集对账事实源职责，值零贡献；投影后不含真实登记册文本、uuid、会话标识与机器路径。
 // 落 tests/workbench-harness/wire-captures/<face>.json + meta.json（版本/时间注记）。
+// 每次运行另写一份采集回执（git 外）：.forge/tmp/m2-evidence/disc-39/capture-receipt.json——
+// 逐面记 raw 字节数、raw sha256、投影 sha256、宿主版本、capturedAt，手写假 capture 与
+// 真机采集凭回执区分（capture 投影 sha256 可被同参数投影复算对账）。回执不进 git，
+// 提交说明引用其盘上路径。
 // 前置：node scripts/test-host.mjs up（隔离宿主 + 真实登记册只读副本），宿主版本双校验
 // 由 up 的代际双校验承担（packed == loaded）。run-once，直调 node 入口。
 // 用法：node scripts/capture-wire-faces.mjs "http://127.0.0.1:PORT/?token=TOKEN"
+import { createHash } from 'node:crypto'
 import { request } from 'node:http'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -18,6 +23,12 @@ if (token === '')
   )
 
 const OUT = join(process.cwd(), 'tests/workbench-harness/wire-captures')
+const RECEIPT_DIR = join(process.cwd(), '.forge/tmp/m2-evidence/disc-39')
+const RECEIPT = join(RECEIPT_DIR, 'capture-receipt.json')
+
+function sha256(text) {
+  return createHash('sha256').update(text, 'utf8').digest('hex')
+}
 
 /** 键集投影（数组跨元素键并集）：剥值留结构——对象留键、标量记类型名、null 记 'null'。
  * 数组不再留首元素形态，而是跨全元素做键并集投影（每个键只出现一次）：单元素投影使
@@ -267,22 +278,37 @@ const faces = {
     call('forgeWorktree', 'resolve', { paths: [process.cwd()] }),
 }
 
-mkdirSync(OUT, { recursive: true })
-for (const [face, run] of Object.entries(faces)) {
-  const value = projectValue(await run())
-  assertProjectedShape(value, face)
-  writeFileSync(
-    join(OUT, `${face}.json`),
-    `${JSON.stringify(value, null, 2)}\n`,
-  )
-  console.log(`captured ${face}`)
-}
-
 // meta 保留版本与时间真值作注记，其余键（projectId/anchors）键集投影——
 // 注明「键集投影」，不携带真实 projectId/slug/taskId。
 const forgePkg = JSON.parse(
   readFileSync(join(process.cwd(), 'plugins/forge/package.json'), 'utf8'),
 )
+
+const receipt = {
+  capturedAt,
+  hostVersion: forgePkg.version,
+  faces: {},
+}
+
+mkdirSync(OUT, { recursive: true })
+for (const [face, run] of Object.entries(faces)) {
+  const value = await run()
+  const rawText = JSON.stringify(value)
+  const projected = projectValue(value)
+  assertProjectedShape(projected, face)
+  const projectedText = `${JSON.stringify(projected, null, 2)}\n`
+  writeFileSync(join(OUT, `${face}.json`), projectedText)
+  receipt.faces[face] = {
+    rawBytes: Buffer.byteLength(rawText, 'utf8'),
+    rawSha256: sha256(rawText),
+    projectedSha256: sha256(projectedText),
+  }
+  console.log(`captured ${face}`)
+}
+
+mkdirSync(RECEIPT_DIR, { recursive: true })
+writeFileSync(RECEIPT, `${JSON.stringify(receipt, null, 2)}\n`)
+
 writeFileSync(
   join(OUT, 'meta.json'),
   `${JSON.stringify(
@@ -305,3 +331,4 @@ writeFileSync(
   )}\n`,
 )
 console.log(`done: ${Object.keys(faces).length} faces → ${OUT}`)
+console.log(`receipt → ${RECEIPT}`)
