@@ -173,10 +173,30 @@ function durationMs(
   return Number.isFinite(ms) && ms > 0 ? ms : undefined
 }
 
+const IN_CLAUSE_CHUNK_SIZE = 500
+
+function rowsByTaskIdChunks<R>(
+  db: Database.Database,
+  sqlOfPlaceholders: (placeholders: string) => string,
+  taskIds: readonly string[],
+): R[] {
+  const out: R[] = []
+  for (let i = 0; i < taskIds.length; i += IN_CLAUSE_CHUNK_SIZE) {
+    const chunk = taskIds.slice(i, i + IN_CLAUSE_CHUNK_SIZE)
+    const placeholders = chunk.map(() => '?').join(', ')
+    out.push(
+      ...db
+        .prepare<SQLInputValue | undefined, R>(sqlOfPlaceholders(placeholders))
+        .all(...chunk),
+    )
+  }
+  return out
+}
+
 /**
  * TaskCard 副行水化（单源单份——listTasks/taskGraph/taskDetail 三面共用；行序保持）。
- * 聚合读（全表 GROUP BY）：耗时（claim/submit 聚合 → 仅 completed）/ 前置摘要 挂接计数
- * （双源 UNION 去重）/ fix 源自然键（fix_of_task_id → TaskRef）。
+ * 聚合读（task_id IN 请求行集限定，空行集零 SQL，超上限分块）：耗时（claim/submit 聚合
+ * → 仅 completed）/ 前置摘要 挂接计数（双源 UNION 去重）/ fix 源自然键（fix_of_task_id → TaskRef）。
  *
  * 可选字段缺省 = 键缺席而非键在场值 undefined（toTaskSnapshot 同口径）：list_tasks tool 把
  * TaskCard 原样作为输出值返回，dsh harness 输出边界对显式 undefined 属性值判
@@ -186,42 +206,42 @@ export function hydrateTaskCards(
   db: Database.Database,
   rows: readonly TaskStorageRow[],
 ): TaskCard[] {
+  const taskIds = rows.map((r) => r.id)
+  if (taskIds.length === 0) return []
   const durations = new Map<string, number>()
-  for (const r of db
-    .prepare<
-      SQLInputValue | undefined,
-      {
-        task_id: string
-        first_claim: string | null
-        last_submit: string | null
-      }
-    >(
-      `SELECT task_id,
-         MIN(CASE WHEN verb = 'claim' THEN created_at END) AS first_claim,
-         MAX(CASE WHEN verb = 'submit' THEN created_at END) AS last_submit
-       FROM task_records WHERE verb IN ('claim', 'submit') GROUP BY task_id`,
-    )
-    .all()) {
+  for (const r of rowsByTaskIdChunks<{
+    task_id: string
+    first_claim: string | null
+    last_submit: string | null
+  }>(
+    db,
+    (inIds) => `SELECT task_id,
+       MIN(CASE WHEN verb = 'claim' THEN created_at END) AS first_claim,
+       MAX(CASE WHEN verb = 'submit' THEN created_at END) AS last_submit
+     FROM task_records WHERE verb IN ('claim', 'submit') AND task_id IN (${inIds})
+     GROUP BY task_id`,
+    taskIds,
+  )) {
     const ms = durationMs(r.first_claim, r.last_submit)
     if (ms !== undefined) durations.set(r.task_id, ms)
   }
 
   const prerequisites = new Map<string, TaskPrerequisiteSummary[]>()
-  for (const r of db
-    .prepare<
-      SQLInputValue | undefined,
-      {
-        task_id: string
-        slug: string
-        local_id: string
-        task_status: TaskStatus
-      }
-    >(
-      `SELECT e.task_id AS task_id, t.slug AS slug, t.local_id AS local_id, t.task_status AS task_status
-       FROM task_edges e JOIN task_tasks t ON t.id = e.prerequisite_id
-       ORDER BY e.task_id, t.slug, t.local_id`,
-    )
-    .all()) {
+  for (const r of rowsByTaskIdChunks<{
+    task_id: string
+    slug: string
+    local_id: string
+    task_status: TaskStatus
+  }>(
+    db,
+    (
+      inIds,
+    ) => `SELECT e.task_id AS task_id, t.slug AS slug, t.local_id AS local_id, t.task_status AS task_status
+     FROM task_edges e JOIN task_tasks t ON t.id = e.prerequisite_id
+     WHERE e.task_id IN (${inIds})
+     ORDER BY e.task_id, t.slug, t.local_id`,
+    taskIds,
+  )) {
     const list = prerequisites.get(r.task_id)
     if (list === undefined)
       prerequisites.set(r.task_id, [
@@ -237,19 +257,17 @@ export function hydrateTaskCards(
 
   const sessionCounts = new Map<string, number>()
   const sessionIds = new Map<string, string[]>()
-  for (const r of db
-    .prepare<
-      SQLInputValue | undefined,
-      { task_id: string; session_id: string }
-    >(
-      `SELECT task_id, session_id FROM (
-         SELECT task_id, session_id FROM task_session_links
-         UNION
-         SELECT task_id, session_id FROM task_records WHERE session_id IS NOT NULL
-       ) WHERE session_id IS NOT NULL GROUP BY task_id, session_id
-       ORDER BY task_id, session_id`,
-    )
-    .all()) {
+  for (const r of rowsByTaskIdChunks<{ task_id: string; session_id: string }>(
+    db,
+    (inIds) => `SELECT task_id, session_id FROM (
+       SELECT task_id, session_id FROM task_session_links
+       UNION
+       SELECT task_id, session_id FROM task_records WHERE session_id IS NOT NULL
+     ) WHERE session_id IS NOT NULL AND task_id IN (${inIds})
+     GROUP BY task_id, session_id
+     ORDER BY task_id, session_id`,
+    taskIds,
+  )) {
     const count = sessionCounts.get(r.task_id) ?? 0
     sessionCounts.set(r.task_id, count + 1)
     const ids = sessionIds.get(r.task_id)
