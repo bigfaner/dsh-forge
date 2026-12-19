@@ -266,11 +266,9 @@ export function useMilestoneModal(
 ] {
   const [state, setState] = useState<MilestoneModalState | undefined>(undefined)
   const pid = normalizeProjectId(projectId)
-  const key =
-    state === undefined ? null : `${state.rmSlug}:${state.milestoneId}`
   useEffect(() => {
-    if (key === null || pid === null) return
-    const [rmSlug, milestoneId] = key.split(':') as [string, string]
+    if (state === undefined || pid === null) return
+    const { rmSlug, milestoneId } = state
     let disposed = false
     void readViaFace(
       handles?.specs,
@@ -307,7 +305,7 @@ export function useMilestoneModal(
     return () => {
       disposed = true
     }
-  }, [handles, pid, key])
+  }, [handles, pid, state?.rmSlug, state?.milestoneId])
   return [
     state,
     (rmSlug, milestoneId) => setState({ rmSlug, milestoneId, data: null }),

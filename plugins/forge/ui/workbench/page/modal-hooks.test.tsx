@@ -202,4 +202,47 @@ describe('详情浮层读径（真实数据形态）', () => {
     }
     expect(calls).toEqual(['m1-uuid'])
   })
+
+  it('rmSlug 含冒号时仍按结构化身份打开对应里程碑', async () => {
+    const calls: Array<{ roadmapSlug: string; milestoneId: string }> = []
+    const MILESTONE_DETAIL_VALUE: WorkbenchMilestoneDetailDto = {
+      milestoneId: 'm:1',
+      roadmapSlug: 'forge:workbench',
+      milestone: { seq: 1, title: 'M1', milestoneStatus: 'completed' },
+      specs: [],
+      acAlignment: [],
+    }
+    const handles = handlesWithCallCounter(
+      async () => {
+        throw new Error('not used')
+      },
+      async (q) => {
+        calls.push({ roadmapSlug: q.roadmapSlug, milestoneId: q.milestoneId })
+        return MILESTONE_DETAIL_VALUE
+      },
+    )
+    function Consumer(): ReactNode {
+      const [state, open] = useMilestoneModal(handles, 'proj-1')
+      const opened = useRef(false)
+      useEffect(() => {
+        if (opened.current) return
+        opened.current = true
+        open('forge:workbench', 'm:1')
+      }, [open])
+      return state === undefined || state.data === null ? null : (
+        <div data-testid="loaded">{state.data.roadmapSlug}</div>
+      )
+    }
+    mount(<Consumer />)
+    for (let i = 0; i < 10; i++) {
+      await act(async () => {
+        await Promise.resolve()
+      })
+    }
+    expect(calls).toEqual([
+      { roadmapSlug: 'forge:workbench', milestoneId: 'm:1' },
+    ])
+    const loaded = document.querySelector('[data-testid="loaded"]')
+    expect(loaded?.textContent).toBe('forge:workbench')
+  })
 })
