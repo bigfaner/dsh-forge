@@ -30,7 +30,7 @@ export type BlockPhase = 'loading' | 'ready' | 'unavailable'
 /** follow 变化帧尾随去抖窗口 ms（窗口内多帧合并一次重读；宿主 3s 重估节拍下常态单帧仅此一窗延迟） */
 export const FOLLOW_FRAME_DEBOUNCE_MS = 400
 
-/** follow 流订阅者（帧回调 + 异常回调——异常按 disc-33 语义由订阅块自行降级） */
+/** follow 流订阅者（帧回调 + 异常回调——异常按既有不可用/降级语义由订阅块自行处理） */
 interface FollowStreamSubscriber {
   readonly onFrame: () => void
   readonly onError: (cause: Error) => void
@@ -55,6 +55,16 @@ function closeFollowStream(key: string, entry: FollowStreamEntry): void {
   followStreams.delete(key)
 }
 
+function failFollowStream(
+  key: string,
+  entry: FollowStreamEntry,
+  error: Error,
+): void {
+  const subscribers = [...entry.subscribers]
+  closeFollowStream(key, entry)
+  for (const subscriber of subscribers) subscriber.onError(error)
+}
+
 function subscribeFollowStream(args: {
   readonly followKey: 'specs' | 'tasks'
   readonly followFace: {
@@ -68,6 +78,10 @@ function subscribeFollowStream(args: {
 }): () => void {
   const key = `${args.followKey}:${args.projectId}`
   let entry = followStreams.get(key)
+  if (entry !== undefined && entry.closed) {
+    args.onError(new Error('follow 流已关闭'))
+    return () => {}
+  }
   if (entry === undefined) {
     const created: FollowStreamEntry = {
       subscribers: new Set(),
@@ -97,12 +111,10 @@ function subscribeFollowStream(args: {
         }
       } catch (cause) {
         const error = cause instanceof Error ? cause : new Error(String(cause))
-        const subscribers = [...created.subscribers]
-        closeFollowStream(key, created)
-        for (const subscriber of subscribers) subscriber.onError(error)
+        failFollowStream(key, created, error)
         return
       }
-      closeFollowStream(key, created)
+      failFollowStream(key, created, new Error('follow 流已结束'))
     })()
   }
   const subscriber: FollowStreamSubscriber = {

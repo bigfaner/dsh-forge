@@ -110,6 +110,7 @@ const BASE_HANDLES: WorkbenchHandles = {
     },
     follow: async function* (): AsyncGenerator<{ seq?: number }> {
       yield {}
+      await new Promise<void>(() => {})
     },
   },
   bugs: {
@@ -153,6 +154,7 @@ const BASE_HANDLES: WorkbenchHandles = {
     },
     follow: async function* (): AsyncGenerator<{ seq?: number }> {
       yield {}
+      await new Promise<void>(() => {})
     },
   },
   sessionSummary: { summaryOf: () => undefined },
@@ -522,6 +524,7 @@ describe('useAttentionDomains（三域独立降级）', () => {
         },
         follow: async function* (): AsyncGenerator<{ seq?: number }> {
           yield {}
+          await new Promise<void>(() => {})
         },
       },
       bugs: {
@@ -678,6 +681,7 @@ describe('useBlockRead（follow 帧合并与在途抑制）', () => {
         throw new Error('follow 流中断')
       }
       yield {}
+      await new Promise<void>(() => {})
     }
     let retryFn: (() => void) | undefined
     const handles: WorkbenchHandles = {
@@ -874,6 +878,62 @@ describe('useBlockRead（同 face 共享一路 follow 流 + 变化帧尾随去�
     release()
     await act(async () => {})
     expect(closed.value).toBe(true)
+  })
+
+  it('follow 流 done 收尾时通知各订阅块降级 unavailable，不静默停更', async () => {
+    diagLog.length = 0
+    let releaseEnd: (() => void) | undefined
+    const endingFollow = async function* (): AsyncGenerator<{ seq?: number }> {
+      yield {}
+      await new Promise<void>((res) => {
+        releaseEnd = res
+      })
+      yield {}
+    }
+    const handles: WorkbenchHandles = {
+      ...BASE_HANDLES,
+      diag: (p) => diagLog.push(p.event),
+      specs: { ...BASE_HANDLES.specs, follow: endingFollow },
+    }
+    let loadCalls = 0
+    const load = vi.fn(async (): Promise<readonly string[]> => {
+      loadCalls += 1
+      return ['data']
+    })
+    const probeA = mountProbe(() => {
+      const state = useBlockRead({
+        service: 'forgeSpecs.list',
+        projectId: 'p1',
+        active: true,
+        handles,
+        load,
+        followKey: 'specs',
+      })
+      return state.phase
+    })
+    const probeB = mountProbe(() => {
+      const state = useBlockRead({
+        service: 'forgeSpecs.roadmaps',
+        projectId: 'p1',
+        active: true,
+        handles,
+        load: async () => ['rm'],
+        followKey: 'specs',
+      })
+      return state.phase
+    })
+    await act(async () => {})
+    expect(probeA.text()).toBe('ready')
+    expect(probeB.text()).toBe('ready')
+    await act(async () => {
+      releaseEnd?.()
+    })
+    await act(async () => {})
+    expect(probeA.text()).toBe('unavailable')
+    expect(probeB.text()).toBe('unavailable')
+    expect(diagLog).toContain(FOLLOW_FAILED_EVENT)
+    probeA.unmount()
+    probeB.unmount()
   })
 
   it('去抖窗口内连续 10 帧只触发 1 次快照重读', async () => {
