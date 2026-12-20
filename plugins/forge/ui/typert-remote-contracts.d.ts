@@ -1,9 +1,9 @@
 // forge workbench 客户端 wire 契约增广：TypertRemoteNamespaceMap 六族消费面声明（客户端
 // 视图）。入参 = lib-api 契约单源（dto/spec-remote、TasksChannelRequests 同族、dto/bugs、
 // dto/project、dto/worktree——宿主 @Remote 入参同源消费，跨插件不 import）；出参 =
-// lib-api wire 响应契约（TasksChannelResponses 同族）或客户端消费 DTO（forgeSpecs——宿主
-// 出参 DTO 在 spec 插件内不可 import，客户端窄面结构性兼容由契约镜像用例 pin）。declare
-// module 增广形态 = task-loop/project/knowledge 各自 generator 产物的同族客户端形态。
+// lib-api 契约单源（TasksChannelResponses 同族 / dto/spec-remote workbench 读面出方 DTO
+// ——宿主出方同源，宿主 DTO 演进破坏契约时客户端编译红）。declare module 增广形态 =
+// task-loop/project/knowledge 各自 generator 产物的同族客户端形态。
 import type {
   RemoteResult,
   RemoteStreamHandle,
@@ -48,14 +48,14 @@ import type {
   WorktreeResolveResult,
 } from '@dsh-forge/lib-api/dto/worktree'
 import type {
-  WorkbenchDocTreeDto,
-  WorkbenchMilestoneDetailDto,
-  WorkbenchPendingDecisionDto,
-  WorkbenchRoadmapDetailDto,
-  WorkbenchRoadmapRowDto,
-  WorkbenchSpecCardDto,
-  WorkbenchSpecDetailDto,
-} from './workbench/ports/workbench-faces.js'
+  SpecCardDto,
+  SpecDetailDto,
+  SpecDocTreeDto,
+  SpecMilestoneDetailDto,
+  SpecPendingDecisionDto,
+  SpecRoadmapDetailDto,
+  SpecRoadmapsRowDto,
+} from '@dsh-forge/lib-api/dto/spec-remote'
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteNamespaceMap {
@@ -63,31 +63,31 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
       list: (
         q: SpecListQuery,
         signal?: AbortSignal,
-      ) => Promise<RemoteResult<readonly WorkbenchSpecCardDto[]>>
+      ) => Promise<RemoteResult<readonly SpecCardDto[]>>
       roadmaps: (
         q: SpecRoadmapsQuery,
         signal?: AbortSignal,
-      ) => Promise<RemoteResult<readonly WorkbenchRoadmapRowDto[]>>
+      ) => Promise<RemoteResult<readonly SpecRoadmapsRowDto[]>>
       roadmapDetail: (
         q: SpecRoadmapDetailQuery,
         signal?: AbortSignal,
-      ) => Promise<RemoteResult<WorkbenchRoadmapDetailDto>>
+      ) => Promise<RemoteResult<SpecRoadmapDetailDto>>
       milestoneDetail: (
         q: SpecMilestoneDetailQuery,
         signal?: AbortSignal,
-      ) => Promise<RemoteResult<WorkbenchMilestoneDetailDto>>
+      ) => Promise<RemoteResult<SpecMilestoneDetailDto>>
       pendingDecisions: (
         q: SpecPendingDecisionsQuery,
         signal?: AbortSignal,
-      ) => Promise<RemoteResult<readonly WorkbenchPendingDecisionDto[]>>
+      ) => Promise<RemoteResult<readonly SpecPendingDecisionDto[]>>
       docTree: (
         q: SpecDocTreeQuery,
         signal?: AbortSignal,
-      ) => Promise<RemoteResult<WorkbenchDocTreeDto>>
+      ) => Promise<RemoteResult<SpecDocTreeDto>>
       detail: (
         q: SpecDetailQuery,
         signal?: AbortSignal,
-      ) => Promise<RemoteResult<WorkbenchSpecDetailDto>>
+      ) => Promise<RemoteResult<SpecDetailDto>>
       follow: (
         q: SpecFollowQuery,
         signal?: AbortSignal,

@@ -838,7 +838,7 @@
     "plugins/spec/host/assembly/default-assembly.ts": 51,
     "plugins/spec/host/assembly/task-cards-face.ts": 19,
     "plugins/spec/host/assembly/tool-family.ts": 30,
-    "plugins/spec/host/assembly/typert-remotes.ts": 241,
+    "plugins/spec/host/assembly/typert-remotes.ts": 236,
     "plugins/spec/host/collab/effective-state.ts": 16,
     "plugins/spec/host/collab/pending.ts": 110,
     "plugins/spec/host/collab/projection.ts": 79,

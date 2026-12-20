@@ -595,7 +595,6 @@ function DetailViewContent(props: {
           status: bundle.spec.specStatus as SpecStatusValue,
           tiers: bundle.spec.tiers,
           acCount: bundle.spec.acCount,
-          createdAt: bundle.spec.createdAt,
           updatedAt: bundle.spec.updatedAt,
           docs: bundle.docs ?? undefined,
           onOpenDoc: onOpenDocOf(

@@ -70,14 +70,9 @@ import {
   TRANSITION_TAIL,
   type ForgeToolServices,
 } from '../domain/specs/tool-service.js'
-import type { RoadmapAchievementDto } from '../domain/specs/roadmap-service.js'
 import type { MoveMilestoneResult } from '../domain/specs/milestone-service.js'
 import { alignMilestoneAcs } from '../domain/specs/milestone-ac-alignment.js'
-import {
-  aggregateDocTree,
-  docTreeBaseDirOf,
-  type DocTreeNode,
-} from '../domain/specs/doc-tree.js'
+import { aggregateDocTree, docTreeBaseDirOf } from '../domain/specs/doc-tree.js'
 import {
   projectAcsStates,
   type AcProjectionRow,
@@ -101,6 +96,17 @@ import type {
   SpecRoadmapDetailQuery,
   SpecRoadmapsQuery,
   SpecRoadmapMilestoneSummary,
+  // workbench 读面出方契约单源（lib/api dto/spec-remote——宿主 @Remote 出方同源消费）
+  SpecCardDto,
+  SpecDetailDto,
+  SpecDocTreeDto as DocTreeDto,
+  SpecMilestoneAcAlignmentDto as MilestoneAcAlignmentDto,
+  SpecMilestoneDetailDto as MilestoneDetailDto,
+  SpecMilestoneLinkedSpecDto as MilestoneLinkedSpecDto,
+  SpecPendingDecisionDto as PendingDecisionDto,
+  SpecRoadmapDetailDto as RoadmapDetailDto,
+  SpecRoadmapsRowDto,
+  SpecTransitionDto,
 } from '@dsh-forge/lib-api/dto/spec-remote'
 import type { Envelope } from '@dsh-forge/lib-util/result'
 
@@ -239,44 +245,20 @@ function invalidInput(message: string): SpecError {
 }
 
 // ── host 半 DTO（单点水化——禁 client 拼装）──
-
-/** Spec 卡片（UI 三视图清单行） */
-export interface SpecCardDto {
-  readonly slug: string
-  readonly title: string
-  readonly specStatus: SpecStatus
-  readonly tiers: readonly string[]
-  readonly goalCount: number
-  readonly acCount: number
-  readonly updatedAt: string
-  /** 所属 milestone（含所属 roadmap 标题；键缺席 = 未挂链的独立 Spec） */
-  readonly milestone?: {
-    readonly title: string
-    readonly seq: number
-    readonly roadmapTitle: string
-  }
-}
-
-/** 流转台账行 DTO（transitions 节 wire 形态——边界门要约束类型禁 unknown） */
-export interface SpecTransitionDto {
-  readonly id: string
-  readonly specId: string
-  readonly fromStatus: SpecStatus
-  readonly toStatus: SpecStatus
-  readonly note: string | null
-  readonly actor: TransitionActor
-  readonly createdAt: string
-}
-
-/** Spec 详情（父链全量 + 文档登记悬空态 + 流转台账） */
-export interface SpecDetailDto extends SpecCardDto {
-  readonly goals: readonly {
-    readonly title: string
-    readonly brief?: string
-    readonly acs: readonly { readonly criterion: string }[]
-  }[]
-  readonly doc?: { readonly relPath: string; readonly dangling: boolean }
-  readonly transitions: readonly SpecTransitionDto[]
+// workbench 六读面出方（SpecCardDto/SpecTransitionDto/SpecDetailDto/RoadmapDetailDto/
+// Milestone 族/PendingDecisionDto/DocTreeDto）= lib/api dto/spec-remote 契约单源（上方
+// import 别名沿用本文件既有命名，re-export 保 types.ts 既有转出口）；本文件仅保留
+// agent 面与 goal 看板族本地 DTO。
+export type {
+  DocTreeDto,
+  MilestoneAcAlignmentDto,
+  MilestoneDetailDto,
+  MilestoneLinkedSpecDto,
+  PendingDecisionDto,
+  RoadmapDetailDto,
+  SpecCardDto,
+  SpecDetailDto,
+  SpecTransitionDto,
 }
 
 /** query 端点 include 四节门控（缺省 = 全节） */
@@ -330,63 +312,8 @@ export type SpecSnapshot = SpecRow
 /** Roadmap 快照（RoadmapRow 直投——零拼装） */
 export type RoadmapSnapshot = RoadmapRow
 
-/** Roadmap 详情（queryRoadmap 动词出参直投：本体 + milestones 内嵌 + 达成派生 + warns） */
-export interface RoadmapDetailDto {
-  readonly roadmap: RoadmapRow
-  readonly milestones: MilestoneRow[]
-  readonly achievement: RoadmapAchievementDto
-}
-
 /** Roadmap 写面快照（create/update/confirm → RoadmapRow；moveMilestone → 全量新序） */
 export type RoadmapMutateSnapshot = RoadmapRow | MoveMilestoneResult
-
-/** 里程碑详情所挂 Spec 关联行（D10 直接关联——里程碑唯一标识寻径，零反查） */
-export interface MilestoneLinkedSpecDto {
-  readonly slug: string
-  readonly title: string
-  readonly specStatus: SpecStatus
-  readonly goals: readonly {
-    readonly title: string
-    readonly acs: readonly { readonly criterion: string }[]
-  }[]
-}
-
-/** 里程碑 AC × Goal AC 对齐单项（D4——未覆盖 / 暂无 Goal AC 判定逐条回带） */
-export interface MilestoneAcAlignmentDto {
-  readonly criterion: string
-  readonly status: 'covered' | 'uncovered' | 'no-goal-acs'
-  readonly specSlug?: string
-  readonly goalTitle?: string
-}
-
-/** 里程碑详情（D10 直接关联 + D4 判据对齐读面单点水化） */
-export interface MilestoneDetailDto {
-  readonly milestoneId: string
-  readonly roadmapSlug: string
-  readonly milestone: MilestoneRow
-  readonly specs: readonly MilestoneLinkedSpecDto[]
-  readonly acAlignment: readonly MilestoneAcAlignmentDto[]
-}
-
-/** 待人工裁决流转读面单项（D2 纯读面——Roadmap/里程碑待验收、Spec 待评审/待验收） */
-export interface PendingDecisionDto {
-  readonly kind: 'roadmap' | 'milestone' | 'spec'
-  readonly roadmapSlug?: string
-  readonly roadmapTitle?: string
-  readonly milestoneId?: string
-  readonly milestoneSeq?: number
-  readonly milestoneTitle?: string
-  readonly specSlug?: string
-  readonly specTitle?: string
-}
-
-/** 关联文档目录树读面（D11——聚合出参直投；节点形状 = doc-tree 域单源） */
-export interface DocTreeDto {
-  readonly root: readonly DocTreeNode[]
-  readonly registered: number
-  readonly dangling: number
-  readonly countLabel: string
-}
 
 /** Goal 徽标面（status-machine 查询面直译——status(s).isTerminal() / .availableTransitions()） */
 export interface GoalBadgeDto {
@@ -912,11 +839,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
   async roadmaps(
     q: SpecRoadmapsQuery,
     signal?: AbortSignal,
-  ): Promise<
-    readonly (RoadmapRow & {
-      readonly milestones: readonly SpecRoadmapMilestoneSummary[]
-    })[]
-  > {
+  ): Promise<readonly SpecRoadmapsRowDto[]> {
     signal?.throwIfAborted()
     try {
       const tools = this.requireTools('roadmaps')

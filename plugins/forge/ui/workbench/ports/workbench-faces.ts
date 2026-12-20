@@ -13,6 +13,18 @@ import type {
   TaskGraphEdge,
 } from '@dsh-forge/lib-api/dto/forge'
 import type { SpecRoadmapMilestoneSummary } from '@dsh-forge/lib-api/dto/spec-remote'
+import type {
+  SpecAcEntryDto as ApiSpecAcEntry,
+  SpecCardDto as ApiSpecCard,
+  SpecDocTreeDto as ApiSpecDocTree,
+  SpecMilestoneDetailDto as ApiSpecMilestoneDetail,
+  SpecMilestoneLinkedSpecDto as ApiSpecMilestoneLinkedSpec,
+  SpecMilestoneRowDto as ApiSpecMilestone,
+  SpecPendingDecisionDto as ApiSpecPendingDecision,
+  SpecRoadmapsRowDto as ApiSpecRoadmapsRow,
+  SpecRoadmapRowDto as ApiSpecRoadmap,
+  SpecDetailDto as ApiSpecDetail,
+} from '@dsh-forge/lib-api/dto/spec-remote'
 import type { OpenDocumentPort, OpenDocumentRequest } from './open-document.js'
 import type { SessionSummary, SessionSummaryPort } from './session-summary.js'
 
@@ -32,113 +44,82 @@ export interface WorkbenchDiagPayload {
 
 export type WorkbenchDiagEmit = (payload: WorkbenchDiagPayload) => void
 
-export interface WorkbenchSpecCardDto {
-  readonly slug: string
-  readonly title: string
-  readonly specStatus: string
-  readonly goalCount: number
-  readonly acCount: number
-  readonly updatedAt: string
-  readonly milestone?: {
-    readonly title: string
-    readonly seq: number
-    readonly roadmapTitle: string
-  }
-}
+export type WorkbenchSpecCardDto = Pick<
+  ApiSpecCard,
+  | 'slug'
+  | 'title'
+  | 'specStatus'
+  | 'goalCount'
+  | 'acCount'
+  | 'updatedAt'
+  | 'milestone'
+>
 
-export interface WorkbenchAcEntryDto {
-  readonly id: string
-  readonly criterion: string
-  readonly address?: string
-}
+export type WorkbenchAcEntryDto = Pick<
+  ApiSpecAcEntry,
+  'id' | 'criterion' | 'address'
+>
 
-export interface WorkbenchRoadmapRowDto {
-  readonly slug: string
-  readonly title: string
-  readonly brief?: string | null
+export type WorkbenchRoadmapRowDto = Pick<
+  ApiSpecRoadmapsRow,
+  'slug' | 'title' | 'roadmapStatus'
+> & {
+  readonly brief?: ApiSpecRoadmap['brief']
   readonly acJson?: readonly WorkbenchAcEntryDto[]
-  readonly roadmapStatus: string
   readonly milestones?: readonly WorkbenchRoadmapMilestoneDto[]
 }
 
-export interface WorkbenchRoadmapMilestoneDto
-  extends SpecRoadmapMilestoneSummary {
+export type WorkbenchRoadmapMilestoneDto = SpecRoadmapMilestoneSummary & {
+  readonly brief?: ApiSpecMilestone['brief']
   readonly acJson?: readonly WorkbenchAcEntryDto[]
 }
 
-export interface WorkbenchRoadmapDetailDto {
+export type WorkbenchRoadmapDetailDto = {
   readonly roadmap: WorkbenchRoadmapRowDto
   readonly milestones: readonly WorkbenchRoadmapMilestoneDto[]
 }
 
-export interface WorkbenchMilestoneDetailDto {
-  readonly milestoneId: string
-  readonly roadmapSlug: string
-  readonly milestone: {
-    readonly seq: number
-    readonly title: string
-    readonly milestoneStatus: string
-  }
-  readonly specs: readonly {
-    readonly slug: string
-    readonly title: string
-    readonly specStatus: string
-    readonly goals: readonly {
-      readonly acs: readonly { readonly criterion: string }[]
-    }[]
-  }[]
-  readonly acAlignment: readonly {
-    readonly criterion: string
-    readonly status: 'covered' | 'uncovered' | 'no-goal-acs'
-    readonly specSlug?: string
-    readonly goalTitle?: string
-  }[]
+export type WorkbenchMilestoneDetailDto = Pick<
+  ApiSpecMilestoneDetail,
+  'milestoneId' | 'roadmapSlug'
+> & {
+  readonly milestone: Pick<
+    ApiSpecMilestone,
+    'seq' | 'title' | 'milestoneStatus'
+  >
+  readonly specs: readonly (Pick<
+    ApiSpecMilestoneLinkedSpec,
+    'slug' | 'title' | 'specStatus'
+  > & {
+    readonly goals: readonly Pick<
+      ApiSpecMilestoneLinkedSpec['goals'][number],
+      'acs'
+    >[]
+  })[]
+  readonly acAlignment: ApiSpecMilestoneDetail['acAlignment']
 }
 
-export interface WorkbenchPendingDecisionDto {
-  readonly kind: 'roadmap' | 'milestone' | 'spec'
-  readonly roadmapSlug?: string
-  readonly roadmapTitle?: string
-  readonly milestoneId?: string
-  readonly milestoneSeq?: number
-  readonly milestoneTitle?: string
-  readonly specSlug?: string
-  readonly specTitle?: string
-}
+export type WorkbenchPendingDecisionDto = ApiSpecPendingDecision
 
-export interface WorkbenchDocTreeDto {
-  readonly root: readonly {
-    readonly name: string
-    readonly kind: 'file' | 'dir'
-    readonly absPath?: string
-    readonly dangling?: boolean
-    readonly children?: readonly WorkbenchDocTreeDto['root'][number][]
-  }[]
-  readonly registered: number
-  readonly dangling: number
-  readonly countLabel: string
-}
+export type WorkbenchDocTreeDto = Pick<
+  ApiSpecDocTree,
+  'root' | 'registered' | 'dangling' | 'countLabel'
+>
 
-export interface WorkbenchSpecDetailDto {
-  readonly slug: string
-  readonly title: string
-  readonly specStatus: string
-  readonly tiers: readonly string[]
-  readonly goalCount: number
-  readonly acCount: number
-  readonly createdAt?: string
-  readonly updatedAt: string
-  readonly milestone?: {
-    readonly title: string
-    readonly seq: number
-    readonly roadmapTitle: string
-  }
-  readonly goals: readonly {
-    readonly title: string
-    readonly brief?: string
-    readonly acs: readonly { readonly criterion: string }[]
-    readonly defaultCollapsed?: boolean
-  }[]
+export type WorkbenchSpecDetailDto = Pick<
+  ApiSpecDetail,
+  | 'slug'
+  | 'title'
+  | 'specStatus'
+  | 'tiers'
+  | 'goalCount'
+  | 'acCount'
+  | 'updatedAt'
+  | 'milestone'
+> & {
+  readonly goals: readonly (ApiSpecDetail['goals'][number] & {
+    readonly defaultCollapsed?: boolean // 客户端派生折叠位——宿主 goals 行无此键
+  })[]
 }
 
 export interface WorkbenchFollowTick {
