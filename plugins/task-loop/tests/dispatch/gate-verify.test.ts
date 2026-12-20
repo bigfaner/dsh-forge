@@ -6,6 +6,9 @@ import { submitTask } from '../../host/domain/tasks/submit.js'
 import { GateRerunMismatchError } from '../../host/domain/tasks/errors.js'
 import { createGateRerunVerifier } from '../../host/tools/gate-rerun.js'
 import type { VerifyGateClaimFace } from '../../host/tools/gate-rerun.js'
+import { noopWorkerTreeGuard } from '../../host/spawn/job-tree.js'
+import type { WorkerTreeGuard } from '../../host/spawn/job-tree.js'
+import type { DiagEventPayload } from '../../host/domain/tasks/types.js'
 import {
   createTasksHarness,
   seedTask,
@@ -130,7 +133,12 @@ describe('gate-rerun 生产实现（vitest 定向复跑——spawn 缝注入集�
     try {
       const verifier = createGateRerunVerifier({
         resolveCheckoutRoot: async () => root,
-        spawn: async () => ({ code: 0, output: 'Tests  3 passed' }),
+        createTreeGuard: () => noopWorkerTreeGuard(),
+        spawn: async () => ({
+          kind: 'exit' as const,
+          code: 0,
+          output: 'Tests  3 passed',
+        }),
       })
       expect(
         await verifier({
@@ -142,7 +150,9 @@ describe('gate-rerun 生产实现（vitest 定向复跑——spawn 缝注入集�
 
       const failing = createGateRerunVerifier({
         resolveCheckoutRoot: async () => root,
+        createTreeGuard: () => noopWorkerTreeGuard(),
         spawn: async () => ({
+          kind: 'exit' as const,
           code: 1,
           output: 'FAIL tests/a.test.ts > x\nTests  1 failed',
         }),
@@ -164,7 +174,8 @@ describe('gate-rerun 生产实现（vitest 定向复跑——spawn 缝注入集�
     try {
       const verifier: VerifyGateClaimFace = createGateRerunVerifier({
         resolveCheckoutRoot: async () => root,
-        spawn: async () => ({ code: 0, output: '' }),
+        createTreeGuard: () => noopWorkerTreeGuard(),
+        spawn: async () => ({ kind: 'exit' as const, code: 0, output: '' }),
       })
       expect(
         await verifier({
@@ -173,6 +184,103 @@ describe('gate-rerun 生产实现（vitest 定向复跑——spawn 缝注入集�
           testPaths: ['tests/a.test.ts'],
         }),
       ).toEqual({ ok: true })
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('spawn error → 环境不可核验 fail-soft ok:true + warn 诊断（核销不可得 ≠ 实测不符，不拒写）', async () => {
+    const root = tempCheckout()
+    try {
+      const diags: DiagEventPayload[] = []
+      const verifier = createGateRerunVerifier({
+        resolveCheckoutRoot: async () => root,
+        createTreeGuard: () => noopWorkerTreeGuard(),
+        spawn: async () => ({
+          kind: 'spawn-error' as const,
+          code: -1,
+          output: 'spawn error: Error: spawn EPERM',
+        }),
+        onDiag: (payload) => diags.push(payload),
+      })
+      expect(
+        await verifier({
+          projectKey: 'pk',
+          taskRef: { slug: 'feat-x', localId: '1.1' },
+          testPaths: ['tests/a.test.ts'],
+        }),
+      ).toEqual({ ok: true })
+      expect(diags).toHaveLength(1)
+      expect(diags[0]).toMatchObject({
+        level: 'warn',
+        event: 'gate-rerun-unavailable',
+      })
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('复跑超时（整树回收）→ 同口径环境不可核验 fail-soft ok:true + warn 诊断', async () => {
+    const root = tempCheckout()
+    try {
+      const diags: DiagEventPayload[] = []
+      const verifier = createGateRerunVerifier({
+        resolveCheckoutRoot: async () => root,
+        createTreeGuard: () => noopWorkerTreeGuard(),
+        spawn: async () => ({
+          kind: 'timeout' as const,
+          code: -1,
+          output: '[gate-rerun] timeout after 900000ms — killed',
+        }),
+        onDiag: (payload) => diags.push(payload),
+      })
+      expect(
+        await verifier({
+          projectKey: 'pk',
+          taskRef: { slug: 'feat-x', localId: '1.1' },
+          testPaths: ['tests/a.test.ts'],
+        }),
+      ).toEqual({ ok: true })
+      expect(diags).toHaveLength(1)
+      expect(diags[0]).toMatchObject({
+        level: 'warn',
+        event: 'gate-rerun-unavailable',
+      })
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('复跑子进程经进程树守卫整树回收：spawn 面收守卫、终态 reclaim 恰一次', async () => {
+    const root = tempCheckout()
+    try {
+      let receivedGuard: WorkerTreeGuard | undefined
+      let reclaimCalls = 0
+      const noop = noopWorkerTreeGuard()
+      const trackedGuard: WorkerTreeGuard = {
+        ...noop,
+        reclaim: async () => {
+          reclaimCalls += 1
+          return true
+        },
+      }
+      const verifier = createGateRerunVerifier({
+        resolveCheckoutRoot: async () => root,
+        createTreeGuard: () => trackedGuard,
+        spawn: async (_command, _args, _cwd, treeGuard) => {
+          receivedGuard = treeGuard
+          return { kind: 'exit' as const, code: 0, output: '' }
+        },
+      })
+      expect(
+        await verifier({
+          projectKey: 'pk',
+          taskRef: { slug: 'feat-x', localId: '1.1' },
+          testPaths: ['tests/a.test.ts'],
+        }),
+      ).toEqual({ ok: true })
+      expect(receivedGuard).toBe(trackedGuard)
+      expect(reclaimCalls).toBe(1)
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
