@@ -72,6 +72,10 @@ export const WORKBENCH_LAYOUT_CSS = `
 .dswf-wb-overlays > * { pointer-events: auto; }
 .dswf-wb-session { flex: 0 0 auto; display: flex; flex-direction: column; min-height: 0; width: ${T.panel336}; border-left: ${STROKE} var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); overflow: hidden; }
 .dswf-wb-session > * { flex: 1 1 auto; min-height: 0; }
+.dswf-wb-session-hero { display: flex; flex-direction: column; align-items: flex-start; gap: ${T.sm}; padding: ${T.lg}; overflow-y: auto; }
+.dswf-wb-session-hero h2 { margin: 0; font: var(--dsw-font-m-18); font-weight: 500; color: var(--dsw-alias-label-primary); }
+.dswf-wb-session-hero .dswf-wb-session-hero-muted { margin: 0; font: var(--dsw-font-xs-13); color: var(--dsw-alias-label-secondary); }
+.dswf-wb-session-hero [data-dswf-session-hero-error] { font: var(--dsw-font-xxxs-11); color: var(--dsw-alias-state-error-primary); }
 
 /* 覆盖层宿主：容器带裁剪——详情类浮层须挂到 .dswf-wb-overlays（宿主之外）才不被裁切 */
 .dswf-wb-overlay-host { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }

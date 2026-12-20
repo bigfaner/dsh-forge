@@ -825,6 +825,7 @@ function attentionBugsNodes(props: OverviewBlockProps): {
 
 interface PageShellProps {
   readonly pageProps: ForgeWorkbenchPageProps
+  readonly projectId: string | null
   readonly blocks: readonly import('../layout/index.js').WorkbenchBlockSpec[]
   readonly projectName: string | null
   readonly directories: readonly WorkbenchDirFactRow[] | undefined
@@ -872,7 +873,12 @@ function PageShell(props: PageShellProps): ReactElement {
           />
         ),
         session: (
-          <SessionSlotSegment conversation={props.pageProps.conversation} />
+          <SessionSlotSegment
+            conversation={props.pageProps.conversation}
+            sessionHero={props.pageProps.handles?.sessionHero}
+            entryId={props.pageProps.entry.id}
+            projectId={props.projectId}
+          />
         ),
         overlay: props.overlay,
       }}
@@ -1024,6 +1030,7 @@ export function ForgeWorkbenchPage(
   return (
     <PageShell
       pageProps={props}
+      projectId={page.projectId}
       blocks={
         view.kind === 'overview'
           ? mainRegionBlocks({

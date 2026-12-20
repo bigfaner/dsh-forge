@@ -26,6 +26,8 @@ import {
   type WorkbenchSessionsFace,
 } from '../ports/project-anchor.js'
 import { officialProjectFollow } from '../ports/project-follow.js'
+import { officialSessionHero } from '../ports/session-hero.js'
+import type { OfficialWorkbenchSessionFace } from '../ports/session-hero.js'
 import {
   isDuplicateProviderError,
   scheduleTakeoverRetries,
@@ -137,6 +139,9 @@ export function registerForgeWorkbench(
         (anchorSourceOf('sessions') as WorkbenchSessionsFace | undefined)?.list,
       ) ?? '',
     projectFollow: lazyProjectFollowOf(ctx, emit),
+    sessionHero: officialSessionHero(
+      ctx.desktopWorkbenches as OfficialWorkbenchSessionFace,
+    ),
   }
   const InjectedEntry = (props: ForgeWorkbenchProps): ReactElement =>
     createElement(component, { ...props, handles })

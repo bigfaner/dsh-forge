@@ -27,6 +27,7 @@ import type {
 } from '@dsh-forge/lib-api/dto/spec-remote'
 import type { OpenDocumentPort, OpenDocumentRequest } from './open-document.js'
 import type { SessionSummary, SessionSummaryPort } from './session-summary.js'
+import type { SessionHeroPort } from './session-hero.js'
 
 export type {
   OpenDocumentPort,
@@ -219,5 +220,6 @@ export interface WorkbenchHandles {
   readonly dirs: DirsReadFace
   readonly sessionSummary: SessionSummaryPort
   readonly openDocument: OpenDocumentPort
+  readonly sessionHero?: SessionHeroPort
   readonly onScreenSessionId?: () => string
 }
