@@ -916,6 +916,174 @@ describe('forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 i
     }
   })
 
+  it('follow 指纹 tick 零逐成员 git spawn（复用批量派生 projectKey——修前每 tick 逐成员 listSpecFingerprints → keyOf porcelain spawn；identity 为普通检出根，族解析归拢零 git，tick 内 git 调用须为 0）', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'spec-typert-fp-git-'))
+    const ws = join(root, 'ws-fp-git')
+    const wt = join(ws, '.forge', 'worktrees', 'wt')
+    mkdirSync(wt, { recursive: true })
+    const porcelainText = [
+      `worktree ${ws.replaceAll('\\', '/')}`,
+      'HEAD abc',
+      'branch refs/heads/main',
+      '',
+      `worktree ${wt.replaceAll('\\', '/')}`,
+      'HEAD def',
+      'branch refs/heads/b1',
+      '',
+    ].join('\n')
+    let gitCalls = 0
+    const countingPorcelain = (): string => {
+      gitCalls += 1
+      return porcelainText
+    }
+    const own = assembleSpecServices({
+      home: root,
+      dbFile: ':memory:',
+      resolveWsPath: () => ws,
+    })!
+    try {
+      own.specs.createSpec({
+        cwd: ws,
+        slug: 'fp-spec',
+        title: '指纹 Spec',
+        tiers: [],
+        goals: [{ title: 'G', acs: ['AC'] }],
+        docRelPath: `.forge/specs/fp-spec/spec.md`,
+        docContent: `# fp-spec\n`,
+      })
+      const legacySvcGitFailSoft = createForgeSpecsService({
+        db: own.db.db,
+        repos: own.db.repos,
+        writeSpecDoc: () => {},
+        gitPorcelain: () => {
+          throw new Error('git not found')
+        },
+      })
+      legacySvcGitFailSoft.createSpec({
+        cwd: wt,
+        slug: 'fp-wt',
+        title: 'Worktree 指纹 Spec',
+        tiers: [],
+        goals: [{ title: 'G', acs: ['AC'] }],
+        docRelPath: '.forge/specs/fp-wt/spec.md',
+      })
+      const rolledSvc = createForgeSpecsService({
+        db: own.db.db,
+        repos: own.db.repos,
+        writeSpecDoc: () => {},
+        gitPorcelain: countingPorcelain,
+      })
+      const counts = { digestReads: 0 }
+      class DigestCountingSpecRepo extends SpecRepo {
+        override digestGoalStatusBySpec(
+          projectKey: Parameters<SpecRepo['digestGoalStatusBySpec']>[0],
+        ) {
+          counts.digestReads += 1
+          return super.digestGoalStatusBySpec(projectKey)
+        }
+      }
+      const countingRepos = {
+        ...own.db.repos,
+        specs: new DigestCountingSpecRepo(own.db.db, own.db.tables),
+      }
+      const isolated = new ForgeSpecsRemote(fakeCtx(), {
+        specs: () => rolledSvc,
+        tools: () => lazy().deps.tools(),
+        uiTools: () => lazy().deps.uiTools(),
+        repos: () => countingRepos,
+        identity: async () => ({
+          projectKey: deriveProjectKey(ws),
+          wsPath: ws,
+        }),
+        worktrees: () => ({
+          list: async () => ({ entries: [{ path: wt }] }),
+        }),
+        gitPorcelain: countingPorcelain,
+        followIntervalMs: 20,
+      })
+      const controller = new AbortController()
+      const frames: FollowFrame[] = []
+      const pump = (async (): Promise<void> => {
+        for await (const frame of isolated.follow(
+          { projectId: 'proj-1' },
+          controller.signal,
+        )) {
+          frames.push(frame)
+        }
+      })()
+      try {
+        await new Promise((resolveDelay) => setTimeout(resolveDelay, 150))
+        expect(frames.length).toBeGreaterThanOrEqual(1)
+        expect(gitCalls).toBe(0)
+        expect(counts.digestReads).toBe(1)
+      } finally {
+        controller.abort()
+        await pump
+      }
+    } finally {
+      own.dispose()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('挂链水化：milestone 行 project_key 与 spec 行不一致（库内数据不一致）时回退全局 findById，不静默省略 milestone 字段', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'spec-typert-ms-'))
+    const ws = join(root, 'ws-ms')
+    const wsOther = join(root, 'ws-other')
+    mkdirSync(ws, { recursive: true })
+    mkdirSync(wsOther, { recursive: true })
+    const own = assembleSpecServices({
+      home: root,
+      dbFile: ':memory:',
+      resolveWsPath: () => ws,
+    })!
+    try {
+      own.specs.createSpec({
+        cwd: ws,
+        slug: 'linked',
+        title: 'Linked Spec',
+        tiers: [],
+        goals: [{ title: 'G', acs: ['AC'] }],
+        docRelPath: `.forge/specs/linked/spec.md`,
+        docContent: `# linked\n`,
+      })
+      const verbs = createForgeToolServices({
+        db: own.db.db,
+        repos: own.db.repos,
+        specs: own.specs,
+      })
+      verbs.createRoadmap({ cwd: wsOther, slug: 'rm-x', title: 'Roadmap X' })
+      verbs.createMilestone({ cwd: wsOther, roadmapSlug: 'rm-x', title: 'MX' })
+      const milestone = own.db.repos.milestones.listByProject(
+        deriveProjectKey(wsOther),
+      )[0]!
+      own.db.db
+        .prepare(`UPDATE spec_specs SET milestone_id = ? WHERE slug = ?`)
+        .run(milestone.id, 'linked')
+      const isolated = new ForgeSpecsRemote(fakeCtx(), {
+        specs: () => own.specs,
+        tools: () => lazy().deps.tools(),
+        uiTools: () => lazy().deps.uiTools(),
+        repos: () => own.db.repos,
+        identity: async () => ({
+          projectKey: deriveProjectKey(ws),
+          wsPath: ws,
+        }),
+      })
+      const card = (await isolated.list({ projectId: 'proj-1' })).find(
+        (c) => c.slug === 'linked',
+      )
+      expect(card?.milestone).toEqual({
+        title: 'MX',
+        seq: 1,
+        roadmapTitle: 'Roadmap X',
+      })
+    } finally {
+      own.dispose()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   it('projectId 未解析分层：list 空集裸值 / detail·query·projection·transition·deleteSpec typed 诚实拒绝', async () => {
     const r = remote()
     const listing = await r.list({ projectId: 'unknown' })
@@ -1536,13 +1704,12 @@ describe('键族聚合（2026-11-24 方案 A——spec 快照族多键合并）'
     })
   }
 
-  it('list：主根 + worktree 两键卡片合并（slug 去重；同状态按 updatedAt 降序——worktree 种子最新故在前）', async () => {
+  it('list：行集主根键归拢——worktree 键行不单列（r11 裁决：逐成员原始 projectKey 直读把存量 worktree 键行带进列表属无意行为变化，修前行经 keyOf 归拢恒主根键行集）', async () => {
     const cards = await familyRemote().list({ projectId: 'proj-1' })
-    expect(cards.map((c) => c.slug)).toEqual(['wt-spec', 'beta', 'alpha'])
-    expect(cards.map((c) => c.title)).toContain('Worktree Spec')
+    expect(cards.map((c) => c.slug)).toEqual(['beta', 'alpha'])
   })
 
-  it('follow：baseline 帧按键族聚合（cards 并集）', async () => {
+  it('follow：baseline 帧行集主根键归拢（worktree 键行不进看板，与 list 同口径）', async () => {
     const svc = lazy().deps.specs!()
     if (svc === undefined) throw new Error('specs 服务缺席')
     const controller = new AbortController()
@@ -1556,8 +1723,8 @@ describe('键族聚合（2026-11-24 方案 A——spec 快照族多键合并）'
     }
     expect(frames).toHaveLength(1)
     const snapshot = frames[0]!.snapshot
-    expect(snapshot.cards.map((c) => c.slug)).toContain('wt-spec')
-    expect(snapshot.cards).toHaveLength(3)
+    expect(snapshot.cards.map((c) => c.slug)).not.toContain('wt-spec')
+    expect(snapshot.cards).toHaveLength(2)
     void svc
   })
 
@@ -1724,6 +1891,14 @@ describe('detail/query/transition 键族兼容读（审计 M4——列表有卡�
     const value = await r.query({ projectId: 'proj-1', slug: 'wt-spec' })
     expect(value.spec.title).toBe('Worktree Spec')
     expect(value.goals?.[0]?.acs[0]?.criterion).toBe('AC wt one')
+  })
+
+  it('list：存量 worktree 键行经主根键归拢不单列（生产 git worktree 形态夹具——修前逐成员原始键直读把 wt-spec 带进列表），detail 纯键兼容读仍可达', async () => {
+    const r = markerFamilyRemote()
+    const cards = await r.list({ projectId: 'proj-1' })
+    expect(cards.map((c) => c.slug)).not.toContain('wt-spec')
+    const wtSpec = await r.detail({ projectId: 'proj-1', slug: 'wt-spec' })
+    expect(wtSpec.title).toBe('Worktree Spec')
   })
 
   it('transition：存量 worktree 键 spec 经键族纯键寻径流转成功（写面不 NOT_FOUND）', async () => {

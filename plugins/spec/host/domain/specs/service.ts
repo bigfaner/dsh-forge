@@ -27,6 +27,7 @@ import type {
   TransitionActor,
 } from '../../db/row-types.js'
 import { SPEC_STATUSES } from '../../db/row-types.js'
+import { effectiveListStatuses } from './list-statuses.js'
 import { isSpecError, SpecError } from './errors.js'
 import { specProjectKeyOf } from './project-key.js'
 import { type SpecDeleteDeps } from './spec-delete.js'
@@ -212,6 +213,13 @@ export interface ForgeSpecsService {
    * goal/AC 聚合 + 挂链 id；shared 覆盖 milestone/roadmap 行（挂链卡展示字段）。
    */
   listSpecFingerprints?(input: { cwd: string }): SpecProjectFingerprint
+  /**
+   * follow 卡片指纹纯键通道（projectKey 直查——键族解析已派生的 projectKey 复用，
+   * 零逐成员 keyOf git spawn；可选面语义同 listSpecFingerprints：缺席回退全量重估）。
+   */
+  listSpecFingerprintsByKey?(input: {
+    projectKey: string
+  }): SpecProjectFingerprint
   /** 父链追溯（spec→goals→acs 三跳）+ 文档登记 + 流转台账 */
   getSpec(input: { cwd: string; slug: string }):
     | {
@@ -313,19 +321,15 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
     transitionGuards,
   }
 
-  // 默认过滤单点（INV-15/16）：statusFilter 缺省或空 = 全部
-  // 状态去掉 discarded；工具、GUI list 端点与 follow 卡片清单三处经此同源。签名不变、
-  // 不设第二开关——显式传 ['discarded'] 即可达废弃视图。
-  const listSpecRows = (cwd: string): SpecRow[] => {
-    const projectKey = keyOf(cwd)
-    return repos.specs
-      .list(
-        projectKey,
-        SPEC_STATUSES.filter((s) => s !== 'discarded'),
-      )
+  // 默认过滤经 list-statuses 单源（INV-15/16）——工具、GUI list 端点与 follow 卡片清单三处同源，
+  // 纯键读径（listRowsByKey）与 cwd 动词径（listSpecRows）共用同一过滤与排序流水。
+  const listRowsByKey = (projectKey: string): SpecRow[] =>
+    repos.specs
+      .list(projectKey, effectiveListStatuses())
       .map(withNormalizedTiers)
       .sort(compareSpecListing)
-  }
+
+  const listSpecRows = (cwd: string): SpecRow[] => listRowsByKey(keyOf(cwd))
 
   return {
     createSpec(input) {
@@ -363,16 +367,9 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
 
     // startSpec 已移除——开工触发改由 forge/loop-started 事件（装配层监听体调 startSpecImpl）。
 
-    // 默认过滤单点（INV-15/16）：statusFilter 缺省或空 = 全部
-    // 状态去掉 discarded；工具、GUI list 端点与 follow 卡片清单三处经此同源。签名不变、
-    // 不设第二开关——显式传 ['discarded'] 即可达废弃视图。
     listSpecs({ cwd, statusFilter }) {
-      const effective =
-        statusFilter !== undefined && statusFilter.length > 0
-          ? statusFilter
-          : SPEC_STATUSES.filter((s) => s !== 'discarded')
       return repos.specs
-        .list(keyOf(cwd), effective)
+        .list(keyOf(cwd), effectiveListStatuses(statusFilter))
         .map(withNormalizedTiers)
         .sort(compareSpecListing)
     },
@@ -402,6 +399,10 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
 
     listSpecFingerprints({ cwd }) {
       return specFingerprintsOf(repos, listSpecRows(cwd), keyOf(cwd))
+    },
+
+    listSpecFingerprintsByKey({ projectKey }) {
+      return specFingerprintsOf(repos, listRowsByKey(projectKey), projectKey)
     },
   }
 }

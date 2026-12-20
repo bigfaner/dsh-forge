@@ -64,6 +64,7 @@ import type {
   TransitionActor,
 } from '../db/row-types.js'
 import { SPEC_STATUSES } from '../db/row-types.js'
+import { effectiveListStatuses } from '../domain/specs/list-statuses.js'
 import { goalMachine, type GoalStatus } from '../domain/status-machines.js'
 import {
   TRANSITION_TAIL,
@@ -571,7 +572,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
   /**
    * 身份键族解析（2026-11-24 用户方案 A——f5 同径聚合）：主根身份 + forge.worktrees 注册面
    * 下该根的全部 worktree 身份（list entries[].path 逐 path 派生）。注册缝缺席/list 抛错 =
-   * 回退单键现状（降级显式诊断留痕，不静默）。仅快照读族（list）消费——写面/详情面单键不动。
+   * 回退单键现状（降级显式诊断留痕，不静默）。list/follow 行集与 detail/query 族寻径均消费。
    * 主根归拢（2026-11-24 同日裁决——归拢推导抽 lib 单源三插件共享）：注册行本身落 worktree
    * 检出（marker 触发）时经 lib-path project-root 单源现查归拢主检出根再入族（主根拼写随
    * 注册行风格改写——键派生拼写敏感）；git 缺席/失败/非本仓清单 = fail-soft 原样注册行
@@ -663,8 +664,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
     return { kind: 'missing' }
   }
 
-  /** Spec 卡片清单（状态序 + updatedAt 降序——UI 台账数据源；f5 键族聚合——主根 + worktree
-   *  键逐键取卡合并，slug 去重保首见序主根先行，合并后统一排序） */
+  /** Spec 卡片清单（状态序 + updatedAt 降序——UI 台账数据源；行集主根键归拢，worktree 键行不单列） */
   @Remote
   async list(
     q: SpecListQuery,
@@ -1381,8 +1381,8 @@ export class ForgeSpecsRemote extends TypertRemoteService {
    * 看板 follow 流（mode:'stream'——先 yield 完整 baseline，后随快照变化逐帧增量
    * （快照钩 = JSON 全量比对，变才 yield）；seq 自 baseline 帧起单调递增。
    * 事实源 = 本地 db（无跨进程事件源），收敛为定时重估推送——SPEC_FOLLOW_INTERVAL_MS。
-   * tick 先做廉价变更判断（listSpecFingerprints 指纹——slug/状态/更新时间/goal+AC
-   * 聚合/挂链行源）：指纹未变直接跳过逐 spec 全量水化与全板比对；指纹缝缺席（测试桩）
+   * tick 先做廉价变更判断（纯键指纹——经族解析已派生 projectKey 直查，族每 tick 解析一次共用，
+   * 零逐成员 git spawn）：指纹未变直接跳过逐 spec 全量水化与全板比对；指纹缝缺席（测试桩）
    * = 回退逐 tick 全量重估（行为不回归）。
    */
   @Remote({ mode: 'stream' })
@@ -1399,10 +1399,11 @@ export class ForgeSpecsRemote extends TypertRemoteService {
     let first = true
     while (first || signal?.aborted !== true) {
       first = false
-      const fingerprint = await this.fingerprintOf(svc, q.projectId)
+      const family = await this.resolveIdentityFamily(q.projectId)
+      const fingerprint = await this.fingerprintOf(svc, family)
       if (fingerprint === undefined || fingerprint !== lastFingerprint) {
         lastFingerprint = fingerprint
-        const board = this.boardOf(await this.listCards(q.projectId))
+        const board = this.boardOf(await this.listCards(family))
         const json = JSON.stringify(board)
         if (json !== last) {
           last = json
@@ -1415,34 +1416,29 @@ export class ForgeSpecsRemote extends TypertRemoteService {
     }
   }
 
-  /**
-   * follow 指纹装配（键族逐键 listSpecFingerprints + slug 去重保首见序——与 listCards
-   * 同径聚合；指纹缝缺席 = undefined，消费方回退全量重估）。
+  /** follow 指纹装配（主根键归拢单键取指纹，复用族解析已派生 projectKey——零逐成员 keyOf git spawn）。
    */
   private async fingerprintOf(
     svc: ForgeSpecsService,
-    projectId: string,
+    family: readonly SpecIdentityResolution[],
   ): Promise<string | undefined> {
-    const family = await this.resolveIdentityFamily(projectId)
-    const seen = new Set<string>()
-    const parts: string[] = []
-    for (const ws of family) {
-      const fingerprint = svc.listSpecFingerprints?.({ cwd: ws.wsPath })
-      if (fingerprint === undefined) return undefined
-      for (const row of fingerprint.cards) {
-        if (seen.has(row.slug)) continue
-        seen.add(row.slug)
-        parts.push(row.digest)
-      }
-      parts.push(fingerprint.shared)
-    }
-    return parts.join('\u0001')
+    const root = family[0]
+    if (root === undefined) return ''
+    const fingerprint = svc.listSpecFingerprintsByKey?.({
+      projectKey: root.projectKey,
+    })
+    if (fingerprint === undefined) return undefined
+    return [
+      ...fingerprint.cards.map((row) => row.digest),
+      fingerprint.shared,
+    ].join('\u0001')
   }
 
-  /** follow 流卡片装配（list 读面共用——f5 键族同径聚合，slug 去重保首见序主根先行；
-   *  身份未解析 = 空集快照诚实降级） */
-  private async listCards(projectId: string): Promise<readonly SpecCardDto[]> {
-    return this.batchCards(await this.resolveIdentityFamily(projectId))
+  /** follow 流卡片装配（行集与 list 端点同径） */
+  private async listCards(
+    family: readonly SpecIdentityResolution[],
+  ): Promise<readonly SpecCardDto[]> {
+    return this.batchCards(family)
   }
 
   private async batchCards(
@@ -1450,25 +1446,15 @@ export class ForgeSpecsRemote extends TypertRemoteService {
     statusFilter?: readonly ApiSpecStatus[],
   ): Promise<readonly SpecCardDto[]> {
     const repos = this.requireRepos('list')
-    const effective =
-      statusFilter !== undefined && statusFilter.length > 0
-        ? statusFilter
-        : SPEC_STATUSES.filter((s) => s !== 'discarded')
-    const seen = new Set<string>()
-    const cards: SpecCardDto[] = []
-    for (const ws of family) {
-      const rows = repos.specs
-        .list(ws.projectKey, effective)
-        .map((row) => ({ ...row, tiers: normalizeTiers(row.tiers) }))
-        .sort(compareSpecListing)
-      const source = batchCardSourceOf(repos, [ws.projectKey])
-      for (const row of rows) {
-        if (seen.has(row.slug)) continue
-        seen.add(row.slug)
-        cards.push(cardOfBatch(source, row))
-      }
-    }
-    return cards.toSorted(compareSpecListing)
+    if (family.length === 0) return []
+    // 行集恢复修前口径（r11 裁决）：主根键归拢单键直读，worktree 键行不单列；默认过滤经 list-statuses 单源。
+    const mainKey = family[0]!.projectKey
+    const source = batchCardSourceOf(repos, [mainKey])
+    return repos.specs
+      .list(mainKey, effectiveListStatuses(statusFilter))
+      .map((row) => ({ ...row, tiers: normalizeTiers(row.tiers) }))
+      .sort(compareSpecListing)
+      .map((row) => cardOfBatch(source, repos, row))
   }
 }
 
@@ -1504,12 +1490,16 @@ function batchCardSourceOf(
   return { goalStats, milestoneById, roadmapById }
 }
 
-function cardOfBatch(source: SpecCardBatchSource, spec: SpecRow): SpecCardDto {
+function cardOfBatch(
+  source: SpecCardBatchSource,
+  repos: SpecDomainDb['repos'],
+  spec: SpecRow,
+): SpecCardDto {
   const stats = source.goalStats.get(spec.id) ?? { goalCount: 0, acCount: 0 }
   const milestone =
     spec.milestoneId === null || spec.milestoneId === undefined
       ? undefined
-      : mapMilestoneOf(source, spec.milestoneId)
+      : mapMilestoneOf(source, repos, spec.milestoneId)
   return {
     slug: spec.slug,
     title: spec.title,
@@ -1522,13 +1512,21 @@ function cardOfBatch(source: SpecCardBatchSource, spec: SpecRow): SpecCardDto {
   }
 }
 
+/** 挂链水化（spec-hydrate milestoneOf 同语义）：键族批量清单按 project_key 过滤，
+ *  milestone/roadmap 行的 project_key 与 spec 行不一致（库内数据不一致）时回退全局
+ *  findById——不静默省略 milestone 字段。 */
 function mapMilestoneOf(
   source: SpecCardBatchSource,
+  repos: SpecDomainDb['repos'],
   milestoneId: string,
 ): SpecCardDto['milestone'] {
-  const milestone = source.milestoneById.get(milestoneId)
+  const milestone =
+    source.milestoneById.get(milestoneId) ??
+    repos.milestones.findById(milestoneId)
   if (milestone === undefined) return undefined
-  const roadmap = source.roadmapById.get(milestone.roadmapId)
+  const roadmap =
+    source.roadmapById.get(milestone.roadmapId) ??
+    repos.roadmaps.findById(milestone.roadmapId)
   if (roadmap === undefined) return undefined
   return {
     title: milestone.title,
