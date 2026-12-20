@@ -1,7 +1,7 @@
-// audit_efficiency tool（audit-efficiency 2.1）——定义、入参校验与输出 schema；执行体接线（会话
-// 读取 + foldSession / summarizeSessions）归后续接线任务，本卡 execute 先收口校验再显式报未接线。
-// 定义机械（AGENTS §1.10）：defineTool + ValueSchemaSpec 方言；恰给其一/非空/top_n 下界三条
-// 作者方言表达不了，全部在 auditScopeOf（纯函数，execute 入口单点收口）拒绝。
+// audit_efficiency tool（audit-efficiency 2.1 定义与校验 + 2.2 执行体接线）：auditScopeOf 单点
+// 收口方言外校验；读面编排（会话读取 + 折叠 + 汇总）经依赖注入的 SessionReaderFace 消费（本壳
+// 不直连官方服务），服务缺席返回结构化「服务不可得」失败支，不读落盘文件。定义机械（AGENTS
+// §1.10）：defineTool + ValueSchemaSpec 方言。
 import {
   defineTool,
   type InferArgs,
@@ -13,6 +13,15 @@ import {
   isForgeToolFailure,
 } from '@dsh-forge/lib-api/tools/format'
 import { withFailureVariantSpec } from '@dsh-forge/lib-api/tools/tool-failure-spec'
+import {
+  readAuditSessions,
+  type AuditRequest,
+  type AuditUnavailableRow,
+} from '../assembly/audit-read.js'
+import type { SessionReaderFace } from '../assembly/audit-session-reader.js'
+import type { SessionMetrics } from '../domain/audit/fold.js'
+import type { AuditSummary } from '../domain/audit/summarize.js'
+import type { TasksVerbDeps } from '../domain/tasks/types.js'
 import type { TaskToolDefinitionFace, TaskToolExecFace } from './faces.js'
 
 const TOOL = 'audit_efficiency'
@@ -20,7 +29,6 @@ const TOOL = 'audit_efficiency'
 /** 各明细榜单条数缺省值（作者方言无 default——缺省取值在执行体收口） */
 export const DEFAULT_TOP_N = 10
 
-/** 入参 schema（作者方言——提取常量供 InferArgs 推导执行体入参类型） */
 const AUDIT_EFFICIENCY_PARAMETERS = {
   slug: {
     type: 'string',
@@ -39,7 +47,6 @@ const AUDIT_EFFICIENCY_PARAMETERS = {
   },
 } as const
 
-/** 执行体入参类型（由 parameters 作者方言经官方 InferArgs 推导） */
 export type AuditEfficiencyArgs = InferArgs<typeof AUDIT_EFFICIENCY_PARAMETERS>
 
 /** 审计取数范围：恰给其一的两种形态 + 已收口的 top_n（执行体直接消费，不再二次判） */
@@ -123,7 +130,44 @@ const AUDIT_EFFICIENCY_OUTPUT_SPEC = withFailureVariantSpec({
 
 type AuditEfficiencyToolValue = InferValue<typeof AUDIT_EFFICIENCY_OUTPUT_SPEC>
 
-/** 成功值 → 模型可见文本（接线任务落地后改为逐会话/汇总明细行——本卡只保 render 契约在位） */
+/** 服务不可得失败支错误码（sessionQuery 为官方可选服务——缺席是可预期降级态，非装配 bug） */
+export const SERVICE_UNAVAILABLE_CODE = 'ERR_SESSION_QUERY_UNAVAILABLE'
+
+const SERVICE_UNAVAILABLE_MESSAGE =
+  'session query service unavailable — the official optional sessionQuery service is not present in this host; ' +
+  'audit_efficiency cannot read session logs and does not fall back to reading persisted files. ' +
+  'Retry in a host that mounts the official session query backend.'
+
+function serviceUnavailableValue(): AuditEfficiencyToolValue {
+  return {
+    ok: false,
+    code: SERVICE_UNAVAILABLE_CODE,
+    message: SERVICE_UNAVAILABLE_MESSAGE,
+    violations: [],
+  } as AuditEfficiencyToolValue
+}
+
+/** 折叠产物 → 作者方言行对象的 JSON 安全投影：递归匿名化承担隐式索引签名（结构逐位同形，零运行期转换） */
+type Jsonify<T> = T extends readonly (infer U)[]
+  ? Jsonify<U>[]
+  : T extends object
+    ? { readonly [K in keyof T]: Jsonify<T[K]> }
+    : T
+
+function auditValueOf(
+  outcome: Extract<
+    Awaited<ReturnType<typeof readAuditSessions>>,
+    { kind: 'ok' }
+  >,
+): AuditEfficiencyToolValue {
+  return {
+    sessions: outcome.sessions as Jsonify<SessionMetrics>[],
+    summary: outcome.summary as Jsonify<AuditSummary>,
+    unavailable: outcome.unavailable as Jsonify<AuditUnavailableRow>[],
+  } as AuditEfficiencyToolValue
+}
+
+/** 成功值 → 模型可见文本（逐会话/汇总/不可得三段机械产物整包投喂——归因解读归技能侧） */
 function renderAuditResult(
   args: AuditEfficiencyArgs,
   value: AuditEfficiencyToolValue,
@@ -143,8 +187,16 @@ function renderAuditResult(
   ]
 }
 
-/** tool 定义工厂（会话读取缝与任务域读面的依赖注入随接线任务一并交付） */
-export function createAuditEfficiencyTool(): TaskToolDefinitionFace {
+/** 执行体依赖（依赖注入——会话读取缝与任务域读面由装配组合根注入，本壳不直连） */
+export interface AuditEfficiencyToolDeps {
+  readonly verbDeps: TasksVerbDeps
+  readonly resolveProjectKey: (exec: TaskToolExecFace) => string
+  readonly readerOf: () => SessionReaderFace | undefined
+}
+
+export function createAuditEfficiencyTool(
+  deps: AuditEfficiencyToolDeps,
+): TaskToolDefinitionFace {
   return defineTool({
     name: TOOL,
     description:
@@ -161,10 +213,19 @@ export function createAuditEfficiencyTool(): TaskToolDefinitionFace {
       exec: TaskToolExecFace,
     ): Promise<AuditEfficiencyToolValue> {
       return (await callToolFace(async () => {
-        auditScopeOf(args)
-        throw new Error(
-          `${TOOL}: session reading and cross-session summarization are wired by the follow-up wiring task — arguments validated OK`,
-        )
+        const scope = auditScopeOf(args)
+        const request: AuditRequest =
+          scope.kind === 'by-slug'
+            ? { kind: 'by-slug', slug: scope.slug }
+            : { kind: 'by-ids', sessionIds: scope.sessionIds }
+        const outcome = await readAuditSessions(deps, {
+          projectKey: deps.resolveProjectKey(exec),
+          request,
+          topN: scope.topN,
+        })
+        return outcome.kind === 'service-unavailable'
+          ? serviceUnavailableValue()
+          : auditValueOf(outcome)
       })) as AuditEfficiencyToolValue
     },
   }) as TaskToolDefinitionFace
