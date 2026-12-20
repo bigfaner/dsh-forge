@@ -59,7 +59,6 @@ describe('spec_gate 声明解析（context 单键载体）', () => {
         [SPEC_GATE_CONTEXT_KEY]: 'host-x=approv',
       }),
     ).toThrow(SpecGateStatusInvalidError)
-    // 词表内值照常解析
     expect(
       parseSpecGateDeclarations({
         [SPEC_GATE_CONTEXT_KEY]: 'host-x=awaiting_approval',
@@ -172,19 +171,26 @@ describe('claim 前置 spec 门（未达要求状态 = 不领取 + 留诊断）'
   })
 
   it('SpecGateUnmetError 携带 taskRef（容器 slug + localId——挂起载荷不丢任务身份）', async () => {
-    let cause: unknown
-    try {
-      await assertSpecGatesMet(
+    const cause = await unmetErrorOf(() =>
+      assertSpecGatesMet(
         { [SPEC_GATE_CONTEXT_KEY]: 'host-x=completed' },
         () => Promise.resolve('awaiting_acceptance'),
         undefined,
         { slug: 'feat-x', localId: '1.15' },
-      )
-    } catch (e) {
-      cause = e
-    }
+      ),
+    )
     expect(cause).toBeInstanceOf(SpecGateUnmetError)
-    const unmet = cause as SpecGateUnmetError
-    expect(unmet.data.taskRef).toEqual({ slug: 'feat-x', localId: '1.15' })
+    expect(cause.data.taskRef).toEqual({ slug: 'feat-x', localId: '1.15' })
   })
 })
+
+async function unmetErrorOf(
+  run: () => Promise<void>,
+): Promise<SpecGateUnmetError> {
+  try {
+    await run()
+  } catch (e) {
+    return e as SpecGateUnmetError
+  }
+  throw new Error('expected rejection but call resolved')
+}

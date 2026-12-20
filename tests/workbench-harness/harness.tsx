@@ -792,7 +792,6 @@ function SpecDetailScenario(): ReactElement {
         status: 'in_progress',
         tiers: ['ui', 'internal-api', 'function'],
         acCount: 61,
-        createdAt: '2026-12-16T09:30:05+08:00',
         updatedAt: '2026-12-16T21:28:35+08:00',
       }}
     />
@@ -812,7 +811,6 @@ function SpecDetailDocsScenario(): ReactElement {
           status: 'in_progress',
           tiers: ['ui', 'internal-api', 'function'],
           acCount: 61,
-          createdAt: '2026-12-16T09:30:05+08:00',
           updatedAt: '2026-12-16T21:28:35+08:00',
           docs: DOC_TREE_FIXTURE,
           onOpenDoc: (absPath) => setOpened(docLabelOf(absPath)),

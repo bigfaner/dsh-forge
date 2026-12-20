@@ -1,13 +1,9 @@
 import type { SpecStatus } from '@dsh-forge/lib-api/plugin-events'
-import {
-  SpecGateStatusInvalidError,
-  SpecGateUnmetError,
-} from './errors.js'
+import { SpecGateStatusInvalidError, SpecGateUnmetError } from './errors.js'
 import type { DiagEventPayload } from './types.js'
 
 export const SPEC_GATE_CONTEXT_KEY = 'spec_gate' as const
 
-/** spec 状态词表（lib-api SpecStatus 七态单源镜像——requiredStatus 值域校验依据） */
 const SPEC_STATUS_VOCABULARY: readonly SpecStatus[] = [
   'draft',
   'awaiting_approval',

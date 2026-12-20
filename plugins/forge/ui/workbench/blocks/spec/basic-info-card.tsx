@@ -118,7 +118,6 @@ function TextValue(props: {
 export function BasicInfoCard(props: BasicInfoCardProps): ReactNode {
   ensureSpecDetailStyles()
   const acText = props.acCount === undefined ? undefined : `${props.acCount} 条`
-  // 宿主恒未发送 createdAt（规格卡 DTO 无该字段）——时间戳恒渲染「— / <updated>」
   const stamp =
     props.updatedAt === undefined
       ? undefined

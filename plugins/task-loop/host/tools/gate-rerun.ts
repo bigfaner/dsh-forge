@@ -15,9 +15,7 @@ export type VerifyGateClaimFace = (
   input: GateVerificationInput,
 ) => Promise<GateVerificationVerdict>
 
-/** 复跑子进程终态分类：exit = 真实测判依据；spawn-error/timeout = 环境不可核验（fail-soft） */
 export type GateRerunSpawnKind = 'exit' | 'spawn-error' | 'timeout'
-
 export interface GateRerunSpawnResult {
   readonly kind: GateRerunSpawnKind
   readonly code: number
@@ -34,10 +32,6 @@ export type GateRerunSpawn = (
 const RERUN_TIMEOUT_MS = 900_000
 const OUTPUT_TAIL_CHARS = 4000
 
-/**
- * 缺省复跑 spawn：子进程落在进程树守卫（Job Object keeper——与 worker 终态回收同一机制）
- * 辖域内，超时 kill 父进程 + 守卫整树回收，vitest 派生的 worker 孙进程零孤儿。
- */
 const defaultSpawn: GateRerunSpawn = (command, args, cwd, treeGuard) =>
   new Promise<GateRerunSpawnResult>((resolve) => {
     const child = spawn(command, [...args], { cwd, windowsHide: true })
@@ -52,7 +46,7 @@ const defaultSpawn: GateRerunSpawn = (command, args, cwd, treeGuard) =>
     const timer = setTimeout(() => {
       timedOut = true
       child.kill()
-      void treeGuard.reclaim() // Job Object 整树回收（vitest worker 孙进程一并清理）
+      void treeGuard.reclaim()
       output += `\n[gate-rerun] timeout after ${String(RERUN_TIMEOUT_MS)}ms — killed`
     }, RERUN_TIMEOUT_MS)
     child.on('error', (cause) => {
@@ -127,8 +121,6 @@ export function createGateRerunVerifier(deps: {
         treeGuard,
       )
       if (result.kind === 'exit' && result.code === 0) return { ok: true }
-      // spawn 故障/超时 = 环境不可核验（与检出根/vitest 入口缺席同口径）——
-      // 核销不可得 ≠ 实测不符，fail-soft 放行不拒，warn 留诊断
       if (result.kind !== 'exit') {
         deps.onDiag?.({
           level: 'warn',
