@@ -1,20 +1,16 @@
 // Spec 关联文档按相对路径聚合目录树纯函数（D11 读面出参单源）——每层文件在前、子目录
-// 在后、组内按名字典序；悬空态与 file 节点 absPath（宿主在项目根解析）由调用方传入；形镜像 lib/api SpecDocTreeNode。
-export interface DocTreeNode {
-  readonly name: string
-  readonly kind: 'file' | 'dir'
+// 在后、组内按名字典序；悬空态与 file 节点 absPath（宿主在项目根解析）由调用方传入。
+// 结构以 lib/api 同名契约为基（extends 在编译期钉住逐字段同形）；递归边必须留在本包声明——
+// typert generator 要求 @Remote 出参里的递归类型归因到本 face 的源码，直接引用 lib 的递归类型
+// 会在生成期报「not owned by this face」使打包中断。
+import type { SpecDocTreeNode, SpecDocTreeDto } from '@dsh-forge/lib-api/dto/spec-remote'
+
+export interface DocTreeNode extends SpecDocTreeNode {
   readonly children?: readonly DocTreeNode[]
-  readonly absPath?: string
-  /** 仅 file：悬空（true）/ 在册（false） */
-  readonly dangling?: boolean
-  readonly specSlug?: string
 }
 
-export interface DocTreeAggregate {
+export interface DocTreeAggregate extends SpecDocTreeDto {
   readonly root: readonly DocTreeNode[]
-  readonly registered: number
-  readonly dangling: number
-  readonly countLabel: string
 }
 
 export interface DocTreeEntry {

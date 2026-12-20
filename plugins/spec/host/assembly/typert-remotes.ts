@@ -72,7 +72,11 @@ import {
 } from '../domain/specs/tool-service.js'
 import type { MoveMilestoneResult } from '../domain/specs/milestone-service.js'
 import { alignMilestoneAcs } from '../domain/specs/milestone-ac-alignment.js'
-import { aggregateDocTree, docTreeBaseDirOf } from '../domain/specs/doc-tree.js'
+import {
+  aggregateDocTree,
+  docTreeBaseDirOf,
+  type DocTreeAggregate,
+} from '../domain/specs/doc-tree.js'
 import {
   projectAcsStates,
   type AcProjectionRow,
@@ -99,7 +103,6 @@ import type {
   // workbench 读面出方契约单源（lib/api dto/spec-remote——宿主 @Remote 出方同源消费）
   SpecCardDto,
   SpecDetailDto,
-  SpecDocTreeDto as DocTreeDto,
   SpecMilestoneAcAlignmentDto as MilestoneAcAlignmentDto,
   SpecMilestoneDetailDto as MilestoneDetailDto,
   SpecMilestoneLinkedSpecDto as MilestoneLinkedSpecDto,
@@ -246,9 +249,9 @@ function invalidInput(message: string): SpecError {
 
 // ── host 半 DTO（单点水化——禁 client 拼装）──
 // workbench 六读面出方（SpecCardDto/SpecTransitionDto/SpecDetailDto/RoadmapDetailDto/
-// Milestone 族/PendingDecisionDto/DocTreeDto）= lib/api dto/spec-remote 契约单源（上方
-// import 别名沿用本文件既有命名，re-export 保 types.ts 既有转出口）；本文件仅保留
-// agent 面与 goal 看板族本地 DTO。
+// Milestone 族/PendingDecisionDto）= lib/api dto/spec-remote 契约单源（上方 import 别名沿用本
+// 文件既有命名，re-export 保 types.ts 既有转出口）；DocTreeDto 取本包 domain 的聚合形（递归
+// 节点须归因本 face，结构经 extends 钉 lib 契约）；本文件仅保留 agent 面与 goal 看板族本地 DTO。
 export type {
   DocTreeDto,
   MilestoneAcAlignmentDto,
@@ -260,6 +263,8 @@ export type {
   SpecDetailDto,
   SpecTransitionDto,
 }
+
+type DocTreeDto = DocTreeAggregate
 
 /** query 端点 include 四节门控（缺省 = 全节） */
 export interface SpecQueryInclude {
