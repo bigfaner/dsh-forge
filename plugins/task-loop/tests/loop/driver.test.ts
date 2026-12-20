@@ -710,6 +710,12 @@ function build(
     bugs?: readonly { bugId: string; summary: string; sourceTaskId?: string }[]
     /** P8 评审指示单选缝：deps.expertsPresent 桩——true = 三路措辞 / false|缺席 = subagent 回落 */
     expertsPresent?: () => boolean
+    /** 缺口六 fix 卡专家选择缝桩（缺席 = 源键继承旧口径 + warn） */
+    selectFixExpert?: (source: {
+      readonly slug: string
+      readonly localId: string
+      readonly expertKey?: string
+    }) => Promise<string | undefined>
     /** 事件日志容器目录解析缝：deps.containerDirOf 桩——注入 = start 即直记 */
     containerDirOf?: (projectId: string) => string
     /** 发送时点探针（每次成功 send 那一拍采样——登记读数断言源） */
@@ -906,6 +912,9 @@ function build(
       : {}),
     ...(options.expertsPresent !== undefined
       ? { expertsPresent: options.expertsPresent }
+      : {}),
+    ...(options.selectFixExpert !== undefined
+      ? { selectFixExpert: options.selectFixExpert }
       : {}),
     ...(options.settings !== undefined
       ? // 窄面替身：driver 只消费 settings.get 的 flywheel 子面
@@ -2917,6 +2926,84 @@ describe('blocked 结算分支（图 C）', () => {
         (e) => e.verb === 'settle' && e.status === 'blocked',
       ),
     ).toMatchObject({ scenario: S.blockedAutoFixed, taskKey: 'feat-x/2.5' })
+  })
+
+  it('缺口六 add-fix 专家能力表过滤：源卡专家无 shell/写能力 → 按选择缝改派达标专家（不沿用无执行能力专家）', async () => {
+    const built = build({
+      claim: [
+        claimed('2.5', 'digestabc123', {
+          tiers: ['internal-api'],
+          expert: 'tech-writer',
+        }),
+        NO_TASK,
+      ],
+      stats: [
+        statsOf({ pending: 1 }),
+        statsOf({ in_progress: 1, blocked: 1 }),
+        statsOf({ in_progress: 1, blocked: 1 }),
+        statsOf({ pending: 1, blocked: 1 }),
+        statsOf({ pending: 1, blocked: 1 }),
+      ],
+      query: [queryOf('blocked')],
+      triage: async () => ({
+        action: 'add-fix',
+        title: 'Fix: flaky selector',
+        acceptanceCriteria: ['AC-1'],
+        note: '修选择器等待',
+      }),
+      selectFixExpert: async ({ expertKey }) =>
+        expertKey === 'tech-writer' ? 'code-worker' : (expertKey ?? 'code-worker'),
+    })
+    blockedScript(built)
+    await built.driver.start({
+      source: SOURCE,
+      ownerSessionId: OWNER,
+      parent: undefined,
+    })
+    await untilSettled(built.driver)
+    expect(built.h.addTaskInputs[0]).toMatchObject({ expert: 'code-worker' })
+  })
+
+  it('缺口六 selectFixExpert 缝缺席 → 沿用源键继承旧口径（行为零变化 + 降级留痕）', async () => {
+    const diagLines: string[] = []
+    const built = build({
+      claim: [
+        claimed('2.5', 'digestabc123', {
+          tiers: ['internal-api'],
+          expert: 'tech-writer',
+        }),
+        NO_TASK,
+      ],
+      stats: [
+        statsOf({ pending: 1 }),
+        statsOf({ in_progress: 1, blocked: 1 }),
+        statsOf({ in_progress: 1, blocked: 1 }),
+        statsOf({ pending: 1, blocked: 1 }),
+        statsOf({ pending: 1, blocked: 1 }),
+      ],
+      query: [queryOf('blocked')],
+      triage: async () => ({
+        action: 'add-fix',
+        title: 'Fix: flaky selector',
+        acceptanceCriteria: ['AC-1'],
+        note: '修选择器等待',
+      }),
+      diag: (p) => diagLines.push(`${p.level}:${p.event}`),
+    })
+    blockedScript(built)
+    await built.driver.start({
+      source: SOURCE,
+      ownerSessionId: OWNER,
+      parent: undefined,
+    })
+    await untilSettled(built.driver)
+    expect(built.h.addTaskInputs[0]).toMatchObject({ expert: 'tech-writer' })
+    expect(
+      diagLines.some(
+        (l) =>
+          l.startsWith('warn:') && l.includes('fix-expert-select-degraded'),
+      ),
+    ).toBe(true)
   })
 
   it('blocked 无 follow-up + 处置钩子 split-remainder：addTask(blockSource:false) 继任落账 + 源任务保持 blocked + ⑧b 叙述 → 续领', async () => {

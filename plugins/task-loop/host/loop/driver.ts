@@ -4174,6 +4174,26 @@ async function addFixOutcome(
   const book = dispositionBookOf(loop, taskKey)
   try {
     const recurrenceVars = await recurrenceChainVarsOf(loop, task)
+    // 缺口六 专家能力表过滤：coding-fix 卡不沿用无执行能力（无 shell/无写）的源卡专家
+    // ——选择缝按源键 + 专家能力表裁定（生产 = tool-family selectFixExpertOf 现查不缓存）；
+    // 缝缺席 = 降级沿用源键继承旧口径 + warn 留痕（AGENTS §7 降级可观测）。
+    let fixExpert: string | undefined
+    if (deps.selectFixExpert !== undefined) {
+      fixExpert = await deps.selectFixExpert({
+        slug: task.slug,
+        localId: task.localId,
+        ...(task.expert !== undefined && task.expert !== ''
+          ? { expertKey: task.expert }
+          : {}),
+      })
+    } else {
+      fixExpert = task.expert !== undefined && task.expert !== '' ? task.expert : undefined
+      emitForgeDiag(deps.diag, {
+        level: 'warn',
+        event: 'fix-expert-select-degraded',
+        message: `add-fix 专家选择降级：selectFixExpert 缝缺席（${task.slug}/${task.localId}）——能力表过滤不判，fix 卡专家沿用源键继承旧口径（核销装配面接线）`,
+      })
+    }
     const added = await deps.tasks.addTask({
       projectKey: scope.projectId,
       slug: source.slug,
@@ -4182,9 +4202,7 @@ async function addFixOutcome(
       acceptanceCriteria: decision.acceptanceCriteria, // 建卡门：AC 必填非空（决策解析已校验，逐字落卡）
       sourceTask: { slug: task.slug, localId: task.localId },
       blockSource: true, // 单事务同置源 blocked + fix 完成自动恢复（addTask 机械面）
-      ...(task.expert !== undefined && task.expert !== ''
-        ? { expert: task.expert }
-        : {}), // 专家键继承源任务（缺失/不可用保留原键——派发路由面裁定）
+      ...(fixExpert !== undefined ? { expert: fixExpert } : {}), // 专家键按能力表选择（缺口六）
       ...(task.tiers !== undefined ? { tiers: task.tiers } : {}), // 交付档位继承源任务（结算证据门随卡走）
       ...(recurrenceVars !== undefined ? { context: recurrenceVars } : {}), // 判例事实结构化携带（派生径——零语义）
     })

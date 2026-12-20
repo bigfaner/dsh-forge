@@ -263,7 +263,7 @@ function resolveWorkerProfileOf(
  * shell = 档案工具含 bash/pwsh（worker-matrix shell 族）；写 = 工具含 write/edit（fs 族
  * 的写员——glob/grep/read 只读不算）。档案缺席/工具清单缺席 = 不具备。
  */
-function expertCapableOf(tools: readonly string[] | undefined): boolean {
+export function expertCapableOf(tools: readonly string[] | undefined): boolean {
   if (tools === undefined) return false
   const families = new Set(
     tools
