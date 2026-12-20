@@ -1,5 +1,5 @@
 // 单装形态 host 半工具族注册缝：host apply 期经官方 ctx.tools.register
-// 全工具面注册（13 员：add_tasks + 6 任务动词 + requeue_task 修订重排 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop——
+// 全工具面注册（14 员：add_tasks + 6 任务动词 + requeue_task 修订重排 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop + audit_efficiency——
 // add_task 与 batch_add_tasks 合并为 add_tasks；
 // 新增 transition_task 工具面，pause_task/unblock_task退役），
 // unmount 撤回；tools/systemPrompt/sessionProjections 为必要依赖硬声明（cordis inject
@@ -41,6 +41,7 @@ const EXPECTED_TOOL_NAMES = [
   'stop_task_loop',
   'record_impl_checkpoint',
   'query_impl_checkpoints',
+  'audit_efficiency',
 ] as const
 
 function config(home: string): { home: string; dbFile: string } {
@@ -54,7 +55,7 @@ beforeEach(() => {
 })
 
 describe('host apply 期官方 tools 缝工具族注册（bug a033636f）', () => {
-  it('ctx.tools.register 在场：恰注册 13 员（名单逐一对账）且 unmount 全撤回', () => {
+  it('ctx.tools.register 在场：恰注册 14 员（名单逐一对账）且 unmount 全撤回', () => {
     const h = createAssemblyCtx()
     const dispose = taskLoopPlugin(h.ctx, config(home))
     expect(h.tools.map((t) => t.name)).toEqual([...EXPECTED_TOOL_NAMES])

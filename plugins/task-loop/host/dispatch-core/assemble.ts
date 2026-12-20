@@ -73,7 +73,7 @@ export {
  * harness 全局注册名，保留 deny（唯一放行径 = 专家档案
  * tools 白名单 WORKER_EXPERT_RELEASABLE_DENY 或主会话）。
  */
-const FORGE_DENY_IN_WORKER: readonly string[] = [
+export const FORGE_DENY_IN_WORKER: readonly string[] = [
   'add_tasks', // 任务派生权限归主会话/循环处置层（worker 面不注入；execute 面拒收双保险）
   'review_task_ac', // AC 复核裁决权归主会话（ac-projection-alignment-and-review §2.3——worker 面不注入；execute 面 workerSourceTasks 在册即拒双保险）
   'dispatch_task',

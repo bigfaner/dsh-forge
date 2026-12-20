@@ -1225,6 +1225,7 @@
     "plugins/task-loop/tests/assembly/solo-load.integration.test.ts": 15,
     "plugins/task-loop/tests/assembly/spec-reviewer-face-pin.test.ts": 6,
     "plugins/task-loop/tests/assembly/spec-start-wiring.test.ts": 143,
+    "plugins/task-loop/tests/assembly/audit-tool-family-pin.test.ts": 4,
     "plugins/task-loop/tests/assembly/task-cards-query.integration.test.ts": 15,
     "plugins/task-loop/tests/assembly/task-logs-dir-guard.test.ts": 29,
     "plugins/task-loop/tests/assembly/tools-registration.test.ts": 28,

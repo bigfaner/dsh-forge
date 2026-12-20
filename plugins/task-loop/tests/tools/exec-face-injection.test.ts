@@ -195,7 +195,7 @@ describe('withSessionIdentity（官方 ToolRunContext → exec.sessionId 注入�
 // ─────────────────────────── 注册缝整链面 ───────────────────────────
 
 describe('registerToolFamily（注册缝逐枚注入）', () => {
-  it('官方缝注册的 13 员均带注入——dispatch_task 以 fake ToolRunContext 越过身份守卫（进入 projectKey 缝 typed 拒绝）', () => {
+  it('官方缝注册的 14 员均带注入——dispatch_task 以 fake ToolRunContext 越过身份守卫（进入 projectKey 缝 typed 拒绝）', () => {
     const registered: TaskToolDefinitionFace[] = []
     const services = {
       db: { db: {} },
@@ -212,7 +212,7 @@ describe('registerToolFamily（注册缝逐枚注入）', () => {
       },
     }
     const family = registerToolFamily(ctx, services, () => {})
-    expect(registered.length).toBe(13)
+    expect(registered.length).toBe(14)
     const dispatch = registered.find((t) => t.name === 'dispatch_task')
     expect(dispatch).toBeInstanceOf(Object)
     family.dispose()

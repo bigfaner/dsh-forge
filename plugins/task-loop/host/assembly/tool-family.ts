@@ -1,5 +1,5 @@
 // host/assembly · tool-family.ts——单装工具族装配：
-// 任务域 13 员工具定义组装 + 循环内核（driver/registry/narrator/spawn/triage）单装接线。
+// 任务域 14 员工具定义组装 + 循环内核（driver/registry/narrator/spawn/triage）单装接线。
 // 定位 = 装配缝合零域逻辑：工具薄封装消费本插件两域服务（tasks/checkpoints）；循环内核
 // 依赖按 AGENTS 1.6 可选消费现查（agents 注册表缺席 = 叙述通道 no-op 降级 + warn 留痕，循环正确性
 // 只依赖宿主事件）。返回注册清单 + 循环卸载收口（driver.dispose——活循环同步终态注销）。
@@ -83,6 +83,12 @@ import type {
   TaskToolExecFace,
 } from '../tools/faces.js'
 import { createAddTasksTool } from '../tools/add-tasks.js'
+import { createAuditEfficiencyTool } from '../tools/audit-efficiency.js'
+import { sessionQuerySeamOf } from './session-query-seam.js'
+import {
+  sessionReaderOf,
+  type SessionReaderFace,
+} from './audit-session-reader.js'
 import {
   emitForgeLoopStarted,
   emitForgeTaskSettled,
@@ -683,7 +689,7 @@ function wireTaskQueryListeners(
   }
 }
 
-/** 单装工具族 13 员定义（add_tasks + 6 任务动词 + requeue_task 修订重排 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop） */
+/** 单装工具族 14 员定义（add_tasks + 6 任务动词 + requeue_task 修订重排 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop + audit_efficiency） */
 function toolDefinitionsOf(deps: {
   readonly services: TaskLoopAssembly
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string
@@ -706,6 +712,7 @@ function toolDefinitionsOf(deps: {
   readonly diagEmit: ForgeDiagEmitFace | undefined
   readonly emitTaskSettled: (payload: TaskSettledPayload) => void
   readonly expertQueryEmitOf: () => PluginEventEmit | undefined
+  readonly auditReaderOf: () => SessionReaderFace | undefined
 }): readonly TaskToolDefinitionFace[] {
   const { services, resolveProjectKey, verbDeps, loop } = deps
   return [
@@ -762,6 +769,11 @@ function toolDefinitionsOf(deps: {
       checkpoints: services.checkpoints,
       tasks: services.tasks,
       resolveProjectKey,
+    }),
+    createAuditEfficiencyTool({
+      verbDeps,
+      resolveProjectKey,
+      readerOf: deps.auditReaderOf,
     }),
   ]
 }
@@ -826,7 +838,7 @@ function loopInfraOf(
   return { agentsOf, spawn, globalToolNames: unionToolNamesProbeOf(input.ctx) }
 }
 
-/** 工具族 13 员目录记忆缝（forgeEvents 在场时逐员包 execute 执行前 prepare） */
+/** 工具族 14 员目录记忆缝（forgeEvents 在场时逐员包 execute 执行前 prepare） */
 function withForgeEventsPrepare(
   services: TaskLoopAssembly,
   unprepared: readonly TaskToolDefinitionFace[],
@@ -893,7 +905,7 @@ export function assembleTaskLoopToolFamily(
   // forge/task-settlements-query 与 forge/task-cards-query 监听挂接（serial 查询回查）
   wireTaskQueryListeners(input, input.diag)
 
-  // ── 工具族 13 员（add_tasks + 6 任务动词 + requeue_task 修订重排 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop）──
+  // ── 工具族 14 员（add_tasks + 6 任务动词 + requeue_task 修订重排 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop + audit_efficiency）──
   const loop = {
     driver,
     registry,
@@ -913,6 +925,11 @@ export function assembleTaskLoopToolFamily(
   // spec tiers 子集门发射缝（装配 createAddTasksTool 漏传 specTiersEmit
   // 子集门恒降级；cordis serial 异步串行派发取首个非空应答，缺席 = 不注入 + warn 留痕）
   const specTiersEmit = specTiersEmitOf(input.ctx, input.diag)
+  const auditSeam = sessionQuerySeamOf(input.ctx) // 装配期持有位；消费点每次调用现查
+  const auditReaderOf = (): SessionReaderFace | undefined => {
+    const engine = auditSeam.sessionQueryOf()
+    return engine === undefined ? undefined : sessionReaderOf(engine)
+  }
   const unprepared: readonly TaskToolDefinitionFace[] = toolDefinitionsOf({
     services,
     resolveProjectKey,
@@ -926,12 +943,13 @@ export function assembleTaskLoopToolFamily(
     diagEmit,
     emitTaskSettled,
     expertQueryEmitOf: () => expertQueryEmitOf(input.ctx, diagEmit),
+    auditReaderOf,
   })
   const tools = withForgeEventsPrepare(services, unprepared)
   emitForgeDiag(diagEmit, {
     level: 'info',
     event: 'task-loop-tools',
-    message: `单装工具族装配完成：${String(tools.length)} 员（add_tasks + 6 任务动词 + requeue_task 修订重排 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop）`,
+    message: `单装工具族装配完成：${String(tools.length)} 员（add_tasks + 6 任务动词 + requeue_task 修订重排 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop + audit_efficiency）`,
   })
   return {
     tools,
