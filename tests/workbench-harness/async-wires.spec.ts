@@ -83,9 +83,12 @@ test('窗口（容器宽度）尺寸变化时连线重画', async ({ page }) => 
   // 窗口尺寸变化（浮层宽 = min(1120px, 100%)：窗口 2200→1000 收窄时浮层随窗口变窄 →
   // 容器宽变化 → 容器观测重画；放大到 2600 不改浮层宽——收窄方向才有几何变化）
   await page.setViewportSize({ width: 1000, height: 1200 })
-  const dAfter = await firstPathD(page, '[data-dswf-rmd]')
-  expect(
-    dAfter,
-    `窗口 2200→1000 后连线应重画（前 ${dBefore} 后 ${dAfter}）`,
-  ).not.toBe(dBefore)
+  // 重画经 ResizeObserver 回调 + React commit 异步完成，同步读 path d 早于回调触发——
+  // 必须条件等待「d 已变化」，不能收窄后立即读。
+  await expect
+    .poll(() => firstPathD(page, '[data-dswf-rmd]'), {
+      message: `窗口 2200→1000 后连线应重画（前 ${dBefore}）`,
+      timeout: 5_000,
+    })
+    .not.toBe(dBefore)
 })
