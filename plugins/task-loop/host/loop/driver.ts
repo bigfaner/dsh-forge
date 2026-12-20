@@ -44,6 +44,7 @@ import type {
 } from '@dsh-forge/lib-api/dto/forge'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { taskLogsDirOf } from '../domain/tasks/task-logs-dir.js'
 import {
   resolveMainCheckoutRoot,
   type GitPorcelainRunner,
@@ -977,8 +978,12 @@ async function writeBackBlockedInfo(
       }
     }
     const containerDir = loop.deps.containerDirOf?.(loop.record.projectId)
+    // 任务目录 = task_loop.task_dir 派生单点（{containerDir}/{slug}/{localId}——与
+    // 重建径 default-assembly 同源；挂起通知材料路径必须带容器 slug 段，按路径能读到文件）
     const taskDir =
-      containerDir !== undefined ? join(containerDir, task.localId) : undefined
+      containerDir !== undefined
+        ? taskLogsDirOf(containerDir, task.slug, task.localId)
+        : undefined
     const extras: BlockedTaskExtras = {
       reason: settlement.reason ?? '',
       ...(settlement.commitHash !== undefined

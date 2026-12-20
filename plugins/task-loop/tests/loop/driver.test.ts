@@ -60,6 +60,7 @@ import {
   TRIAGE_FIX_CHAIN_DEPTH_LIMIT,
 } from '../../host/loop/index.js'
 import { usedFixRoundsOf } from '../../host/loop/driver.js'
+import { taskLogsDirOf } from '../../host/domain/tasks/task-logs-dir.js'
 import type {
   LoopCheckpointRowLite,
   LoopCheckpointsFace,
@@ -8739,13 +8740,63 @@ describe('进度与阻塞信息写回登记（1.4）', () => {
     expect(info.title).toBe('Implement the thing')
     expect(info.reason).toBe('tests hang on flaky selector\nsecond line')
     expect(info.commitHash).toBe('abc1234')
-    expect(info.resumeDoc).toBe(join(dir, '2.5', 'resume.md'))
-    expect(info.incidentDir).toBe(join(dir, '2.5', '_incident'))
+    expect(info.resumeDoc).toBe(join(taskLogsDirOf(dir, 'feat-x', '2.5'), 'resume.md'))
+    expect(info.incidentDir).toBe(join(taskLogsDirOf(dir, 'feat-x', '2.5'), '_incident'))
     expect(info.fixRound).toBe(2)
     expect(info.recurrenceCount).toBe(2)
     expect(info.classification).toBe('同族复发（前驱 bug-a）')
     expect(info.similarCandidates).toBe(1)
     expect(record.progress).toEqual({ completed: 0, pending: 0, blocked: 1 })
+    await built.driver.stop({ ownerSessionId: OWNER })
+  })
+
+  function blockedWithCommitQuery(): QueryTaskResult {
+    return {
+      task: snapshot({ taskStatus: 'blocked' }),
+      container: { slug: 'feat-x' },
+      records: [
+        {
+          verb: 'submit',
+          toStatus: 'blocked',
+          loopSourced: false,
+          payload: {
+            reason: 'tests hang on flaky selector',
+            commitHash: 'abc1234',
+            files: ['packages/x/src/changed.ts'],
+          },
+          actor: 'plugin-tool',
+          createdAt: '2026-10-11T01:00:00.000Z',
+        },
+      ],
+    }
+  }
+
+  it('阻塞通知材料路径含容器 slug 段 = forge_resolve_path(task_loop.task_dir) 解析结果（taskLogsDirOf 单源）', async () => {    const dir = join('C:', 'rt', 'feat-x')
+    const built = build({
+      claim: [claimed('2.5'), claimed('should-not-claim')],
+      query: [blockedWithCommitQuery()],
+      stats: [
+        statsOf({ pending: 1 }),
+        statsOf({ in_progress: 1 }),
+        statsOf({ in_progress: 1, blocked: 1 }),
+        statsOf({ in_progress: 1, blocked: 1 }),
+      ],
+      triage: async () => ({ action: 'escalate' }),
+      containerDirOf: () => dir,
+    })
+    await built.driver.start({
+      source: SOURCE,
+      ownerSessionId: OWNER,
+      parent: undefined,
+    })
+    await untilSuspended(built.driver)
+    const info = built.driver.activeOf(OWNER)!.blockedInfo?.at(-1)
+    expect(info).toBeInstanceOf(Object)
+    // task_loop.task_dir = {containerDir}/{slug}/{localId}——挂起通知材料路径必须
+    // 带容器 slug 段（与重建径 default-assembly taskLogsDirOf 同源），按通知路径能读到文件
+    const taskDir = taskLogsDirOf(dir, 'feat-x', '2.5')
+    expect(info!.resumeDoc).toBe(join(taskDir, 'resume.md'))
+    expect(info!.incidentDir).toBe(join(taskDir, '_incident'))
     await built.driver.stop({ ownerSessionId: OWNER })
   })
 

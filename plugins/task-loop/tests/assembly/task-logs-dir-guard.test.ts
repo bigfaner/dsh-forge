@@ -444,6 +444,12 @@ describe('消费位源码钉（改用别的派生即红）', () => {
     )
   })
 
+  it('挂起通知材料路径消费 taskLogsDirOf（driver.ts——join(containerDir, localId) 自拼退役即红）', () => {
+    const driver = readHost(join('loop', 'driver.ts'))
+    expect(driver).toContain('taskLogsDirOf(containerDir, task.slug, task.localId)')
+    expect(driver).not.toMatch(/join\(containerDir,\s*task\.localId\)/)
+  })
+
   it('worker 规格目录经注册表解析缝（default-assembly.ts 消费 resolveSpecDirViaRegistry——自拼退役，改回 join 自拼即红）', () => {
     const assembly = readHost(join('assembly', 'default-assembly.ts'))
     expect(assembly).toContain('resolveSpecDirViaRegistry')
