@@ -4,8 +4,8 @@
 //  成功落位（result 携带）、 失败落位 + typed error code → 文案映射
 // （补偿已执行/挂接保护/补偿失败三口径 + 未知错误兜底）、 关闭意图三分
 // （cancel/dismiss/ignore——Esc/✕ 仅取消点窗口内有效的机制半边）、
-// 模态卡片宽度口径拆分（modalClassName：浏览器相位加宽 680——表单/终局相位
-// 基宽 560；挂点 = 官方 Modal className 卡片（不再挂内容层））、
+// 模态卡片宽度口径拆分（modalClassName：浏览器相位加宽 1020——表单/终局相位
+// 基宽 840，原型 560/680 的 1.5 倍用户裁决刻度；挂点 = 官方 Modal className 卡片（不再挂内容层））、
 // 原生选取相位机（beginNativePick 在途防双开 + endNativePick 回落起源零副作用）。
 import { describe, expect, it } from 'vitest'
 import type { ErrorCode } from '@dsh-forge/lib-api/errors'
@@ -243,12 +243,12 @@ describe('表单挂载判据（formMountedOf：AC5 keep-alive 布尔推导的纯
 })
 
 describe('模态卡片宽度口径拆分（modalClassName：fix-3 浏览器相位加宽 + fix-7 卡片挂点回炉）', () => {
-  it('浏览器相位（browser / repick）→ 卡片基类 + 加宽修饰（680 刻度随 .dswf-ap-dialog-wide）', () => {
+  it('浏览器相位（browser / repick）→ 卡片基类 + 加宽修饰（1020 刻度随 .dswf-ap-dialog-wide）', () => {
     expect(modalClassName('browser')).toBe('dswf-ap-dialog dswf-ap-dialog-wide')
     expect(modalClassName('repick')).toBe('dswf-ap-dialog dswf-ap-dialog-wide')
   })
 
-  it('表单与终局相位（form/executing/success/failure）→ 仅卡片基类（560 基宽不动——Hard Rule）', () => {
+  it('表单与终局相位（form/executing/success/failure）→ 仅卡片基类（840 基宽——用户裁决 1.5 倍刻度）', () => {
     expect(modalClassName('form')).toBe('dswf-ap-dialog')
     expect(modalClassName('native-pick')).toBe('dswf-ap-dialog') // 按钮面基宽（浏览器加宽不适用）
     expect(modalClassName('executing')).toBe('dswf-ap-dialog')

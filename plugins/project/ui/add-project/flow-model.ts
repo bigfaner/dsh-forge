@@ -174,8 +174,8 @@ export function closeIntentOf(state: FlowState): CloseIntent {
 /**
  * 模态卡片宽度口径映射（挂点 = 官方 Modal className——落对话框卡片
  * （clsx(css.dialog, className)）；误挂 contentClassName 内容层会致卡片 380 裁切）。
- * 浏览器相位 browser/repick → 加宽 680；原生选取面板（native-pick按钮面）与
- * 表单/终局相位（executing/success/failure）→ 基宽 560——宽度刻度见 flow.css
+ * 浏览器相位 browser/repick → 加宽 1020；表单/终局相位 → 基宽 840——原型 560/680
+ * 的 1.5 倍（用户裁决 2026-12-20 刻意偏离）；宽度刻度见 flow.css
  * `.dswf-ap-dialog` / `.dswf-ap-dialog-wide`。
  */
 export function modalClassName(phase: FlowPhase): string {
