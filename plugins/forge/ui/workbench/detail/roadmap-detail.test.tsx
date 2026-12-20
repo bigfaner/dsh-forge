@@ -108,3 +108,51 @@ describe('RoadmapDetail（真实形态 UUID 数据）', () => {
     ])
   })
 })
+
+describe('RoadmapDetail 读面三态（读失败/在途不得冒充「确无」）', () => {
+  it('读面在途（readPhase=loading）：呈加载态，不出现「未定义 AC」断言文案', () => {
+    mount(
+      <RoadmapDetail
+        {...propsOf()}
+        readPhase="loading"
+        acs={[]}
+        milestones={[]}
+      />,
+    )
+    const text = document.body.textContent ?? ''
+    expect(document.querySelector('[data-dswf-rmd-loading]')).not.toBeNull()
+    expect(text).toContain('读取中')
+    expect(text).not.toContain('未定义 AC')
+    expect(text).not.toContain('未设里程碑')
+  })
+
+  it('读面失败（readPhase=unavailable）：呈不可用原因与重试指引，不出现「未定义 AC」断言文案', () => {
+    mount(
+      <RoadmapDetail
+        {...propsOf()}
+        readPhase="unavailable"
+        acs={[]}
+        milestones={[]}
+      />,
+    )
+    const text = document.body.textContent ?? ''
+    expect(document.querySelector('[data-dswf-rmd-unavailable]')).not.toBeNull()
+    expect(text).toContain('读取失败')
+    expect(text).toContain('重试')
+    expect(text).not.toContain('未定义 AC')
+    expect(text).not.toContain('未设里程碑')
+  })
+
+  it('读面就绪且确为空：保留「确无」断言文案（三态不吞确无）', () => {
+    mount(
+      <RoadmapDetail
+        {...propsOf()}
+        readPhase="ready"
+        acs={[]}
+        milestones={[]}
+      />,
+    )
+    expect(document.querySelector('[data-dswf-rmd-empty]')).not.toBeNull()
+    expect(document.body.textContent ?? '').toContain('该 Roadmap 未定义 AC')
+  })
+})

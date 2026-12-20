@@ -40,6 +40,7 @@ export interface MilestoneDetailProps {
   readonly seq: number
   readonly title: string
   readonly status: RoadmapStatusValue
+  readonly readPhase?: 'loading' | 'unavailable' | 'ready'
   readonly acEntries: readonly MilestoneDetailAcEntry[]
   readonly specs: readonly MilestoneDetailSpec[]
 }
@@ -72,8 +73,17 @@ export function MilestoneDetail(props: MilestoneDetailProps): ReactElement {
     key,
     content: <span className="dswf-lc-meta">{label}</span>,
   })
-  const { open, onClose, roadmapSlug, seq, title, status, acEntries, specs } =
-    props
+  const {
+    open,
+    onClose,
+    roadmapSlug,
+    seq,
+    title,
+    status,
+    readPhase = 'ready',
+    acEntries,
+    specs,
+  } = props
   const edges = alignedEdgesOf(acEntries)
   const leftRows: readonly LinkColumnRow[] = acEntries.map((entry) => ({
     key: entry.acKey,
@@ -110,7 +120,15 @@ export function MilestoneDetail(props: MilestoneDetailProps): ReactElement {
   }))
   const anyGoalAcs = specs.some((spec) => spec.hasGoalAcs)
   const map: ReactNode =
-    acEntries.length === 0 && specs.length === 0 ? (
+    readPhase === 'loading' ? (
+      <div className="dswf-lc-empty" data-dswf-msd-loading="">
+        AC 清单与承载 Spec 读取中…
+      </div>
+    ) : readPhase === 'unavailable' ? (
+      <div className="dswf-lc-empty" data-dswf-msd-unavailable="">
+        AC 清单与承载 Spec 读取失败——数据暂不可用，可关闭浮层后重试
+      </div>
+    ) : acEntries.length === 0 && specs.length === 0 ? (
       <div className="dswf-lc-empty" data-dswf-msd-empty="">
         该里程碑未定义 AC，且未挂 Spec
       </div>

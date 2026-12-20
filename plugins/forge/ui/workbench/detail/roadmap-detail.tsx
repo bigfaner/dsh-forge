@@ -39,6 +39,7 @@ export interface RoadmapDetailProps {
   readonly roadmapSlug: string
   readonly title: string
   readonly status: RoadmapStatusValue
+  readonly readPhase?: 'loading' | 'unavailable' | 'ready'
   readonly brief: string | null
   readonly acs: readonly RoadmapDetailAc[]
   readonly milestones: readonly RoadmapDetailMilestone[]
@@ -70,8 +71,17 @@ export function RoadmapDetail(props: RoadmapDetailProps): ReactElement {
     key,
     content: <span className="dswf-lc-meta">{label}</span>,
   })
-  const { open, onClose, roadmapSlug, title, status, brief, acs, milestones } =
-    props
+  const {
+    open,
+    onClose,
+    roadmapSlug,
+    title,
+    status,
+    readPhase = 'ready',
+    brief,
+    acs,
+    milestones,
+  } = props
   const edges = carriedEdgesOf(milestones)
   const carried = new Set(edges.map((edge) => edge.leftKey))
   const leftRows: readonly LinkColumnRow[] = acs.map((ac, index) => ({
@@ -109,7 +119,15 @@ export function RoadmapDetail(props: RoadmapDetailProps): ReactElement {
     ),
   }))
   const map: ReactNode =
-    acs.length === 0 && milestones.length === 0 ? (
+    readPhase === 'loading' ? (
+      <div className="dswf-lc-empty" data-dswf-rmd-loading="">
+        AC 清单与承载里程碑读取中…
+      </div>
+    ) : readPhase === 'unavailable' ? (
+      <div className="dswf-lc-empty" data-dswf-rmd-unavailable="">
+        AC 清单与承载里程碑读取失败——数据暂不可用，可关闭浮层后重试
+      </div>
+    ) : acs.length === 0 && milestones.length === 0 ? (
       <div className="dswf-lc-empty" data-dswf-rmd-empty="">
         该 Roadmap 未定义 AC，且未设里程碑
       </div>

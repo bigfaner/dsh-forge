@@ -219,6 +219,111 @@ describe('缺陷弹窗读径', () => {
   })
 })
 
+describe('详情浮层读径三态相位（读失败/在途/就绪）', () => {
+  const ROADMAP_DETAIL_VALUE: WorkbenchRoadmapDetailDto = {
+    roadmap: {
+      slug: 'forge-workbench',
+      title: 'Forge 工作台',
+      roadmapStatus: 'in_progress',
+    },
+    milestones: [],
+  }
+
+  it('在途：弹窗 state 相位 = loading', async () => {
+    const handles = handlesWithCallCounter(
+      async () => {
+        await new Promise<void>(() => {})
+      },
+      async () => {
+        throw new Error('not used')
+      },
+    )
+    function Consumer(): ReactNode {
+      const [state, open] = useRoadmapModal(handles, 'proj-1')
+      const opened = useRef(false)
+      useEffect(() => {
+        if (opened.current) return
+        opened.current = true
+        open('forge-workbench')
+      }, [open])
+      return state === undefined ? null : (
+        <div data-testid="phase">{state.phase}</div>
+      )
+    }
+    mount(<Consumer />)
+    for (let i = 0; i < 10; i++) {
+      await act(async () => {
+        await Promise.resolve()
+      })
+    }
+    expect(document.querySelector('[data-testid="phase"]')?.textContent).toBe(
+      'loading',
+    )
+  })
+
+  it('读失败：里程碑弹窗相位 = unavailable（不落「确无」形态）', async () => {
+    const handles = handlesWithCallCounter(
+      async () => {
+        throw new Error('not used')
+      },
+      async () => {
+        throw new Error('read failed')
+      },
+    )
+    function Consumer(): ReactNode {
+      const [state, open] = useMilestoneModal(handles, 'proj-1')
+      const opened = useRef(false)
+      useEffect(() => {
+        if (opened.current) return
+        opened.current = true
+        open('forge-workbench', 'm1-uuid')
+      }, [open])
+      return state === undefined ? null : (
+        <div data-testid="phase">{state.phase}</div>
+      )
+    }
+    mount(<Consumer />)
+    for (let i = 0; i < 10; i++) {
+      await act(async () => {
+        await Promise.resolve()
+      })
+    }
+    expect(document.querySelector('[data-testid="phase"]')?.textContent).toBe(
+      'unavailable',
+    )
+  })
+
+  it('读成功：Roadmap 弹窗相位 = ready', async () => {
+    const handles = handlesWithCallCounter(
+      async () => ROADMAP_DETAIL_VALUE,
+      async () => {
+        throw new Error('not used')
+      },
+    )
+    function Consumer(): ReactNode {
+      const [state, open] = useRoadmapModal(handles, 'proj-1')
+      const opened = useRef(false)
+      useEffect(() => {
+        if (opened.current) return
+        opened.current = true
+        open('forge-workbench')
+      }, [open])
+      return state === undefined ? null : (
+        <div data-testid="phase">{state.phase}</div>
+      )
+    }
+    mount(<Consumer />)
+    for (let i = 0; i < 10; i++) {
+      await act(async () => {
+        await Promise.resolve()
+      })
+    }
+    expect(document.querySelector('[data-testid="phase"]')?.textContent).toBe(
+      'ready',
+    )
+  })
+})
+
 describe('详情浮层读径（真实数据形态）', () => {
   const ROADMAP_DETAIL_VALUE: WorkbenchRoadmapDetailDto = {
     roadmap: {

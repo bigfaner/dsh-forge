@@ -64,6 +64,48 @@ describe('MilestoneDetail（真实 wire 形态：AC 确无但所挂 Spec 在场�
   })
 })
 
+describe('MilestoneDetail 读面三态（读失败/在途不得冒充「确无」）', () => {
+  it('读面在途（readPhase=loading）：呈加载态，不出现「未定义 AC」断言文案', () => {
+    mount(
+      <MilestoneDetail
+        {...propsOf({ acEntries: [], specs: [] })}
+        readPhase="loading"
+      />,
+    )
+    const text = document.body.textContent ?? ''
+    expect(document.querySelector('[data-dswf-msd-loading]')).not.toBeNull()
+    expect(text).toContain('读取中')
+    expect(text).not.toContain('未定义 AC')
+    expect(text).not.toContain('未挂 Spec')
+  })
+
+  it('读面失败（readPhase=unavailable）：呈不可用原因与重试指引，不出现「未定义 AC」断言文案', () => {
+    mount(
+      <MilestoneDetail
+        {...propsOf({ acEntries: [], specs: [] })}
+        readPhase="unavailable"
+      />,
+    )
+    const text = document.body.textContent ?? ''
+    expect(document.querySelector('[data-dswf-msd-unavailable]')).not.toBeNull()
+    expect(text).toContain('读取失败')
+    expect(text).toContain('重试')
+    expect(text).not.toContain('未定义 AC')
+    expect(text).not.toContain('未挂 Spec')
+  })
+
+  it('读面就绪且确为空：保留「确无」断言文案（三态不吞确无）', () => {
+    mount(
+      <MilestoneDetail
+        {...propsOf({ acEntries: [], specs: [] })}
+        readPhase="ready"
+      />,
+    )
+    expect(document.querySelector('[data-dswf-msd-empty]')).not.toBeNull()
+    expect(document.body.textContent ?? '').toContain('该里程碑未定义 AC')
+  })
+})
+
 function propsOf(shape: {
   acEntries: readonly []
   specs: readonly {

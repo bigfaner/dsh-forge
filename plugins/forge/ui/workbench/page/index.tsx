@@ -239,14 +239,18 @@ function useBugsLookupRead(
   })
 }
 
+type DetailReadPhase = 'loading' | 'unavailable' | 'ready'
+
 interface RoadmapModalState {
   readonly slug: string
+  readonly phase: DetailReadPhase
   readonly data: WorkbenchRoadmapDetailDto | null
 }
 
 interface MilestoneModalState {
   readonly rmSlug: string
   readonly milestoneId: string
+  readonly phase: DetailReadPhase
   readonly data: WorkbenchMilestoneDetailDto | null
 }
 
@@ -274,12 +278,16 @@ export function useRoadmapModal(
     )
       .then((data) => {
         if (!disposed)
-          setState((prev) => (prev?.slug === slug ? { slug, data } : prev))
+          setState((prev) =>
+            prev?.slug === slug ? { slug, phase: 'ready', data } : prev,
+          )
       })
       .catch(() => {
         if (!disposed)
           setState((prev) =>
-            prev?.slug === slug ? { slug, data: null } : prev,
+            prev?.slug === slug
+              ? { slug, phase: 'unavailable', data: null }
+              : prev,
           )
       })
     return () => {
@@ -288,7 +296,7 @@ export function useRoadmapModal(
   }, [handles, projectId, slug])
   return [
     state,
-    (nextSlug) => setState({ slug: nextSlug, data: null }),
+    (nextSlug) => setState({ slug: nextSlug, phase: 'loading', data: null }),
     () => setState(undefined),
   ]
 }
@@ -325,7 +333,7 @@ export function useMilestoneModal(
             prev !== undefined &&
             prev.rmSlug === rmSlug &&
             prev.milestoneId === milestoneId
-              ? { rmSlug, milestoneId, data }
+              ? { rmSlug, milestoneId, phase: 'ready', data }
               : prev,
           )
       })
@@ -335,7 +343,7 @@ export function useMilestoneModal(
             prev !== undefined &&
             prev.rmSlug === rmSlug &&
             prev.milestoneId === milestoneId
-              ? { rmSlug, milestoneId, data: null }
+              ? { rmSlug, milestoneId, phase: 'unavailable', data: null }
               : prev,
           )
       })
@@ -345,7 +353,8 @@ export function useMilestoneModal(
   }, [handles, pid, state?.rmSlug, state?.milestoneId])
   return [
     state,
-    (rmSlug, milestoneId) => setState({ rmSlug, milestoneId, data: null }),
+    (rmSlug, milestoneId) =>
+      setState({ rmSlug, milestoneId, phase: 'loading', data: null }),
     () => setState(undefined),
   ]
 }
@@ -398,6 +407,7 @@ function RoadmapModal(props: {
       open
       onClose={props.onClose}
       roadmapSlug={state.slug}
+      readPhase={state.phase}
       title={state.data?.roadmap.title ?? state.slug}
       status={
         (state.data?.roadmap.roadmapStatus ?? 'pending') as RoadmapStatusValue
@@ -432,6 +442,7 @@ function MilestoneModal(props: {
       open
       onClose={props.onClose}
       roadmapSlug={state.rmSlug}
+      readPhase={state.phase}
       seq={state.data?.milestone.seq ?? 0}
       title={state.data?.milestone.title ?? state.milestoneId}
       status={
