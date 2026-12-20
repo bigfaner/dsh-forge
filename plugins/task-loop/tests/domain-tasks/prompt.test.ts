@@ -232,4 +232,19 @@ describe('digest 幂等 + 词汇校验 + persona 程序段', () => {
       )
     }
   })
+
+  it('执行效率纪律四条在场：结算前加载 submit-task 技能 / 门红只复跑失败项 / IO 瞬时错误不睡眠 / 禁 PowerShell 自动变量名', () => {
+    const pinned = [
+      '首次调用 submit_task 前先加载 submit-task 技能',
+      '复跑只跑失败项',
+      '不重试同一文件、不长睡眠等待',
+      '不得用自动变量名',
+    ]
+    for (const text of pinned) {
+      expect(PERSONA_CORE_SECTION).toContain(text)
+      for (const complexity of ['low', 'high'] as const) {
+        expect(composePersona(complexity)).toContain(text)
+      }
+    }
+  })
 })
