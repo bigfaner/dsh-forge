@@ -45,6 +45,8 @@ import {
 } from '@dsh-forge/lib-path'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { normalizeTiers } from '@dsh-forge/lib-api/delivery-tiers'
+import type { SpecStatus as ApiSpecStatus } from '@dsh-forge/lib-api/plugin-events'
 import {
   compareSpecListing,
   isSpecError,
@@ -670,25 +672,13 @@ export class ForgeSpecsRemote extends TypertRemoteService {
   ): Promise<readonly SpecCardDto[]> {
     signal?.throwIfAborted()
     try {
-      const svc = this.specs()
+      if (this.specsOf() === undefined) this.unavailableFailure('list')
       const family = await this.resolveIdentityFamily(q.projectId)
       if (family.length === 0) return []
-      const seen = new Set<string>()
-      const cards: SpecCardDto[] = []
-      for (const ws of family) {
-        const rows = svc.listSpecs({
-          cwd: ws.wsPath,
-          statusFilter:
-            q.statusFilter !== undefined ? [q.statusFilter] : undefined,
-        })
-        for (const row of rows) {
-          if (seen.has(row.slug)) continue
-          const chain = svc.getSpec({ cwd: ws.wsPath, slug: row.slug })
-          if (chain === undefined) continue
-          seen.add(row.slug)
-          cards.push(this.cardOf(svc, ws.wsPath, chain))
-        }
-      }
+      const cards = await this.batchCards(
+        family,
+        q.statusFilter !== undefined ? [q.statusFilter] : undefined,
+      )
       const search = q.search?.trim().toLowerCase()
       const filtered =
         search !== undefined && search !== ''
@@ -1412,7 +1402,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
       const fingerprint = await this.fingerprintOf(svc, q.projectId)
       if (fingerprint === undefined || fingerprint !== lastFingerprint) {
         lastFingerprint = fingerprint
-        const board = this.boardOf(await this.listCards(svc, q.projectId))
+        const board = this.boardOf(await this.listCards(q.projectId))
         const json = JSON.stringify(board)
         if (json !== last) {
           last = json
@@ -1451,23 +1441,99 @@ export class ForgeSpecsRemote extends TypertRemoteService {
 
   /** follow 流卡片装配（list 读面共用——f5 键族同径聚合，slug 去重保首见序主根先行；
    *  身份未解析 = 空集快照诚实降级） */
-  private async listCards(
-    svc: ForgeSpecsService,
-    projectId: string,
+  private async listCards(projectId: string): Promise<readonly SpecCardDto[]> {
+    return this.batchCards(await this.resolveIdentityFamily(projectId))
+  }
+
+  private async batchCards(
+    family: readonly SpecIdentityResolution[],
+    statusFilter?: readonly ApiSpecStatus[],
   ): Promise<readonly SpecCardDto[]> {
-    const family = await this.resolveIdentityFamily(projectId)
+    const repos = this.requireRepos('list')
+    const effective =
+      statusFilter !== undefined && statusFilter.length > 0
+        ? statusFilter
+        : SPEC_STATUSES.filter((s) => s !== 'discarded')
     const seen = new Set<string>()
     const cards: SpecCardDto[] = []
     for (const ws of family) {
-      for (const row of svc.listSpecs({ cwd: ws.wsPath })) {
+      const rows = repos.specs
+        .list(ws.projectKey, effective)
+        .map((row) => ({ ...row, tiers: normalizeTiers(row.tiers) }))
+        .sort(compareSpecListing)
+      const source = batchCardSourceOf(repos, [ws.projectKey])
+      for (const row of rows) {
         if (seen.has(row.slug)) continue
-        const chain = svc.getSpec({ cwd: ws.wsPath, slug: row.slug })
-        if (chain === undefined) continue
         seen.add(row.slug)
-        cards.push(this.cardOf(svc, ws.wsPath, chain))
+        cards.push(cardOfBatch(source, row))
       }
     }
     return cards.toSorted(compareSpecListing)
+  }
+}
+
+interface SpecCardBatchSource {
+  readonly goalStats: ReadonlyMap<
+    string,
+    { goalCount: number; acCount: number }
+  >
+  readonly milestoneById: ReadonlyMap<string, MilestoneRow>
+  readonly roadmapById: ReadonlyMap<string, RoadmapRow>
+}
+
+function batchCardSourceOf(
+  repos: SpecDomainDb['repos'],
+  projectKeys: readonly string[],
+): SpecCardBatchSource {
+  const goalStats = new Map<string, { goalCount: number; acCount: number }>()
+  const milestoneById = new Map<string, MilestoneRow>()
+  const roadmapById = new Map<string, RoadmapRow>()
+  for (const projectKey of projectKeys) {
+    for (const goal of repos.specs.digestGoalStatusBySpec(projectKey)) {
+      const stats = goalStats.get(goal.specId) ?? { goalCount: 0, acCount: 0 }
+      goalStats.set(goal.specId, {
+        goalCount: stats.goalCount + 1,
+        acCount: stats.acCount + goal.acCount,
+      })
+    }
+    for (const milestone of repos.milestones.listByProject(projectKey))
+      milestoneById.set(milestone.id, milestone)
+    for (const roadmap of repos.roadmaps.listByProject(projectKey))
+      roadmapById.set(roadmap.id, roadmap)
+  }
+  return { goalStats, milestoneById, roadmapById }
+}
+
+function cardOfBatch(source: SpecCardBatchSource, spec: SpecRow): SpecCardDto {
+  const stats = source.goalStats.get(spec.id) ?? { goalCount: 0, acCount: 0 }
+  const milestone =
+    spec.milestoneId === null || spec.milestoneId === undefined
+      ? undefined
+      : mapMilestoneOf(source, spec.milestoneId)
+  return {
+    slug: spec.slug,
+    title: spec.title,
+    specStatus: spec.specStatus,
+    tiers: spec.tiers,
+    goalCount: stats.goalCount,
+    acCount: stats.acCount,
+    updatedAt: spec.updatedAt,
+    ...(milestone !== undefined ? { milestone } : {}),
+  }
+}
+
+function mapMilestoneOf(
+  source: SpecCardBatchSource,
+  milestoneId: string,
+): SpecCardDto['milestone'] {
+  const milestone = source.milestoneById.get(milestoneId)
+  if (milestone === undefined) return undefined
+  const roadmap = source.roadmapById.get(milestone.roadmapId)
+  if (roadmap === undefined) return undefined
+  return {
+    title: milestone.title,
+    seq: milestone.seq,
+    roadmapTitle: roadmap.title,
   }
 }
 

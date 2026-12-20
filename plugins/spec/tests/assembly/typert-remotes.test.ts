@@ -33,10 +33,7 @@ import {
   assembleSpecServices,
   type SpecAssembly,
 } from '../../host/assembly/default-assembly.js'
-import {
-  createForgeSpecsService,
-  type ForgeSpecsService,
-} from '../../host/domain/specs/service.js'
+import { createForgeSpecsService } from '../../host/domain/specs/service.js'
 import { SpecRepo } from '../../host/db/repositories/spec-repo.js'
 import type { SpecRow, SpecStatus } from '../../host/db/row-types.js'
 import {
@@ -517,22 +514,16 @@ describe('forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 i
         })
       seed('alive')
       seed('gone')
-      // v3 迁移落库前 DDL CHECK 拒收 discarded 行——测试侧组合根注入种子 repo（见 helper 注释），服务以替身 repo 重建：'gone' 现值 discarded 触达默认过滤判定面，其余行为同真服务。
-      const stubSvc = createForgeSpecsService({
-        db: own.db.db,
-        repos: {
-          ...own.db.repos,
-          specs: new DiscardedSeededSpecsRepo(own.db.db, own.db.tables, [
-            'gone',
-          ]),
-        },
-        writeSpecDoc: () => {},
-      })
+      // v3 迁移落库前 DDL CHECK 拒收 discarded 行——测试侧组合根注入种子 repo（见 helper 注释），list 读面以替身 repo 直读：'gone' 现值 discarded 触达默认过滤判定面，其余行为同真服务。
+      const seededRepos = {
+        ...own.db.repos,
+        specs: new DiscardedSeededSpecsRepo(own.db.db, own.db.tables, ['gone']),
+      }
       const isolated = new ForgeSpecsRemote(fakeCtx(), {
-        specs: () => stubSvc,
+        specs: () => own.specs,
         tools: () => lazy().deps.tools(),
         uiTools: () => lazy().deps.uiTools(),
-        repos: () => own.db.repos,
+        repos: () => seededRepos,
         identity: async () => ({
           projectKey: deriveProjectKey(ws),
           wsPath: ws,
@@ -869,19 +860,24 @@ describe('forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 i
         docRelPath: `.forge/specs/fp-spec/spec.md`,
         docContent: `# fp-spec\n`,
       })
-      const counts = { getSpec: 0 }
-      const countingSvc: ForgeSpecsService = {
-        ...own.specs,
-        getSpec: (input) => {
-          counts.getSpec += 1
-          return own.specs.getSpec(input)
-        },
+      const counts = { digestReads: 0 }
+      class CountingDigestSpecRepo extends SpecRepo {
+        override digestGoalStatusBySpec(
+          projectKey: Parameters<SpecRepo['digestGoalStatusBySpec']>[0],
+        ) {
+          counts.digestReads += 1
+          return super.digestGoalStatusBySpec(projectKey)
+        }
+      }
+      const countingRepos = {
+        ...own.db.repos,
+        specs: new CountingDigestSpecRepo(own.db.db, own.db.tables),
       }
       const isolated = new ForgeSpecsRemote(fakeCtx(), {
-        specs: () => countingSvc,
+        specs: () => own.specs,
         tools: () => lazy().deps.tools(),
         uiTools: () => lazy().deps.uiTools(),
-        repos: () => own.db.repos,
+        repos: () => countingRepos,
         identity: async () => ({
           projectKey: deriveProjectKey(ws),
           wsPath: ws,
@@ -901,15 +897,19 @@ describe('forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 i
       // ≥5 tick：baseline 全量水化一次，未变 tick 指纹命中零水化（修前每 tick 逐 spec 全量水化）
       await new Promise((resolveDelay) => setTimeout(resolveDelay, 150))
       expect(frames.length).toBeGreaterThanOrEqual(1)
-      expect(counts.getSpec).toBe(1)
+      expect(counts.digestReads).toBe(1)
       // 数据变化 → 指纹失配 → 恢复全量水化 + 帧推送（行为不变：块仍实时刷新）
       own.specs.updateSpec({ cwd: ws, slug: 'fp-spec', title: '改名后' })
       await new Promise((resolveDelay) => setTimeout(resolveDelay, 150))
       expect(frames.length).toBeGreaterThanOrEqual(2)
-      expect(counts.getSpec).toBe(2)
+      expect(counts.digestReads).toBe(2)
       expect(frames.at(-1)?.snapshot.cards[0]?.title).toBe('改名后')
       controller.abort()
       await pump
+    } catch (cause) {
+      controller.abort()
+      await pump.catch(() => undefined)
+      throw cause
     } finally {
       own.dispose()
       rmSync(root, { recursive: true, force: true })
@@ -2005,5 +2005,86 @@ describe('生产形状双层不可再发（host 裸值 → serve 单层 → clie
       },
     }
     expect(() => clientUnwrap(wire)).toThrow(`rpc failure: ERR_SPEC_NOT_FOUND`)
+  })
+})
+
+describe('list 读面批量水化（N 个 Spec 的 SQL 次数恒定）', () => {
+  function batchHarness(): {
+    ws: string
+    remote: ForgeSpecsRemote
+    resetSqlCount: () => void
+    sqlCount: () => number
+    seed: (slug: string) => void
+    dispose: () => void
+  } {
+    const root = mkdtempSync(join(tmpdir(), 'spec-typert-batch-'))
+    const ws = join(root, 'ws-batch')
+    mkdirSync(ws, { recursive: true })
+    const own = assembleSpecServices({
+      home: root,
+      dbFile: ':memory:',
+      resolveWsPath: () => ws,
+    })!
+    const db = own.db.db
+    const originalPrepare = db.prepare.bind(db)
+    let count = 0
+    db.prepare = (...args: Parameters<typeof originalPrepare>) => {
+      count += 1
+      return originalPrepare(...args)
+    }
+    const remote = new ForgeSpecsRemote(fakeCtx(), {
+      specs: () => own.specs,
+      repos: () => own.db.repos,
+      tools: () => lazy().deps.tools(),
+      uiTools: () => lazy().deps.uiTools(),
+      identity: async (id) =>
+        id === 'proj-1'
+          ? { projectKey: deriveProjectKey(ws), wsPath: ws }
+          : null,
+    })
+    return {
+      ws,
+      remote,
+      resetSqlCount: () => {
+        count = 0
+      },
+      sqlCount: () => count,
+      seed: (slug) => {
+        own.specs.createSpec({
+          cwd: ws,
+          slug,
+          title: slug,
+          tiers: [],
+          goals: [
+            { title: 'G1', acs: ['AC one', 'AC two'] },
+            { title: 'G2', acs: ['AC three'] },
+          ],
+          docRelPath: `.forge/specs/${slug}/spec.md`,
+          docContent: `# ${slug}\n`,
+        })
+      },
+      dispose: () => {
+        own.dispose()
+        rmSync(root, { recursive: true, force: true })
+      },
+    }
+  }
+
+  it('list：N 增至 3 倍，SQL 次数不变（修前逐 Spec getSpec+getSpecAnchor 恒红）', async () => {
+    const h = batchHarness()
+    try {
+      for (const slug of ['a1', 'a2', 'a3', 'a4']) h.seed(slug)
+      h.resetSqlCount()
+      await h.remote.list({ projectId: 'proj-1' })
+      const small = h.sqlCount()
+      expect(small).toBeGreaterThan(0)
+      for (let i = 1; i <= 8; i += 1) h.seed(`b${i}`)
+      h.resetSqlCount()
+      await h.remote.list({ projectId: 'proj-1' })
+      const large = h.sqlCount()
+      expect(large).toBe(small)
+    } finally {
+      h.dispose()
+    }
   })
 })
