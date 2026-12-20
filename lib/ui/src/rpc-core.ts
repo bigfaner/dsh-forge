@@ -6,6 +6,7 @@ import {
   type ForgeNamespaceFaceLike,
   type ForgeRemoteMethodArgs,
   type ForgeRemoteMethodFn,
+  type ForgeRemoteMethodNames,
   type ForgeRemoteMethodOk,
   type ForgeRemoteRaw,
   type ForgeTypedRemoteFace,
@@ -168,29 +169,35 @@ export interface ForgeRpcCore<
   readonly waitForNextForgeRemoteMountSettled: () => Promise<void>
   readonly forgeRemoteDiagOf: () => ((line: string) => void) | undefined
   readonly invokeRemote: {
-    <Ns extends keyof Face & ForgeNamespace, M extends string>(
+    <
+      Ns extends keyof Face & ForgeNamespace,
+      M extends ForgeRemoteMethodNames<Ns>,
+    >(
       namespace: Ns,
       method: M,
       args: ForgeRemoteMethodArgs<Ns, M>,
-    ): Promise<ForgeRemoteMethodOk<Ns, M>> // 契约推导形态：args/返回值由官方 TypertRemoteNamespaceMap 增广推导；未增广族回退机械宽面——wire 钉住由调用点 satisfies 宿主契约类型承担
-    <T>(
-      namespace: keyof Face & ForgeNamespace,
-      method: string,
-      args: readonly ForgeRemoteRaw[],
-    ): Promise<T> // 显式供型形态（既有调用方兼容）
+    ): Promise<ForgeRemoteMethodOk<Ns, M>> // 契约推导形态：args/返回值由官方 TypertRemoteNamespaceMap 增广推导，方法名键集钉住（拼错编译红）；未增广族回退机械宽面
   }
+  readonly invokeRemoteExplicit: <T>(
+    namespace: keyof Face & ForgeNamespace,
+    method: string,
+    args: readonly ForgeRemoteRaw[],
+  ) => Promise<T> // 显式供型形态（跨插件动态分发径——方法名不经增广键集钉住，调用方自证出参类型）
   readonly streamRemote: {
-    <Ns extends keyof Face & ForgeNamespace, M extends string>(
+    <
+      Ns extends keyof Face & ForgeNamespace,
+      M extends ForgeRemoteMethodNames<Ns>,
+    >(
       namespace: Ns,
       method: M,
       args: ForgeRemoteMethodArgs<Ns, M>,
     ): AsyncIterable<ForgeRemoteMethodOk<Ns, M>> // 同 invokeRemote 契约推导形态——返回流帧迭代器
-    <T>(
-      namespace: keyof Face & ForgeNamespace,
-      method: string,
-      args: readonly ForgeRemoteRaw[],
-    ): AsyncIterable<T>
   }
+  readonly streamRemoteExplicit: <T>(
+    namespace: keyof Face & ForgeNamespace,
+    method: string,
+    args: readonly ForgeRemoteRaw[],
+  ) => AsyncIterable<T>
 }
 
 async function invokeEnvelopeOf<T>(
@@ -283,30 +290,29 @@ export function createForgeRpcCore<
     return fn as ForgeRemoteMethodCaller
   }
 
-  async function invokeRemote<T>(
+  const invokeRemote = async <T>(
     namespace: keyof Face & ForgeNamespace,
     method: string,
     args: readonly ForgeRemoteRaw[],
-  ): Promise<T> {
-    const caller = remoteFaceMethodOf(namespace, method)
-    return invokeEnvelopeOf(
-      await caller(...args),
+  ): Promise<T> =>
+    invokeEnvelopeOf(
+      await remoteFaceMethodOf(namespace, method)(...args),
       `${String(namespace)}/${method}`,
       logPrefix,
     )
-  }
 
-  function streamRemote<T>(
+  const streamRemote = <T>(
     namespace: keyof Face & ForgeNamespace,
     method: string,
     args: readonly ForgeRemoteRaw[],
-  ): AsyncIterable<T> {
-    const caller = remoteFaceMethodOf(namespace, method)
-    const handle = caller(...args) as AsyncIterable<T>
-    return (async function* () {
-      for await (const frame of handle) yield frame
+  ): AsyncIterable<T> =>
+    (async function* () {
+      for await (const frame of remoteFaceMethodOf(
+        namespace,
+        method,
+      )(...args) as AsyncIterable<T>)
+        yield frame
     })()
-  }
 
   return {
     installForgeRemoteFace,
@@ -318,6 +324,8 @@ export function createForgeRpcCore<
     waitForNextForgeRemoteMountSettled,
     forgeRemoteDiagOf,
     invokeRemote,
+    invokeRemoteExplicit: invokeRemote,
     streamRemote,
+    streamRemoteExplicit: streamRemote,
   }
 }

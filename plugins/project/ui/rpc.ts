@@ -300,7 +300,7 @@ function invokeProjects<
   method: M,
   ...args: Parameters<TypertRemoteNamespaceMap['forgeProjects'][M]>
 ): Promise<WireProjectsOk<M>> {
-  return projectRpcCore.invokeRemote<WireProjectsOk<M>>(
+  return projectRpcCore.invokeRemoteExplicit<WireProjectsOk<M>>(
     'forgeProjects',
     method,
     args,
@@ -311,14 +311,22 @@ function invokeFs<M extends keyof TypertRemoteNamespaceMap['forgeFs']>(
   method: M,
   ...args: Parameters<TypertRemoteNamespaceMap['forgeFs'][M]>
 ): Promise<WireFsOk<M>> {
-  return projectRpcCore.invokeRemote<WireFsOk<M>>('forgeFs', method, args)
+  return projectRpcCore.invokeRemoteExplicit<WireFsOk<M>>(
+    'forgeFs',
+    method,
+    args,
+  )
 }
 
 function invokeBugs<M extends keyof TypertRemoteNamespaceMap['forgeBugs']>(
   method: M,
   ...args: Parameters<TypertRemoteNamespaceMap['forgeBugs'][M]>
 ): Promise<WireBugsOk<M>> {
-  return projectRpcCore.invokeRemote<WireBugsOk<M>>('forgeBugs', method, args)
+  return projectRpcCore.invokeRemoteExplicit<WireBugsOk<M>>(
+    'forgeBugs',
+    method,
+    args,
+  )
 }
 
 function invokeWorktree<
@@ -327,7 +335,7 @@ function invokeWorktree<
   method: M,
   ...args: Parameters<TypertRemoteNamespaceMap['forgeWorktree'][M]>
 ): Promise<WireWorktreeOk<M>> {
-  return projectRpcCore.invokeRemote<WireWorktreeOk<M>>(
+  return projectRpcCore.invokeRemoteExplicit<WireWorktreeOk<M>>(
     'forgeWorktree',
     method,
     args,
@@ -338,7 +346,11 @@ function invokeDirs<M extends keyof TypertRemoteNamespaceMap['forgeDirs']>(
   method: M,
   ...args: Parameters<TypertRemoteNamespaceMap['forgeDirs'][M]>
 ): Promise<WireDirsOk<M>> {
-  return projectRpcCore.invokeRemote<WireDirsOk<M>>('forgeDirs', method, args)
+  return projectRpcCore.invokeRemoteExplicit<WireDirsOk<M>>(
+    'forgeDirs',
+    method,
+    args,
+  )
 }
 
 // ── forge:* 窄面方法集（UI 消费切片——签名不变，传输改走带类型 wire 分发） ──
@@ -538,7 +550,7 @@ export function createForgeRpcClient(): ForgeRpcClient {
       checks: (q) => invokeWorktree('checks', q),
       seal: (q) => invokeWorktree('seal', q),
       followSeal: (q) =>
-        projectRpcCore.streamRemote<WorktreeSealResult>(
+        projectRpcCore.streamRemoteExplicit<WorktreeSealResult>(
           'forgeWorktree',
           'followSeal',
           [q],
@@ -553,32 +565,36 @@ export function createForgeRpcClient(): ForgeRpcClient {
     },
     specs: {
       list: (q) =>
-        projectRpcCore.invokeRemote<readonly SpecCardDto[]>(
+        projectRpcCore.invokeRemoteExplicit<readonly SpecCardDto[]>(
           'forgeSpecs',
           'list',
           [q],
         ),
       detail: (q) =>
-        projectRpcCore.invokeRemote<SpecDetailDto>('forgeSpecs', 'detail', [q]),
+        projectRpcCore.invokeRemoteExplicit<SpecDetailDto>(
+          'forgeSpecs',
+          'detail',
+          [q],
+        ),
       roadmaps: (q) =>
-        projectRpcCore.invokeRemote<readonly RoadmapRowDto[]>(
+        projectRpcCore.invokeRemoteExplicit<readonly RoadmapRowDto[]>(
           'forgeSpecs',
           'roadmaps',
           [q],
         ),
       roadmapDetail: (q) =>
-        projectRpcCore.invokeRemote<RoadmapDetailDto>(
+        projectRpcCore.invokeRemoteExplicit<RoadmapDetailDto>(
           'forgeSpecs',
           'roadmapDetail',
           [q],
         ),
       transition: (q) =>
-        projectRpcCore.invokeRemote<{
+        projectRpcCore.invokeRemoteExplicit<{
           readonly slug: string
           readonly specStatus: string
         }>('forgeSpecs', 'transition', [q]),
       deleteSpec: (q) =>
-        projectRpcCore.invokeRemote<{
+        projectRpcCore.invokeRemoteExplicit<{
           readonly docRelPaths: readonly string[]
         }>('forgeSpecs', 'deleteSpec', [q]),
     },

@@ -271,7 +271,7 @@ describe('invokeRemote 调用链', () => {
       },
     })
     installFace(face)
-    const result = await createCore().invokeRemote<{ items: string[] }>(
+    const result = await createCore().invokeRemoteExplicit<{ items: string[] }>(
       'forgeWorktree',
       'list',
       [{ projectId: 'p1' }],
@@ -383,7 +383,7 @@ describe('invokeRemote 调用链', () => {
         ],
       ]),
     } as TestRemoteFace)
-    const result = await createCore().invokeRemote<string>(
+    const result = await createCore().invokeRemoteExplicit<string>(
       'forgeDirs',
       'facts',
       [],
@@ -416,7 +416,7 @@ describe('streamRemote 调用链', () => {
     })
     installFace(face)
     const collected: number[] = []
-    for await (const frame of createCore().streamRemote<number>(
+    for await (const frame of createCore().streamRemoteExplicit<number>(
       'forgeWorktree',
       'followSeal',
       [{}],

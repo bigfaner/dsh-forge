@@ -235,9 +235,11 @@ export function createWorkbenchReadFaces(): {
   }
   const tasks: TasksReadFace = {
     list: (q) =>
-      workbenchRpcCore.invokeRemote<readonly TaskCard[]>('forgeTasks', 'list', [
-        tasksListQueryOf(q) satisfies TasksChannelRequests['list'],
-      ]),
+      workbenchRpcCore.invokeRemoteExplicit<readonly TaskCard[]>(
+        'forgeTasks',
+        'list',
+        [tasksListQueryOf(q) satisfies TasksChannelRequests['list']],
+      ),
     graph: async (q) => {
       if (q.slug === undefined)
         throw new Error(
@@ -265,12 +267,16 @@ export function createWorkbenchReadFaces(): {
         q satisfies ReviewReadQuery,
       ]),
     detail: (q) =>
-      workbenchRpcCore.invokeRemote<TaskDetail>('forgeTasks', 'detail', [
-        {
-          projectId: q.projectId,
-          taskId: q.taskId,
-        } satisfies TasksChannelRequests['detail'],
-      ]),
+      workbenchRpcCore.invokeRemoteExplicit<TaskDetail>(
+        'forgeTasks',
+        'detail',
+        [
+          {
+            projectId: q.projectId,
+            taskId: q.taskId,
+          } satisfies TasksChannelRequests['detail'],
+        ],
+      ),
     follow: (q) =>
       followTicksOf(
         workbenchRpcCore.streamRemote('forgeTasks', 'follow', [
@@ -288,9 +294,11 @@ export function createWorkbenchReadFaces(): {
         q satisfies ListBugsQuery,
       ]),
     get: (q) =>
-      workbenchRpcCore.invokeRemote<GetBugResponse>('forgeBugs', 'get', [
-        q satisfies GetBugQuery,
-      ]),
+      workbenchRpcCore.invokeRemoteExplicit<GetBugResponse>(
+        'forgeBugs',
+        'get',
+        [q satisfies GetBugQuery],
+      ),
   }
   const projects: ProjectsReadFace = {
     list: () => workbenchRpcCore.invokeRemote('forgeProjects', 'list', []),

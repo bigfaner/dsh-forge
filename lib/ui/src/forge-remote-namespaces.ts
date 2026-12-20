@@ -131,6 +131,12 @@ type ForgeOfficialNamespaceFace<Ns extends ForgeNamespace> =
     ? TypertRemoteNamespaceMap[Ns]
     : never
 
+export type ForgeRemoteMethodNames<Ns extends ForgeNamespace> = [
+  ForgeOfficialNamespaceFace<Ns>,
+] extends [never]
+  ? string // 整族未增广回退宽面
+  : keyof ForgeOfficialNamespaceFace<Ns> & string // 已增广族键集——调用点拼错 = 编译红
+
 export type ForgeRemoteContractFn<
   Ns extends ForgeNamespace,
   M extends string,
@@ -139,8 +145,8 @@ export type ForgeRemoteContractFn<
   : M extends keyof ForgeOfficialNamespaceFace<Ns>
     ? ForgeOfficialNamespaceFace<Ns>[M] extends (...args: never[]) => infer _R
       ? ForgeOfficialNamespaceFace<Ns>[M]
-      : ForgeRemoteMethodFn
-    : ForgeRemoteMethodFn // 已增广 = @Remote wire 签名（宿主同源）；未增广 = 冻结面机械签名回退——wire 钉住由调用点 satisfies 宿主契约类型承担
+      : never
+    : never // 已增广 = @Remote wire 签名（宿主同源）；族内方法名不存在 = never（编译红）；仅整族未增广回退机械宽面
 
 export type ForgeRemoteMethodArgs<
   Ns extends ForgeNamespace,
@@ -150,8 +156,8 @@ export type ForgeRemoteMethodArgs<
   : M extends keyof ForgeOfficialNamespaceFace<Ns>
     ? ForgeOfficialNamespaceFace<Ns>[M] extends (...args: never[]) => infer _A
       ? Parameters<ForgeOfficialNamespaceFace<Ns>[M]>
-      : readonly ForgeRemoteRaw[]
-    : readonly ForgeRemoteRaw[] // 形参清单（signal 尾参可选）；未增广回退机械宽面
+      : never
+    : never // 形参清单（signal 尾参可选）；族内方法名不存在 = never；仅整族未增广回退机械宽面
 
 export type ForgeRemoteMethodValue<Fn> = Fn extends (
   ...args: never[]

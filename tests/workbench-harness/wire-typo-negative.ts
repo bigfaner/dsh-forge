@@ -1,10 +1,10 @@
-// 拼错方法名负样例（wire-captures 对账伴生）：方法名不在增广键内的编译面行为实测——
-// 调用点宽面回退不编译红（方法名落机械宽面），出参消费点以 unknown
-// 形态编译红（TS18046）。负样例钉在消费点：本指令当前恒有错误（拼错回退宽面出参
-// unknown）；方法名收敛修复落地后调用点转红、消费点错误消失，本指令失效（tsc 报
-// unused directive）应随修复一并移除。
+// 拼错方法名负样例（wire-captures 对账伴生，常驻拦截面）：增广族内方法名键集已由
+// ForgeRemoteMethodNames 钉住——调用点拼错方法名应当编译红（方法名不在增广键内，
+// 两个重载形态均拒绝）；本指令恒有错误即拦截在位，指令失效（tsc 报 unused
+// directive）= 键集钉住面被拆，随拆一并移除负样例。
 import { createForgeRpcCore } from '../../lib/ui/src/rpc-core.js'
 import type { ForgeNamespaceFaceLike } from '../../lib/ui/src/forge-remote-namespaces.js'
+import type {} from '../../plugins/forge/ui/typert-remote-contracts.js' // forgeSpecs 增广须同入 program——族增广后方法名键集钉住生效（未增广族回退宽面）
 
 // 索引签名以 mapped type 形态声明（满足 ForgeTypedRemoteFace 约束）
 export type Face = { readonly forgeSpecs?: ForgeNamespaceFaceLike } & {
@@ -17,8 +17,7 @@ const core = createForgeRpcCore<Face>({
   logPrefix: 't',
 })
 
+// @ts-expect-error 增广族（forgeSpecs）方法名拼错：'listg' 不在增广键集内，调用点应当编译红（负样例）
 export const typoCall = core.invokeRemote('forgeSpecs', 'listg', [
   { projectId: 'p' },
 ])
-// @ts-expect-error 拼错方法名回退宽面——出参恒 unknown，消费 .value 应当编译报错（负样例）
-export const typoValue = typoCall.then((r) => r.value)

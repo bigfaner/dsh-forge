@@ -156,7 +156,7 @@ function invokeKnowledge<M extends keyof ForgeKnowledgeWireFace>(
   method: M,
   ...args: Parameters<ForgeKnowledgeWireFace[M]>
 ): Promise<WireOk<M>> {
-  return knowledgeRpcCore.invokeRemote<WireOk<M>>(
+  return knowledgeRpcCore.invokeRemoteExplicit<WireOk<M>>(
     'forgeKnowledge',
     method,
     args,
@@ -208,7 +208,7 @@ export function createKnowledgeRpcClient(): KnowledgeRpcClient {
       heat: (projectId) => invokeKnowledge('heat', { projectId }),
       sessionRecall: (q) => invokeKnowledge('sessionRecall', q),
       entryAction: (req) =>
-        knowledgeRpcCore.invokeRemote<EntryActionReceipt>(
+        knowledgeRpcCore.invokeRemoteExplicit<EntryActionReceipt>(
           'forgeKnowledge',
           'entryAction',
           [req],

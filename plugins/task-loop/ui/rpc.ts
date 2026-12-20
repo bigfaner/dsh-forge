@@ -248,73 +248,73 @@ export function createForgeRpcClient(): ForgeRpcClient {
   return {
     worktree: {
       list: (q) =>
-        taskLoopRpcCore.invokeRemote<WorktreeListResult>(
+        taskLoopRpcCore.invokeRemoteExplicit<WorktreeListResult>(
           'forgeWorktree',
           'list',
           [q],
         ),
       create: (q) =>
-        taskLoopRpcCore.invokeRemote<WorktreeCreateResult>(
+        taskLoopRpcCore.invokeRemoteExplicit<WorktreeCreateResult>(
           'forgeWorktree',
           'create',
           [q],
         ),
       delete: (q) =>
-        taskLoopRpcCore.invokeRemote<WorktreeDeleteResult>(
+        taskLoopRpcCore.invokeRemoteExplicit<WorktreeDeleteResult>(
           'forgeWorktree',
           'delete',
           [q],
         ),
       aheadBehind: (q) =>
-        taskLoopRpcCore.invokeRemote<WorktreeAheadBehindResult>(
+        taskLoopRpcCore.invokeRemoteExplicit<WorktreeAheadBehindResult>(
           'forgeWorktree',
           'aheadBehind',
           [q],
         ),
       branches: (q) =>
-        taskLoopRpcCore.invokeRemote<WorktreeBranchesResult>(
+        taskLoopRpcCore.invokeRemoteExplicit<WorktreeBranchesResult>(
           'forgeWorktree',
           'branches',
           [q],
         ),
       checks: (q) =>
-        taskLoopRpcCore.invokeRemote<WorktreeChecksResult>(
+        taskLoopRpcCore.invokeRemoteExplicit<WorktreeChecksResult>(
           'forgeWorktree',
           'checks',
           [q],
         ),
       seal: (q) =>
-        taskLoopRpcCore.invokeRemote<WorktreeSealResult>(
+        taskLoopRpcCore.invokeRemoteExplicit<WorktreeSealResult>(
           'forgeWorktree',
           'seal',
           [q],
         ),
       followSeal: (q) =>
-        taskLoopRpcCore.streamRemote<WorktreeSealResult>(
+        taskLoopRpcCore.streamRemoteExplicit<WorktreeSealResult>(
           'forgeWorktree',
           'followSeal',
           [q],
         ),
       select: (q) =>
-        taskLoopRpcCore.invokeRemote<WorktreeSelectResult>(
+        taskLoopRpcCore.invokeRemoteExplicit<WorktreeSelectResult>(
           'forgeWorktree',
           'select',
           [q],
         ),
       selected: (q) =>
-        taskLoopRpcCore.invokeRemote<{ readonly path?: string }>(
+        taskLoopRpcCore.invokeRemoteExplicit<{ readonly path?: string }>(
           'forgeWorktree',
           'selected',
           [q],
         ),
       ensureWorkspace: (q) =>
-        taskLoopRpcCore.invokeRemote<WorktreeEnsureWorkspaceResult>(
+        taskLoopRpcCore.invokeRemoteExplicit<WorktreeEnsureWorkspaceResult>(
           'forgeWorktree',
           'ensureWorkspace',
           [q],
         ),
       resolve: (q) =>
-        taskLoopRpcCore.invokeRemote<WorktreeResolveResult>(
+        taskLoopRpcCore.invokeRemoteExplicit<WorktreeResolveResult>(
           'forgeWorktree',
           'resolve',
           [q],
@@ -322,9 +322,11 @@ export function createForgeRpcClient(): ForgeRpcClient {
     },
     dirs: {
       facts: (projectId) =>
-        taskLoopRpcCore.invokeRemote<DirFactRow[]>('forgeDirs', 'facts', [
-          { projectId },
-        ]),
+        taskLoopRpcCore.invokeRemoteExplicit<DirFactRow[]>(
+          'forgeDirs',
+          'facts',
+          [{ projectId }],
+        ),
     },
   }
 }
