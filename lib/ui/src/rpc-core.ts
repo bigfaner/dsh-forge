@@ -301,18 +301,14 @@ export function createForgeRpcCore<
       logPrefix,
     )
 
+  // 契约钉死：面缺席在调用点同步抛错（诚实降级）——不在 generator 体内延迟到首帧，
+  // 调用点 try/catch 的消费方必须能接到该错误
   const streamRemote = <T>(
     namespace: keyof Face & ForgeNamespace,
     method: string,
     args: readonly ForgeRemoteRaw[],
   ): AsyncIterable<T> =>
-    (async function* () {
-      for await (const frame of remoteFaceMethodOf(
-        namespace,
-        method,
-      )(...args) as AsyncIterable<T>)
-        yield frame
-    })()
+    remoteFaceMethodOf(namespace, method)(...args) as AsyncIterable<T>
 
   return {
     installForgeRemoteFace,
