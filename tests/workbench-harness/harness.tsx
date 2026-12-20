@@ -8,7 +8,11 @@ import { HeaderSegment } from '../../plugins/forge/ui/workbench/page/header.js'
 import { WorkbenchFrame } from '../../plugins/forge/ui/workbench/layout/index.js'
 import type { WorkbenchPhase } from '../../plugins/forge/ui/workbench/layout/overlay.js'
 import { fixtureService } from './fixture-service.js'
-import { fixtureHandles, setFixtureProject } from './page-faces.js'
+import {
+  fixtureHandles,
+  fixtureSessionHero,
+  setFixtureProject,
+} from './page-faces.js'
 import { prototypeHandles } from './prototype-faces.js'
 import {
   GoalTaskBody,
@@ -288,6 +292,12 @@ const pageHandles =
   harnessQuery.get('dataset') === 'prototype'
     ? prototypeHandles()
     : fixtureHandles()
+
+// 会话位 hero 夹具（disc-65 取证）：模块级单例，handles 身份随场景档位稳定
+const heroUnbound = fixtureSessionHero(false)
+const heroBound = fixtureSessionHero(true)
+const HANDLES_HIDDEN_SESSION = { ...pageHandles, sessionHero: heroUnbound }
+const HANDLES_BOUND_SESSION = { ...pageHandles, sessionHero: heroBound }
 
 function ControlButton(props: {
   readonly ctl: string
@@ -1998,7 +2008,13 @@ export function WorkbenchHarness(): ReactElement {
           <ForgeWorkbenchPage
             service={fixtureService}
             entry={{ id: 'forge-workbench-harness' }}
-            handles={pageHandles}
+            handles={
+              session === 'empty'
+                ? pageHandles
+                : session === 'visible'
+                  ? HANDLES_BOUND_SESSION
+                  : HANDLES_HIDDEN_SESSION
+            }
             active={active}
             conversation={
               session === 'empty' ? null : <SessionNode mode={session} />

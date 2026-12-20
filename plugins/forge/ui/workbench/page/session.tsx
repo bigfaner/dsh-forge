@@ -23,6 +23,7 @@ export function SessionSlotSegment(props: SessionSlotProps): ReactElement {
   )
   useEffect(() => {
     if (hero === undefined) return
+    setSnapshot(hero.snapshotOf(props.entryId))
     return hero.subscribe(() => setSnapshot(hero.snapshotOf(props.entryId)))
   }, [hero, props.entryId])
   if (props.conversation === null) {
