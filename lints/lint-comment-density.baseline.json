@@ -1109,7 +1109,7 @@
     "plugins/task-loop/host/domain/tasks/list.ts": 66,
     "plugins/task-loop/host/domain/tasks/mark-e2e-attribution.ts": 5,
     "plugins/task-loop/host/domain/tasks/phase-gate.ts": 16,
-    "plugins/task-loop/host/domain/tasks/prompt/compose.ts": 57,
+    "plugins/task-loop/host/domain/tasks/prompt/compose.ts": 56,
     "plugins/task-loop/host/domain/tasks/prompt/digest.ts": 4,
     "plugins/task-loop/host/domain/tasks/prompt/persona.ts": 18,
     "plugins/task-loop/host/domain/tasks/query.ts": 71,

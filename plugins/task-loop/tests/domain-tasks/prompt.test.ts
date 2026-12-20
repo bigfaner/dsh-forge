@@ -142,6 +142,31 @@ describe('<resume> 段与基线行', () => {
   })
 })
 
+describe('长真机跑前置自查段（bug 61692487-6——真机档位卡注入，机械外项显式列为 worker 自查）', () => {
+  it('tiers 含 ui 或 public-api → 注入前置自查段（检出静止/构建新鲜/dsh 代际/取证顺序四项）', () => {
+    const ui = composeDispatchPrompt({ ...base, tiers: ['ui'] })
+    expect(ui).toContain('## 长真机跑前置自查')
+    expect(ui).toContain('检出静止')
+    expect(ui).toContain('构建新鲜')
+    expect(ui).toContain('被测 dsh 代际与仓内锚一致')
+    expect(ui).toContain('取证顺序')
+    const api = composeDispatchPrompt({ ...base, tiers: ['public-api'] })
+    expect(api).toContain('## 长真机跑前置自查')
+  })
+
+  it('机械档位判定：非真机档位（function/chore/docs/internal-api）与未声明档位 → 零段（零固定税）', () => {
+    expect(
+      composeDispatchPrompt({ ...base, tiers: ['function'] }),
+    ).not.toContain('## 长真机跑前置自查')
+    expect(
+      composeDispatchPrompt({ ...base, tiers: ['internal-api'] }),
+    ).not.toContain('## 长真机跑前置自查')
+    expect(composeDispatchPrompt({ ...base })).not.toContain(
+      '## 长真机跑前置自查',
+    )
+  })
+})
+
 describe('digest 幂等 + 词汇校验 + persona 程序段', () => {
   it('同输入恒同 digest；渲染差异产生新值；digest = sha256 前 12 hex', () => {
     const a = composeDispatchPrompt({ ...base })

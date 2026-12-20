@@ -1663,6 +1663,127 @@ describe('测试基线文档简报递达（forge-test-boundary-gates 方案2）'
       rmSync(docsRoot, { recursive: true, force: true })
     }
   })
+
+  it('bug 8abeac50：worktree 会话读主检出 spec 目录基线正本——本地 .forge/specs 缺席时经主检出归探命中 .forge/specs/<slug>/test-baseline.md', async () => {
+    const mainRoot = mkdtempSync(join(tmpdir(), 'forge-main-checkout-'))
+    const worktree = mkdtempSync(join(tmpdir(), 'forge-worktree-'))
+    try {
+      const baselinePath = join(
+        mainRoot,
+        '.forge',
+        'specs',
+        'feat-x',
+        'test-baseline.md',
+      )
+      mkdirSync(join(mainRoot, '.forge', 'specs', 'feat-x'), {
+        recursive: true,
+      })
+      writeFileSync(baselinePath, '# baseline\n')
+      const porcelain = [
+        `worktree ${mainRoot}`,
+        'HEAD aaaaaaa',
+        'branch refs/heads/main',
+        '',
+        `worktree ${worktree}`,
+        'HEAD bbbbbbb',
+        'branch refs/heads/plugins',
+        '',
+      ].join('\n')
+      const brief = await testBaselineBriefOf(
+        undefined,
+        { slug: 'feat-x' },
+        worktree,
+        () => porcelain,
+      )
+      expect(brief).toMatchObject({
+        present: true,
+        path: baselinePath,
+        recordedAt: expect.any(String),
+      })
+    } finally {
+      rmSync(mainRoot, { recursive: true, force: true })
+      rmSync(worktree, { recursive: true, force: true })
+    }
+  })
+
+  it('bug 8abeac50 兜底序：worktree 本地 .forge/specs 镜像在场且主检出归探 fail-soft（非 git 检出）→ 本地镜像命中；全缺席 → present:false', async () => {
+    const worktree = mkdtempSync(join(tmpdir(), 'forge-worktree-'))
+    try {
+      const mirrorPath = join(
+        worktree,
+        '.forge',
+        'specs',
+        'feat-x',
+        'test-baseline.md',
+      )
+      mkdirSync(join(worktree, '.forge', 'specs', 'feat-x'), {
+        recursive: true,
+      })
+      writeFileSync(mirrorPath, '# baseline\n')
+      const brief = await testBaselineBriefOf(
+        undefined,
+        { slug: 'feat-x' },
+        worktree,
+        () => {
+          throw new Error('git not found')
+        },
+      )
+      expect(brief).toMatchObject({
+        present: true,
+        path: mirrorPath,
+        recordedAt: expect.any(String),
+      })
+      rmSync(join(worktree, '.forge'), { recursive: true, force: true })
+      const absent = await testBaselineBriefOf(
+        undefined,
+        { slug: 'feat-x' },
+        worktree,
+        () => {
+          throw new Error('git not found')
+        },
+      )
+      expect(absent).toEqual({ present: false })
+    } finally {
+      rmSync(worktree, { recursive: true, force: true })
+    }
+  })
+
+  it('缺席诊断（AGENTS §7）：worktree 会话基线全缺席 → diag info（event 前缀 test-baseline，携候选清单）且 claim 链零受阻', async () => {
+    const worktree = mkdtempSync(join(tmpdir(), 'forge-worktree-'))
+    try {
+      const diag: Array<{ level: string; event: string; message: string }> = []
+      const built = build({
+        ...FULL_FLOW(),
+        diag: (p) => diag.push(p),
+        commitLanding: async () => ({
+          ok: true,
+          branch: 'feat-x',
+          commitBranches: ['feat-x'],
+        }),
+      })
+      await built.driver.start({
+        source: SOURCE,
+        ownerSessionId: OWNER,
+        parent: undefined,
+        worktree,
+      })
+      await untilSettled(built.driver)
+      expect(built.h.claimInputs[0]).toMatchObject({
+        testBaseline: { present: false },
+      })
+      const absentDiag = diag.filter((d) =>
+        d.event.startsWith('test-baseline-'),
+      )
+      expect(absentDiag.length).toBeGreaterThan(0)
+      expect(absentDiag[0]).toMatchObject({
+        level: 'info',
+        event: 'test-baseline-absent',
+      })
+      expect(absentDiag[0]!.message).toContain('feat-x')
+    } finally {
+      rmSync(worktree, { recursive: true, force: true })
+    }
+  })
 })
 
 describe('机械③ · first-pass 标记 + 收口复盘沉淀指示 + merged lazy 补标记', () => {
@@ -7192,6 +7313,69 @@ describe('triage 两发进度事件 + 台账 decided/outcome 发射（triage-pro
       workerSessionId: 'triage-9',
     })
     expect(second.replayed).toBe(true)
+    await built.driver.stop({ ownerSessionId: OWNER })
+  })
+
+  it('bug 61692487-1：escalate 挂起后 resume 异因再阻塞——缓存决策按本次阻塞事实重跑分析，第二次 outcome 携第二次结论（不重放陈旧归类）', async () => {
+    let triageCalls = 0
+    const built = build({
+      claim: [claimed('2.5'), claimed('2.5'), NO_TASK],
+      stats: [
+        statsOf({ pending: 1 }),
+        statsOf({ in_progress: 1, blocked: 1 }),
+        statsOf({ in_progress: 1, blocked: 1 }),
+        statsOf({ in_progress: 1, blocked: 1 }),
+        statsOf({ pending: 1, blocked: 1 }),
+        statsOf({ completed: 1 }),
+        statsOf({ completed: 1 }),
+      ],
+      query: [queryOfBlocked()],
+      triage: async () => {
+        triageCalls += 1
+        if (triageCalls === 1) {
+          return {
+            decision: { action: 'escalate' },
+            workerSessionId: 'triage-1',
+          }
+        }
+        return {
+          decision: {
+            action: 'add-fix',
+            title: 'Fix: fresh facts',
+            acceptanceCriteria: ['AC-1'],
+            note: '按本次阻塞事实处置',
+          },
+          workerSessionId: 'triage-2',
+        }
+      },
+    })
+    blockedScript(built)
+    built.h.tasks.addTask = async (input: AddTaskInput) => ({
+      taskId: 'fix-uuid',
+      slug: input.slug,
+      localId: 'fix-2',
+      reused: false,
+    })
+    const started = await built.driver.start({
+      source: SOURCE,
+      ownerSessionId: OWNER,
+      parent: undefined,
+    })
+    const loopId = started.ok ? started.loopId : ''
+    await untilSuspended(built.driver)
+    expect(built.driver.resume({ loopId })).toEqual({ ok: true, loopId })
+    await untilSettled(built.driver)
+    expect(triageCalls).toBe(2)
+    const outcomes = built.events.filter((e) => e.type === 'triage-outcome')
+    expect(outcomes).toHaveLength(2)
+    const second = outcomes[1]!.payload as TriageOutcomePayload
+    expect(second).toMatchObject({
+      taskKey: 'feat-x/2.5',
+      outcome: 'add-fix',
+      workerSessionId: 'triage-2',
+      fixTaskKey: 'feat-x/fix-2',
+    })
+    expect(second.replayed).toBeUndefined()
     await built.driver.stop({ ownerSessionId: OWNER })
   })
 

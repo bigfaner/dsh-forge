@@ -8,9 +8,6 @@
 // · 正文段：`## 任务目标`（brief 裸文本段）→ `## 验收条件`（逐字判据列表）→ `## 影响范围`
 // （scope 分组列表，组内字母序、缺组整组省）。
 // · `<resume>` 续跑段（fresh/stale 两态）置于文档尾部。
-// slug 化退役面：SOURCE 行退役（容器即 slug——与 TASK_ID 冗余）；PHASE_SUMMARY 行退役
-// （feature 相位机数据源已断）；VARS → CONTEXT 行两级更名终态；`<goal>` 包裹撤除；
-// COVERAGE 行与 breaking 标记退役（estimated_time/breaking/coverage_threshold 三列 v2删除）。
 // 定位铁律：纯函数禁 IO（BLOCKERS 等动态值由调用方领取瞬间取数注入）。
 import type { TaskPrerequisiteSummary, TaskScope } from '../types.js'
 
@@ -51,6 +48,7 @@ export interface DispatchPromptInput {
   e2eBaselineRedCases?: readonly string[]
   /** 测试基线两形态载荷（TEST_BASELINE 表格行；缺席入参省行） */
   testBaseline?: TestBaselineBrief
+  tiers?: readonly string[]
 }
 
 /** 测试基线简报载荷（驱动器 claim 时现查合成；纯渲染零 IO） */
@@ -127,6 +125,20 @@ function singleLine(criterion: string): string {
   return criterion.replace(/\s*\r?\n\s*/g, ' ')
 }
 
+/** 真机取证档位判定（机械注入时机单源——结算真机取证门同口径；其余档位与未声明零段） */
+function isRealMachineTiers(tiers: readonly string[] | undefined): boolean {
+  return tiers?.some((t) => t === 'ui' || t === 'public-api') === true
+}
+
+/** 真机档位卡的领取前置校验清单（三项环境核循环侧无机械面可判，显式列为 worker 开工前自查项——AGENTS §1.8 口径）。 */
+export const REAL_MACHINE_PRE_GATE_SECTION = `## 长真机跑前置自查
+
+本卡声明真机取证档位（ui / public-api）——开工前逐项自查，任何一项不满足先修复环境再取证，不采证据：
+1. 检出静止：长跑开始前记录当前 HEAD，取证期间确认检出不被其他任务改动，取证结束复核 HEAD 未漂移（漂移 = 证据跨效度域作废重跑）。
+2. 构建新鲜：被测产物由当前代码构建——改码后重新出包，不用陈旧产物取证。
+3. 被测 dsh 代际与仓内锚一致：核对 PATH 上 dsh 实际指向与版本，与 tests/forge/dsh-deps-pin.test.ts 的锚不一致即停；对齐优先显式指定入口（TEST_HOST_DSH_BIN / FORGE_COMBO_DSH_BIN），不改 PATH。
+4. 取证顺序：先廉价校验装载版本（manifest + 服务面 bundle 特有标记双校验），再做大取证。`
+
 /** `## 影响范围` 段（scope 分组列表——组内路径字母序、缺组整组省；未声明整段省） */
 function renderScopeSection(scope: TaskScope | undefined): string | undefined {
   if (scope === undefined) return undefined
@@ -197,6 +209,8 @@ export function renderTaskContext(input: DispatchPromptInput): string {
   }
   const scopeSection = renderScopeSection(input.scope)
   if (scopeSection !== undefined) body.push(scopeSection, '')
+  if (isRealMachineTiers(input.tiers))
+    body.push(REAL_MACHINE_PRE_GATE_SECTION, '')
   if (body.length > 0) sections.push(body.join('\n').trimEnd())
 
   let doc = sections.join('\n\n')

@@ -366,6 +366,17 @@ function composeClaimPrompt(
       : {}),
     taskType: target.task_type,
     priority: (target.priority as TaskPriority | null) ?? undefined,
+    ...(target.tiers !== null
+      ? {
+          tiers:
+            decodeJson(
+              target.tiers,
+              STRING_ARRAY_SCHEMA,
+              deps.onDiag,
+              'tiers',
+            ) ?? [],
+        }
+      : {}),
     blockers: prereqs.length > 0 ? prereqs : undefined,
     sourceTask: sourceRef,
     ...(evidenceState !== undefined

@@ -44,6 +44,10 @@ import type {
 } from '@dsh-forge/lib-api/dto/forge'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import {
+  resolveMainCheckoutRoot,
+  type GitPorcelainRunner,
+} from '@dsh-forge/lib-path/project-root'
 import { HALT_THRESHOLD, HALTED_REASON } from '../dispatch-core/index.js'
 // 循环独占守卫面（登记/注销——守卫消费在 dispatch-core claim 面）
 import {
@@ -1109,13 +1113,19 @@ interface DispositionBook {
   lastFailure?: string
   /**
    * 决策缓存（决策与执行分离）：通过解析与宿主校验的决策在此缓存——落库失败后
-   * 再遇同任务 blocked 时重放执行不重跑分析；执行成功/重放再败即清账。
+   * 再遇同任务同因 blocked 时重放执行不重跑分析（result 携阻塞原因缔约——异因重跑不重放）；
+   * 执行成功/重放再败/挂起即清账。
    */
-  decision?: LoopTriageDecisionResult
+  decision?: {
+    readonly result: LoopTriageDecisionResult
+    readonly reason: string
+  }
 }
 
-/** 处置簿取账（get-or-create——per-task 生命周期 = 循环实例存活期，结算成功清账） */
-function dispositionBookOf(loop: ActiveLoop, taskKey: string): DispositionBook {
+/** 处置簿取账（get-or-create——per-task 生命周期 = 循环实例存活期，结算成功清账） */ function dispositionBookOf(
+  loop: ActiveLoop,
+  taskKey: string,
+): DispositionBook {
   let book = loop.dispositions.get(taskKey)
   if (book === undefined) {
     book = { attempts: 0, history: [] }
@@ -2641,34 +2651,73 @@ async function ensureE2eBaselineUncached(
 // ─────────────────────────── 测试基线文档存在性检查 ───────────────────────────
 
 /**
- * 容器测试基线文档存在性检查（claim 时现查、结果不缓存）：projectId 文档根锚定解析
- * （docsRoot 绝对路径 + 容器目录——slug 化后容器目录双落点 proposals/<slug>/ 与
- * features/<slug>/ 按序现查，首个命中即基线——判别词退役后目录归属由文件在位性判定，禁裸
- * 相对路径）→ stat 存在性判定。三形态收敛两态载荷：
- * - 在场 = { present: true, path（文档根锚定绝对路径）, recordedAt（文件 mtime ISO——基线
- * 时点，不解析文档内容）}；
- * - 缺席 检查故障（stat 异常与文件缺席同形回落）/ docsRoot 缺席（无锚定根）=
- * { present: false }——fail-soft，任何异常不上抛进 claim 链（零防线计数）。
+ * 容器测试基线文档存在性检查（claim 时现查、结果不缓存）：三组候选按序现查，首个命中即基线——
+ * ① docsRoot 双落点（proposals/features——历史布局，在场优先保持既有行为零回归）；
+ * ② 会话检出主检出的 spec 目录正本 .forge/specs/<slug>/test-baseline.md（主检出归拢经
+ * lib-path project-root 单源现查，git 探针故障 fail-soft 跳过）；③ 会话检出本地 spec 目录
+ * 镜像兼容读。在场 = { present, path, recordedAt（mtime ISO）}；缺席/检查故障/
+ * 锚定根双缺 = { present: false }——fail-soft，任何异常不上抛进 claim 链（零防线计数）。
  */
 export async function testBaselineBriefOf(
   docsRoot: string | undefined,
   source: ContainerRef,
+  sessionCwd?: string,
+  porcelainRun?: GitPorcelainRunner,
 ): Promise<TestBaselineBrief> {
-  if (docsRoot === undefined) return { present: false }
-  const candidates = [
-    join(docsRoot, 'proposals', source.slug, 'test-baseline.md'),
-    join(docsRoot, 'features', source.slug, 'test-baseline.md'),
-  ]
+  return (await testBaselineProbeOf(docsRoot, source, sessionCwd, porcelainRun))
+    .brief
+}
+
+interface TestBaselineProbe {
+  readonly brief: TestBaselineBrief
+  readonly candidates: readonly string[]
+}
+
+function specBaselineCandidatesOf(
+  sessionCwd: string,
+  slug: string,
+  porcelainRun?: GitPorcelainRunner,
+): readonly string[] {
+  const candidates: string[] = []
+  const main = resolveMainCheckoutRoot(sessionCwd, porcelainRun)
+  if (main.root !== undefined)
+    candidates.push(
+      join(main.root, '.forge', 'specs', slug, 'test-baseline.md'),
+    )
+  candidates.push(join(sessionCwd, '.forge', 'specs', slug, 'test-baseline.md'))
+  return candidates
+}
+
+async function testBaselineProbeOf(
+  docsRoot: string | undefined,
+  source: ContainerRef,
+  sessionCwd?: string,
+  porcelainRun?: GitPorcelainRunner,
+): Promise<TestBaselineProbe> {
+  const candidates: string[] = []
+  if (docsRoot !== undefined) {
+    candidates.push(
+      join(docsRoot, 'proposals', source.slug, 'test-baseline.md'),
+      join(docsRoot, 'features', source.slug, 'test-baseline.md'),
+    )
+  }
+  if (sessionCwd !== undefined)
+    candidates.push(
+      ...specBaselineCandidatesOf(sessionCwd, source.slug, porcelainRun),
+    )
   for (const path of candidates) {
     try {
       const s = await stat(path)
       if (!s.isFile()) continue
-      return { present: true, path, recordedAt: s.mtime.toISOString() }
+      return {
+        brief: { present: true, path, recordedAt: s.mtime.toISOString() },
+        candidates,
+      }
     } catch {
       continue // 文件缺席 = 尝试下一落点（fail-soft——异常与缺席同形）
     }
   }
-  return { present: false }
+  return { brief: { present: false }, candidates }
 }
 
 /**
@@ -2757,8 +2806,21 @@ async function claimStage(
   if (baseline !== undefined)
     await issueAttributionCards(loop, baseline.redCases)
   // 测试基线文档简报载荷：每 claim 现查（结果不缓存），
-  // stat/IO 故障与缺席同形 fail-soft——异常不上抛进 claim 链
-  const testBaseline = await testBaselineBriefOf(record.docsRoot, source)
+  // stat/IO 故障与缺席同形 fail-soft——异常不上抛进 claim 链；
+  // 会话检出现在场即加探 spec 目录正本/镜像候选，缺席 diag info 留痕
+  const baselineProbe = await testBaselineProbeOf(
+    record.docsRoot,
+    source,
+    record.worktree,
+  )
+  if (!baselineProbe.brief.present && record.worktree !== undefined)
+    emitLoopDiag(
+      loop,
+      'info',
+      'test-baseline-absent',
+      `测试基线文档未命中（${source.slug}）——worker 按「基线缺席 = 遇失败默认按新回归上报」口径执行；已探候选：${baselineProbe.candidates.join(' | ')}`,
+    )
+  const testBaseline = baselineProbe.brief
   try {
     const claim = await claimForDispatch(loop.core, exec, {
       identity: { sessionId: record.ownerSessionId, loopSourced: true },
@@ -3819,12 +3881,18 @@ async function decideTriage(
   const { task, taskKey, reason } = input
   const signal = loop.controller.signal
   if (book.decision !== undefined) {
-    book.history.push('重放已缓存处置决策（不重跑分析）——执行')
-    return {
-      stage: 'decided',
-      decision: book.decision.decision,
-      triageSessionId: book.decision.workerSessionId,
-      replayed: true,
+    if (book.decision.reason !== reason) {
+      // 异因再阻塞：缓存决策对应旧事实——丢弃重跑分析，陈旧归类不重放给新事实
+      book.history.push('缓存处置决策与本次阻塞原因不符——丢弃缓存重跑分析')
+      book.decision = undefined
+    } else {
+      book.history.push('重放已缓存处置决策（不重跑分析）——执行')
+      return {
+        stage: 'decided',
+        decision: book.decision.result.decision,
+        triageSessionId: book.decision.result.workerSessionId,
+        replayed: true,
+      }
     }
   }
   let triageSessionId: string | undefined
@@ -3932,7 +4000,7 @@ function triageEventEmitter(
     emitOutcome,
     emitDecided: () => {
       if (replayed) return
-      const { decision } = book.decision ?? {}
+      const decision = book.decision?.result.decision
       if (decision === undefined) return
       emitTriageEvent(loop, 'triage-decided', {
         taskKey,
@@ -3994,11 +4062,14 @@ async function runTriageLadder(
   }
   const { decision, triageSessionId, replayed } = decided
   book.decision = {
-    decision,
-    ...(triageSessionId !== undefined
-      ? { workerSessionId: triageSessionId }
-      : {}),
-  } // 决策缓存（执行成功/重放再败即清账）
+    result: {
+      decision,
+      ...(triageSessionId !== undefined
+        ? { workerSessionId: triageSessionId }
+        : {}),
+    },
+    reason,
+  }
   const { emitDecided, emitOutcome } = triageEventEmitter(
     loop,
     input,
@@ -4050,6 +4121,7 @@ async function runTriageLadder(
   }
   // escalate → 异常径 + 裁决⑦：挂起待裁决（处置历史已由阶梯循环记录本决策行；
   // escalate = 上浮主会话——升级载荷四节建议随挂起载荷上浮，缺席 = 旧无载荷形态）
+  book.decision = undefined
   emitOutcome('escalate') // 挂起动作本身即执行回执（真实终局由后续 suspension 与任务事件承载）
   return await suspendBlockedAskOutcome(
     loop,
