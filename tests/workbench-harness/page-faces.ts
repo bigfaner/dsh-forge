@@ -247,12 +247,14 @@ const WIRE_TASK: TaskCard = {
   // list 读面加性扩面（与 TaskDetail 同源同形——装配零 detail 后连线视图取数源）
   acceptanceCriteria: ['四块区位排布（夹具）'],
   sessionIds: ['s-wire-fx'],
+  containerSlug: 'forge-workbench-panorama',
 }
 
 // 宿主 submit 记录行同形（TaskRecordEntry 列面无 acceptanceCriteria/summary 判据键——
-// 判据不在 records 列面，逐项核验归定义侧镜像面）
+// 判据不在 records 列面，逐项核验归定义侧镜像面；loopSourced 恒出——S3 循环领取标记）
 const WIRE_RECORD: TaskRecordEntry = {
   verb: 'submit',
+  loopSourced: false,
   actor: 'plugin-tool',
   createdAt: '2026-12-19T09:00:00+08:00',
 }
@@ -270,11 +272,10 @@ const WIRE_SESSION: SessionTaskLinkCard = {
 function wireTaskDetail(): TaskDetail {
   return {
     ...WIRE_TASK,
-    container: {
-      kind: 'feature',
-      slug: 'forge-workbench-panorama',
-      title: '工作台 M2：概览与 Spec 详情（夹具）',
-    },
+    // 宿主 detail 出方 container 仅 {slug}（kind/title 不水化——lib-api 镜像同形）
+    container: { slug: 'forge-workbench-panorama' },
+    brief: '页面装配（真实 wire 形态夹具——宿主 detail 恒出 brief/scope）',
+    scope: { modified: [] },
     breaking: false,
     complexity: 'medium',
     createdAt: '2026-12-18T09:00:00+08:00',

@@ -102,6 +102,7 @@ export function stubTaskCard(taskId: string): TaskCard {
     taskStatus: 'in_progress',
     prerequisites: [],
     sessionCount: 0,
+    containerSlug: taskId,
   }
 }
 

@@ -425,6 +425,7 @@ function taskCardOf(
     taskType: 'feature',
     prerequisites: [],
     sessionCount: 0,
+    containerSlug: 'forge-workbench-panorama',
     ...overrides,
   }
 }

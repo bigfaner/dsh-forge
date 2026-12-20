@@ -27,6 +27,10 @@ import type {
 import type { WorkbenchHandles } from '../../plugins/forge/ui/workbench/ports/workbench-faces.js'
 import type { WorkbenchDocTreeDto } from '../../plugins/forge/ui/workbench/ports/workbench-faces.js'
 import type { SessionSummaryPort } from '../../plugins/forge/ui/workbench/ports/session-summary.js'
+import type {
+  SpecObjectiveStatus,
+  SpecStatus,
+} from '@dsh-forge/lib-api/dto/spec-remote'
 import {
   BUGS_FORGE,
   GOALS,
@@ -265,14 +269,14 @@ function bugWorkbenchPage(query: BugWorkbenchQuery): BugWorkbenchPage {
   }
 }
 
-function taskCardOf(task: (typeof TASKS)[number]): TaskCard {
+function taskCardOf(task: (typeof TASKS)[number], slug: string): TaskCard {
   const durMs =
     task.dur === undefined
       ? undefined
       : Number.parseInt(task.dur.replace('m', ''), 10) * 60_000
   return {
     taskId: task.id,
-    slug: SPEC_META.slug,
+    slug,
     localId: task.id,
     title: task.title,
     taskType: task.fix === true ? 'fix' : 'feature',
@@ -280,19 +284,18 @@ function taskCardOf(task: (typeof TASKS)[number]): TaskCard {
     ...(durMs === undefined ? {} : { actualDurationMs: durMs }),
     prerequisites: [],
     sessionCount: 1,
+    containerSlug: slug,
     // 装配零 detail 后连线视图会话行取 list 行加性字段——原型每任务恒挂一会话（task.sess）
     sessionIds: [task.sess],
   }
 }
 
 function taskCardsOfSlug(slug: string): readonly TaskCard[] {
-  if (slug === SPEC_META.slug) return TASKS.map(taskCardOf)
+  if (slug === SPEC_META.slug)
+    return TASKS.map((task) => taskCardOf(task, slug))
   const extra = SPEC_EXTRA_DATA[slug]
   if (extra === undefined) return []
-  return extra.tasks.map((task) => ({
-    ...taskCardOf(task),
-    slug,
-  }))
+  return extra.tasks.map((task) => taskCardOf(task, slug))
 }
 
 function taskEdgesOfSlug(slug: string): readonly TaskGraphEdge[] {
@@ -316,10 +319,12 @@ function taskDetailOf(slug: string, taskId: string): TaskDetail {
     slug === SPEC_META.slug ? TASKS : (SPEC_EXTRA_DATA[slug]?.tasks ?? [])
   const task = pool.find((entry) => entry.id === taskId)
   if (task === undefined) throw new Error(`任务不存在：${taskId}`)
+  const card = taskCardOf(task, slug)
   const records: TaskRecordEntry[] = task.tl.map(([at, text], index) => {
     const isLast = index === task.tl.length - 1
     return {
       verb: index === 0 ? ('add' as const) : ('transition' as const),
+      loopSourced: true,
       toStatus: isLast ? (task.status as TaskCard['taskStatus']) : undefined,
       reason: text,
       summary: text,
@@ -338,7 +343,7 @@ function taskDetailOf(slug: string, taskId: string): TaskDetail {
     }
   })
   return {
-    ...taskCardOf(task),
+    ...card,
     container: {
       kind: 'feature',
       slug,
@@ -649,7 +654,7 @@ export function prototypeHandles(): WorkbenchHandles {
           return {
             slug: spec.slug,
             title: spec.name,
-            specStatus: spec.st,
+            specStatus: spec.st as SpecStatus,
             goalCount: 0,
             acCount: spec.slug === SPEC_META.slug ? 45 : spec.total,
             updatedAt: `${SPEC_META.updatedAt}T00:00:00+08:00`,
@@ -667,12 +672,12 @@ export function prototypeHandles(): WorkbenchHandles {
             id: ac.id,
             criterion: ac.text,
           })),
-          roadmapStatus: roadmap.st,
+          roadmapStatus: roadmap.st as SpecObjectiveStatus,
           milestones: roadmap.milestones.map((milestone, index) => ({
             id: `${roadmap.slug}:${milestone.no}`,
             seq: index + 1,
             title: milestone.title,
-            milestoneStatus: milestone.st,
+            milestoneStatus: milestone.st as SpecObjectiveStatus,
           })),
         })),
       roadmapDetail: async (q) => {
@@ -687,14 +692,14 @@ export function prototypeHandles(): WorkbenchHandles {
               id: ac.id,
               criterion: ac.text,
             })),
-            roadmapStatus: roadmap.st,
+            roadmapStatus: roadmap.st as SpecObjectiveStatus,
           },
           milestones: roadmap.milestones.map((milestone, index) => ({
             id: `${roadmap.slug}:${milestone.no}`,
             seq: index + 1,
             title: milestone.title,
             acJson: milestoneAcEntries(roadmap, milestone),
-            milestoneStatus: milestone.st,
+            milestoneStatus: milestone.st as SpecObjectiveStatus,
           })),
         }
       },
@@ -711,12 +716,12 @@ export function prototypeHandles(): WorkbenchHandles {
             milestone: {
               seq: index + 1,
               title: `${milestone.no} ${milestone.title}`,
-              milestoneStatus: milestone.st,
+              milestoneStatus: milestone.st as SpecObjectiveStatus,
             },
             specs: milestone.specs.map((spec) => ({
               slug: spec.slug,
               title: spec.name,
-              specStatus: spec.st,
+              specStatus: spec.st as SpecStatus,
               goals: [],
             })),
             acAlignment: milestoneAcEntries(roadmap, milestone).map(

@@ -109,6 +109,7 @@ describe('AC1 身份双轨（TaskSnapshot/TaskCard/TaskDetail 恒含 taskId + sl
       taskStatus: 'in_progress',
       prerequisites: [],
       sessionCount: 0,
+      containerSlug: 'run-tasks-host-command',
       source: ref,
     }
     expect(card.source).toEqual(ref)

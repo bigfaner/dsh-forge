@@ -59,6 +59,7 @@ export function detailFixture(
       { slug: 'm2-pipeline', localId: '2.3', taskStatus: 'completed' },
     ],
     sessionCount: 2,
+    containerSlug: 'm2-pipeline',
     sourceTask: undefined,
     taskDesc: undefined,
     vars: undefined,
@@ -87,6 +88,7 @@ function record(
 ): TaskRecordEntry {
   return {
     verb,
+    loopSourced: false,
     actor: 'plugin-tool',
     createdAt: '2026-10-02T10:00:00.000Z',
     ...extra,

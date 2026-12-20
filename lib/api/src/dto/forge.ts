@@ -241,6 +241,7 @@ export interface TaskCard {
   estimatedTime?: string
   /** 实际耗时毫秒（仅 completed；core 水化 = 首 claim → 末 submit 时差；缺时间/时差 ≤0 不显示——XhYm 格式化归 UI） */
   actualDurationMs?: number
+  containerSlug: string // hydrateTaskCards 恒填（run-dag 候选分组键）
   /** 前置摘要（自然键 + 当前状态） */
   prerequisites: TaskPrerequisiteSummary[]
   /** 挂接会话计数（links ∪ records 双源去重） */
@@ -276,6 +277,7 @@ export interface ActiveLoopMark {
 /** task_records 时间线项（append-only 行应用层形状；verb/from→to/reason/summary/gate/commit/digest） */
 export interface TaskRecordEntry {
   verb: TaskRecordVerb
+  loopSourced: boolean // task_records.loop_sourced——S3 循环领取恒写 0/1，读面恒出
   fromStatus?: TaskStatus
   toStatus?: TaskStatus
   /** transition 与 blocked submit 必带（服务内校验） */
@@ -344,14 +346,14 @@ export interface TaskDocRef {
 }
 
 /**
- * 任务容器水化摘要（queryTask/taskDetail 增 container 水化——诊断两路消息
- * 数据源）。phase 仅 feature 容器（proposal 容器无相位域——derive 闭包按 source_kind 过滤）；
- * feature 容器 mode 恒 'expedition'，proposal 容器 = proposals.mode（NULL = 键缺席缺省占位）。
+ * 任务容器水化摘要（taskDetail/taskQuery 增 container 水化——诊断两路消息
+ * 数据源）。宿主 RPC 出方当前仅水化 slug；phase 仅 feature 容器；
+ * feature 容器 mode 恒 'expedition'，proposal 容器 = proposals.mode。
  */
 export interface TaskContainerSummary {
-  kind: ContainerKind
+  kind?: ContainerKind
   slug: string
-  title: string
+  title?: string
   summary?: string
   mode?: Mode
   /** feature 相位（FeatureStatus 快照；proposal 容器键缺席） */
@@ -360,8 +362,10 @@ export interface TaskContainerSummary {
 
 /** 任务详情（抽屉载体；TaskCard 全量 + 深字段） */
 export interface TaskDetail extends TaskCard {
-  /** 容器水化（诊断消息数据源——Interface 1 taskDetail 增量） */
+  /** 容器水化（诊断消息数据源——宿主 RPC 出方仅 {slug}） */
   container: TaskContainerSummary
+  brief?: string
+  scope?: Record<string, readonly string[]>
   taskDesc?: string
   vars?: Record<string, string>
   /** 验收与覆盖率负载（覆盖率进度条；NULL = 全局默认） */

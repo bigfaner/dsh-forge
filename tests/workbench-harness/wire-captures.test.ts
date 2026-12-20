@@ -29,14 +29,14 @@ import type {
 import type { DirFactRow, ProjectSummary } from '@dsh-forge/lib-api/dto/project'
 import type { WorktreeResolveResult } from '@dsh-forge/lib-api/dto/worktree'
 import type {
-  WorkbenchDocTreeDto,
-  WorkbenchMilestoneDetailDto,
-  WorkbenchPendingDecisionDto,
-  WorkbenchRoadmapDetailDto,
-  WorkbenchRoadmapRowDto,
-  WorkbenchSpecCardDto,
-  WorkbenchSpecDetailDto,
-} from '../../plugins/forge/ui/workbench/ports/workbench-faces.js'
+  SpecCardDto,
+  SpecDetailDto,
+  SpecDocTreeDto,
+  SpecMilestoneDetailDto,
+  SpecPendingDecisionDto,
+  SpecRoadmapDetailDto,
+  SpecRoadmapsRowDto,
+} from '@dsh-forge/lib-api/dto/spec-remote'
 import type { TaskDetailDto } from '../../plugins/task-loop/host/assembly/typert-remotes.js'
 import {
   DIRS_CLIENT_DERIVED_KEYS,
@@ -82,19 +82,20 @@ type WireLoose<T> = T extends boolean
           : T
 
 const satisfiesPins = {
-  specsList: specsList satisfies WireLoose<readonly WorkbenchSpecCardDto[]>,
+  // specs 读面钉到宿主出方契约（lib/api dto/spec-remote 单源——客户端窄面经 Pick 派生同源）
+  specsList: specsList satisfies WireLoose<readonly SpecCardDto[]>,
   specsRoadmaps: specsRoadmaps satisfies WireLoose<
-    readonly WorkbenchRoadmapRowDto[]
+    readonly SpecRoadmapsRowDto[]
   >,
   specsRoadmapDetail:
-    specsRoadmapDetail satisfies WireLoose<WorkbenchRoadmapDetailDto>,
+    specsRoadmapDetail satisfies WireLoose<SpecRoadmapDetailDto>,
   specsMilestoneDetail:
-    specsMilestoneDetail satisfies WireLoose<WorkbenchMilestoneDetailDto>,
+    specsMilestoneDetail satisfies WireLoose<SpecMilestoneDetailDto>,
   specsPendingDecisions: specsPendingDecisions satisfies WireLoose<
-    readonly WorkbenchPendingDecisionDto[]
+    readonly SpecPendingDecisionDto[]
   >,
-  specsDocTree: specsDocTree satisfies WireLoose<WorkbenchDocTreeDto>,
-  specsDetail: specsDetail satisfies WireLoose<WorkbenchSpecDetailDto>,
+  specsDocTree: specsDocTree satisfies WireLoose<SpecDocTreeDto>,
+  specsDetail: specsDetail satisfies WireLoose<SpecDetailDto>,
   tasksList: tasksList satisfies WireLoose<TaskCard[]>,
   tasksGraph: tasksGraph satisfies WireLoose<TaskGraph>,
   tasksReviewTimeline:
@@ -103,6 +104,8 @@ const satisfiesPins = {
     tasksCheckpointRead satisfies WireLoose<CheckpointReadDto>,
   // 宿主出方类型（task-loop @Remote detail 返回 TaskDetailDto）——capture 与宿主出方同形
   tasksDetailHost: tasksDetail satisfies WireLoose<TaskDetailDto>,
+  // lib-api 客户端镜像（TaskDetail——与宿主出方逐键同形，镜像漂移编译红）
+  tasksDetailMirror: tasksDetail satisfies WireLoose<TaskDetail>,
   bugsList: bugsList satisfies WireLoose<BugCard[]>,
   bugsWorkbenchPage: bugsWorkbenchPage satisfies WireLoose<BugWorkbenchPage>,
   projectsList: projectsList satisfies WireLoose<ProjectSummary[]>,
@@ -110,13 +113,6 @@ const satisfiesPins = {
   worktreeResolve: worktreeResolve satisfies WireLoose<WorktreeResolveResult>,
 }
 void satisfiesPins
-
-// 已知镜像漂移负样例：lib-api TaskDetail.container 必填 kind/title，而宿主出方（与采集）
-// container 仅 {slug}——本指令钉住该漂移在编译面可见；lib-api 镜像与宿主出方对齐后
-// 此指令失效（tsc 报 unused directive）应随对齐一并移除。
-// @ts-expect-error 已知镜像漂移：lib-api TaskDetail.container 必填 kind/title 而宿主出方（采集）仅 {slug}——对齐后本指令失效应移除
-const _mirrorDriftPin = tasksDetail satisfies WireLoose<TaskDetail>
-void _mirrorDriftPin
 
 // ── 键集对账引擎 ─────────────────────────────────────────────────────────────────
 
@@ -304,11 +300,11 @@ function reconcileDirsKeys(
 
 // ── 豁免登记（逐条带理由 + 机械反向自证；capture 重采集后应复核）────────────────
 
-/** Rule A 豁免（夹具键 capture 未携带——判别联合变体 / 客户端窄面镜像 / 镜像漂移已登记） */
+/** Rule A 豁免（夹具键 capture 未携带——判别联合变体 / 客户端窄面镜像） */
 const RULE_A_EXTRA_EXEMPT: Readonly<Record<string, readonly string[]>> = {
-  // capture 样本当日全为 spec 变体——roadmap 变体键为合法 DTO 变体（WorkbenchPendingDecisionDto）
+  // capture 样本当日全为 spec 变体——roadmap 变体键为合法 DTO 变体（SpecPendingDecisionDto）
   'specs.pendingDecisions': ['/roadmapSlug', '/roadmapTitle'],
-  // capture 单样本（首 slug spec）未挂里程碑——milestone 为 WorkbenchSpecDetailDto 合法可选键
+  // capture 单样本（首 slug spec）未挂里程碑——milestone 为 SpecDetailDto 合法可选键
   'specs.detail': [
     '/milestone',
     '/milestone/title',
@@ -317,8 +313,6 @@ const RULE_A_EXTRA_EXEMPT: Readonly<Record<string, readonly string[]>> = {
   ],
   // capture 样本当日 acAlignment 空集（对齐行随登记态变化）——夹具保留真实形态回归锚（三条未覆盖；路径级豁免覆盖子树键）
   'specs.milestoneDetail': ['/acAlignment'],
-  // 宿主出方 container 仅 {slug}；lib-api TaskDetail 镜像必填 kind/title（漂移已登记，镜像对齐后收窄）
-  'tasks.detail': ['/container/kind', '/container/title'],
 }
 
 /** Rule B 豁免（capture 携带键夹具不呈现——客户端窄面 DTO 不消费 / lib-api 镜像缺键） */
@@ -353,27 +347,23 @@ const RULE_B_CONSTANT_EXEMPT: Readonly<Record<string, readonly string[]>> = {
   'specs.docTree': ['/root/specSlug'],
   // WorkbenchSpecDetailDto 窄面不含 doc/transitions（宿主读面恒出——窄面外）
   'specs.detail': ['/doc', '/transitions'],
-  // lib-api TaskCard 镜像缺 containerSlug（宿主 TaskCard 恒出——漂移同 tasks.detail 族）；
-  // 键并集投影——集合内部分行携带的可选键（priority 972/1062、sourceTask 137/1062、
+  // tasks.list 镜像缺键豁免（containerSlug）已随 lib-api 镜像对齐收窄；键并集投影——
+  // 集合内部分行携带的可选键（priority 972/1062、sourceTask 137/1062、
   // acProgress/actualDurationMs completed 行携带），夹具窄行（WIRE_TASK 单行形态回归锚）不消费
   'tasks.list': [
-    '/containerSlug',
     '/priority',
     '/sourceTask',
     '/acProgress',
     '/actualDurationMs',
   ],
-  // lib-api TaskDetail/TaskRecordEntry 镜像缺 containerSlug/brief/scope/records 过程键（同族漂移）
+  // lib-api TaskDetail/TaskRecordEntry 镜像缺键豁免（containerSlug/brief/scope/loopSourced）
+  // 已随镜像对齐收窄；records 过程键为夹具窄行（WIRE_RECORD 单行形态回归锚）不消费
   'tasks.detail': [
-    '/containerSlug',
-    '/brief',
-    '/scope',
     '/records/fromStatus',
     '/records/toStatus',
     '/records/digest',
     '/records/sessionId',
     '/records/note',
-    '/records/loopSourced',
   ],
   // 客户端 face 类型仅 {id,name}——宿主 ProjectSummary 工作区/归档键窄面外
   'projects.list': ['/workspaceId', '/wsPath', '/archived'],

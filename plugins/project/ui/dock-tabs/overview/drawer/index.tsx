@@ -389,9 +389,9 @@ export function taskFailureInputOf(
   return {
     kind: 'task-failure',
     container: {
-      kind: detail.container.kind,
+      kind: detail.container.kind ?? 'proposal', // 宿主 RPC container 仅 {slug}——回退与缺席态同分支部词汇
       slug: detail.container.slug,
-      title: detail.container.title,
+      title: detail.container.title ?? detail.container.slug,
       ...(detail.container.summary !== undefined
         ? { summary: detail.container.summary }
         : {}),

@@ -128,6 +128,7 @@ describe('createWorkbenchReadFaces（信封解包 + 映射）', () => {
       taskStatus: 'pending',
       prerequisites: [],
       sessionCount: 0,
+      containerSlug: 'code-clean-m10-spec',
     }
     let captured: ListWireQuery | undefined
     installFace({

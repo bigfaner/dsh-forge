@@ -33,6 +33,7 @@ export function cardFixture(over: Partial<TaskCard> = {}): TaskCard {
       { slug: 'm2-pipeline', localId: '2.3', taskStatus: 'completed' },
     ],
     sessionCount: 2,
+    containerSlug: 'm2-pipeline',
     ...over,
   }
 }
