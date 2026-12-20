@@ -140,10 +140,21 @@ describe('to-tasks SKILL.md 快照契约', () => {
     expect(doc).toContain('local_id → 档位')
   })
 
-  it('收尾复核面包含档位（五个面：忠实度/判据矛盾/任务冲突/可执行性/档位）', () => {
-    expect(doc).toContain('复核的五个面')
+  it('收尾复核面包含档位与时序可满足性（六个面：忠实度/判据矛盾/任务冲突/可执行性/档位/时序可满足性）', () => {
+    expect(doc).toContain('复核的六个面')
     expect(doc).toContain('5. 档位——任务档位在 spec tiers 内')
-    expect(doc).toContain('其余四面照常')
+    expect(doc).toContain('6. 时序可满足性')
+    expect(doc).toContain('判据时序不可满足')
+    expect(doc).toContain('其余五面照常')
+  })
+
+  it('交付面矩阵在位（第三节规则 + 简报三行声明 + 自查清单第 11 条）', () => {
+    expect(doc).toContain('交付面矩阵（add_tasks 前必做）')
+    expect(doc).toContain('任一行「前序已改变」')
+    expect(doc).toContain('前序卡已落地：')
+    expect(doc).toContain('本卡新增面：')
+    expect(doc).toContain('本卡不重复验证：')
+    expect(doc).toContain('11. 交付面矩阵已填')
   })
 
   it('退役机制零残留（旧 facets 一词与旧词表取值零残留——SKILL.md 已全文改 tiers 六档词表；\n    历史 evidence_json 的 FACETS_KEY 读面容忍不在本文档范围）', () => {
