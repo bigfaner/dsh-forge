@@ -123,3 +123,81 @@ describe('audit-efficiency SKILL.md 快照契约', () => {
     })
   }
 })
+
+describe('audit-efficiency SKILL.md 目标 6：委派与自行 / 主会话复核', () => {
+  it('两条路径在位：审计可主会话直接做，也可委派通用子代理出初步结论、主会话复核后采信', () => {
+    expect(doc).toContain('## 六、委派与自行')
+    expect(doc).toContain('默认委派')
+    expect(doc).toContain('初步结论')
+    expect(doc).toContain('复核后采信')
+    expect(doc).toContain('通用子代理')
+    // 派发的执行会话结构性看不到审计工具，不得写成交付对象
+    expect(doc).not.toContain('派发的执行会话可自行调用')
+  })
+
+  it('委派指令模板第 1 项：审计对象（容器 slug 或会话 id 列表）', () => {
+    expect(doc).toContain('审计对象')
+    expect(doc).toContain('会话 id')
+    expect(doc).not.toContain('审计对象：主会话指定即可')
+  })
+
+  it('委派指令模板第 2 项：报告落点经目录解析，不得硬编码', () => {
+    expect(doc).toContain('报告落点')
+    expect(doc).toContain('目录解析')
+    expect(doc).not.toMatch(/[A-Za-z]:[\\/]/)
+  })
+
+  it('委派指令模板第 3 项：返回内容（六节报告落盘 + 回父会话摘要）', () => {
+    expect(doc).toContain('返回内容')
+    expect(doc).toContain('摘要')
+    expect(doc).not.toContain('返回内容：自行斟酌')
+  })
+
+  it('委派指令模板第 4 项：禁止事项（不改产品代码等）', () => {
+    expect(doc).toContain('禁止事项')
+    expect(doc).toContain('不改产品代码')
+    expect(doc).not.toContain('禁止事项：无')
+  })
+
+  it('子代理返回的每条结论附可复核的证据定位', () => {
+    expect(doc).toContain('每条结论')
+    expect(doc).toContain('证据定位')
+    expect(doc).not.toContain('结论无需附证据')
+  })
+
+  it('主会话复核动作一：抽检证据', () => {
+    expect(doc).toContain('## 七、主会话复核')
+    expect(doc).toContain('抽检')
+    expect(doc).not.toContain('抽检可省略')
+  })
+
+  it('主会话复核动作二：核对实测与推断标注', () => {
+    expect(doc).toContain('标注')
+    expect(doc).toContain('实测')
+    expect(doc).toContain('推断')
+    expect(doc).not.toContain('标注可信任不核对')
+  })
+
+  it('主会话复核动作三：按指标重算阈值判断', () => {
+    expect(doc).toContain('重算')
+    expect(doc).toContain('阈值')
+    expect(doc).not.toContain('重算可跳过')
+  })
+
+  it('复核不通过处置一：退回同一子代理重做', () => {
+    expect(doc).toContain('退回')
+    expect(doc).toContain('同一子代理')
+    expect(doc).not.toContain('退回其他会话')
+  })
+
+  it('复核不通过处置二：主会话可自行重审', () => {
+    expect(doc).toContain('自行重审')
+    expect(doc).not.toContain('不得自行重审')
+  })
+
+  it('呈报门：只有复核通过的结论才向用户呈报', () => {
+    expect(doc).toContain('复核通过')
+    expect(doc).toContain('呈报')
+    expect(doc).not.toContain('未复核也可呈报')
+  })
+})
