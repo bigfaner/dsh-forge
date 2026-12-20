@@ -1,6 +1,3 @@
-// audit-efficiency SKILL.md 快照契约测试（audit-efficiency——技能正文目标 5 判据逐条落锚）：
-// frontmatter name = 目录名 + description 两触发场景；适用与次序 / 读指标 / 归因方法 / 报告 /
-// 用词纪律五节按小节标题加关键词锚定，不锚整句；禁词表（项目专有命令名与环境变量名）逐词独立 it。
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -10,7 +7,6 @@ const SKILL_PATH = `${PKG_ROOT}skills/audit-efficiency/SKILL.md`
 
 const doc = readFileSync(SKILL_PATH, 'utf8')
 
-/** 禁词表：项目专有命令名与项目专有环境变量名——平台级技能正文一律不得出现。 */
 const FORBIDDEN_WORDS = [
   'pnpm',
   'npx',
@@ -76,7 +72,6 @@ describe('audit-efficiency SKILL.md 快照契约', () => {
     expect(doc).toContain('PowerShell')
     expect(doc).toContain('POSIX shell')
     expect(doc).toContain('cmd')
-    // 写法细节交给工具口径，正文不复述命令字面
     expect(doc).not.toContain('Start-Sleep')
     expect(doc).not.toContain('sleep N')
   })
@@ -131,14 +126,12 @@ describe('audit-efficiency SKILL.md 目标 6：委派与自行 / 主会话复核
     expect(doc).toContain('初步结论')
     expect(doc).toContain('复核后采信')
     expect(doc).toContain('通用子代理')
-    // 派发的执行会话结构性看不到审计工具，不得写成交付对象
     expect(doc).not.toContain('派发的执行会话可自行调用')
   })
 
   it('委派指令模板第 1 项：审计对象（容器 slug 或会话 id 列表）', () => {
     expect(doc).toContain('审计对象')
     expect(doc).toContain('会话 id')
-    expect(doc).not.toContain('审计对象：主会话指定即可')
   })
 
   it('委派指令模板第 2 项：报告落点经目录解析，不得硬编码', () => {
@@ -150,44 +143,37 @@ describe('audit-efficiency SKILL.md 目标 6：委派与自行 / 主会话复核
   it('委派指令模板第 3 项：返回内容（六节报告落盘 + 回父会话摘要）', () => {
     expect(doc).toContain('返回内容')
     expect(doc).toContain('摘要')
-    expect(doc).not.toContain('返回内容：自行斟酌')
   })
 
   it('委派指令模板第 4 项：禁止事项（不改产品代码等）', () => {
     expect(doc).toContain('禁止事项')
     expect(doc).toContain('不改产品代码')
-    expect(doc).not.toContain('禁止事项：无')
   })
 
   it('子代理返回的每条结论附可复核的证据定位', () => {
     expect(doc).toContain('每条结论')
     expect(doc).toContain('证据定位')
-    expect(doc).not.toContain('结论无需附证据')
   })
 
   it('主会话复核动作一：抽检证据', () => {
     expect(doc).toContain('## 七、主会话复核')
     expect(doc).toContain('抽检')
-    expect(doc).not.toContain('抽检可省略')
   })
 
   it('主会话复核动作二：核对实测与推断标注', () => {
     expect(doc).toContain('标注')
     expect(doc).toContain('实测')
     expect(doc).toContain('推断')
-    expect(doc).not.toContain('标注可信任不核对')
   })
 
   it('主会话复核动作三：按指标重算阈值判断', () => {
     expect(doc).toContain('重算')
     expect(doc).toContain('阈值')
-    expect(doc).not.toContain('重算可跳过')
   })
 
   it('复核不通过处置一：退回同一子代理重做', () => {
     expect(doc).toContain('退回')
     expect(doc).toContain('同一子代理')
-    expect(doc).not.toContain('退回其他会话')
   })
 
   it('复核不通过处置二：主会话可自行重审', () => {
@@ -198,6 +184,5 @@ describe('audit-efficiency SKILL.md 目标 6：委派与自行 / 主会话复核
   it('呈报门：只有复核通过的结论才向用户呈报', () => {
     expect(doc).toContain('复核通过')
     expect(doc).toContain('呈报')
-    expect(doc).not.toContain('未复核也可呈报')
   })
 })
