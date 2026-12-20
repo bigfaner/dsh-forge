@@ -467,6 +467,13 @@ export function assertNever(v: never) {}
     code: `// 处置按既有语义\nexport const localId = 'disc-${''}2'\n`,
     taskIdClean: true,
   },
+  {
+    // 负样例（R10 补面）：仓库根级受管文件里的编号注释同样被报——扫描面此前只列目录，
+    // 根级 vitest.config.ts 两处编号漏检（样例编号经插值拼出）
+    path: '_lintneg_taskid_root_level.ts',
+    code: `// 处置见 disc-${''}9\nexport const a = 1\n`,
+    taskId: ['[task-id-lint]'],
+  },
   // —— 超长函数面（lint-long-function）夹具：函数体由 genLongFnSource 程序化生成 ——
   {
     // 正样例：119 行函数不报（阈值 ≥120 才计）
@@ -721,7 +728,15 @@ export function assertNever(v: never) {}
 
 function sweep() {
   // 清扫可能的历史残留（前缀约定；.gitignore 亦兜底——含正样例 _lintpos_ 前缀）
-  // 遍历根 = scripts/ + plugins/ + tests/ + e2e/（M13b 2.2 扩根后样例也种在 tests/、e2e/ 下）
+  // 遍历根 = 仓库根级文件 + scripts/ + plugins/ + tests/ + e2e/（M13b 2.2 扩根后样例也种在 tests/、e2e/ 下）
+  for (const name of readdirSync(ROOT)) {
+    const p = join(ROOT, name)
+    if (
+      statSync(p).isFile() &&
+      (name.startsWith('_lintneg_') || name.startsWith('_lintpos_'))
+    )
+      rmSync(p, { force: true })
+  }
   for (const base of ['scripts', 'plugins', 'tests', 'e2e']) {
     const root = join(ROOT, base)
     if (!existsSync(root)) continue

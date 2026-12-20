@@ -51,11 +51,11 @@
       }
     },
     "lints/lint-selftest.mjs": {
-      "sha256": "d8b434902b77f32775683907d921811752c6edd00391d81f50ea26b1e3495fb9",
+      "sha256": "e939b682fefdd5cdefd4cdc18caa2600c3551553054a5b736dcb19d3e8f1908a",
       "approved": {
-        "question": "task-id-lint 负样例自证接入 lint:selftest：为何修改 lint-selftest.mjs？",
-        "answer": "同上条用户 2026-12-20 批准：新增 3 条夹具（两条带编号注释的负样例 _lintneg_taskid_localid/_lintneg_taskid_ledger，一条数据字面量正样例 _lintpos_taskid_clean）与对应断言块；样例编号经插值拼出（本文件自身也受该 lint 扫描）。",
-        "date": "2026-12-19"
+        "question": "task-id-lint 扫描面补根级文件：为何修改受保护的 lint-selftest.mjs？",
+        "answer": "同上条用户 2026-12-20 批准：新增根级负样例夹具 _lintneg_taskid_root_level.ts（编号经插值拼出）断言「根级文件里的编号注释会被报」，sweep 扩根级文件清扫。",
+        "date": "2026-12-20"
       }
     },
     "lints/lint-shell-spawn.mjs": {
@@ -155,11 +155,11 @@
       }
     },
     "lints/lint-comment-task-id.mjs": {
-      "sha256": "fb3274ce25f807ade8c3cca041b3272ac6719ded93f581200b92d6f03d18cb5c",
+      "sha256": "4442d97b1a36d460b92464e1b4e081a634c898cb05b836596e345a15a36db6a7",
       "approved": {
-        "question": "新增 lints/lint-comment-task-id.mjs：拦截注释里的任务号/排查编号（disc-N/fix-N/N-x/C-x/E-x/台账与 bug 编号），为何新增受保护 lint 文件？",
-        "answer": "用户 2026-12-20 经 ask_user_question 批准新增（受保护文件改动）：注释里写任务号/排查编号已两次复发（R6 清过一次、性能批又新引入），AGENTS §1.11 同类错误复发即沉淀机械拦截；oxlint/eslint 生态无现成规则（注释文本 + 项目词表形态无法表达），自写 lint 进 lints/ 并接入根 lint 链，负样例自证接入 lint:selftest。",
-        "date": "2026-12-19"
+        "question": "R10 评审阻塞项：扫描面漏掉仓库根级受管文件（vitest.config.ts 两处编号漏检），为何修改受保护的 lint-comment-task-id.mjs？",
+        "answer": "用户 2026-12-20 批准范围（新增该 lint 的同一批准）内的扫描面修正：新增 walkRootFiles 扫仓库根级按 EXTS 过滤的受管文件，目录面不变；修前对 vitest.config.ts 报出 :182 fix-8 / :315 fix-12 两处，随后清零（留痕 before-red-root-level.log）。",
+        "date": "2026-12-20"
       }
     }
   }

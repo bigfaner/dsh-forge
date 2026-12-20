@@ -179,7 +179,7 @@ export default defineConfig({
           include: ['tests/knowledge/**/*.test.ts'],
         },
       },
-      // forge 组合器旅程池（plugin-forge-combo fix-8——tests/forge 旅程支持层单测：
+      // forge 组合器旅程池（plugin-forge-combo——tests/forge 旅程支持层单测：
       // CT-NPM-03 零缺席判据正反自证；真机 spec 归 Playwright desktop-journeys 池）
       {
         test: {
@@ -312,7 +312,7 @@ export default defineConfig({
         },
       },
       // super-composer 插件包（纯 client 包——client bundle 装载契约守卫 + 全屏感知纯逻辑单测；
-      // fix-12 复制件消费官方 primitives——css 副产物走 vite 转换管道（inline，
+      // 复制件消费官方 primitives——css 副产物走 vite 转换管道（inline，
       // git-worktree 判例同构））
       {
         test: {

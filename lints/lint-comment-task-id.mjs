@@ -96,17 +96,33 @@ function* walk(dir) {
   }
 }
 
+/** 仓库根级受管文件（R10 评审补面：vitest.config.ts 等根级配置文件此前漏检） */
+function* walkRootFiles() {
+  let entries
+  try {
+    entries = readdirSync(ROOT, { withFileTypes: true })
+  } catch {
+    return
+  }
+  for (const entry of entries) {
+    if (entry.isFile() && EXTS.has(extname(entry.name)))
+      yield join(ROOT, entry.name)
+  }
+}
+
 function main() {
   const ts = loadTs()
   const errors = []
   let scanned = 0
+  const scanFile = (p) => {
+    if (basename(p) === SELF) return // 规则源码自身含规则文本
+    scanned++
+    const rel = relative(ROOT, p).replaceAll('\\', '/')
+    errors.push(...commentTaskIdViolations(rel, readFileSync(p, 'utf8'), ts))
+  }
+  for (const p of walkRootFiles()) scanFile(p)
   for (const dir of SCAN_DIRS) {
-    for (const p of walk(join(ROOT, dir))) {
-      if (basename(p) === SELF) continue // 规则源码自身含规则文本
-      scanned++
-      const rel = relative(ROOT, p).replaceAll('\\', '/')
-      errors.push(...commentTaskIdViolations(rel, readFileSync(p, 'utf8'), ts))
-    }
+    for (const p of walk(join(ROOT, dir))) scanFile(p)
   }
   if (errors.length > 0) {
     console.error(`${TAG} ${errors.length} 处违规：`)
