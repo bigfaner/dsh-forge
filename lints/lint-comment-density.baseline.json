@@ -629,7 +629,7 @@
     "plugins/project/ui/add-project/directorybrowser.test.tsx": 6,
     "plugins/project/ui/add-project/directorybrowser.tsx": 37,
     "plugins/project/ui/add-project/flow-actions.test.ts": 15,
-    "plugins/project/ui/add-project/flow-actions.ts": 54,
+    "plugins/project/ui/add-project/flow-actions.ts": 53,
     "plugins/project/ui/add-project/flow-model.test.ts": 10,
     "plugins/project/ui/add-project/flow-model.ts": 70,
     "plugins/project/ui/add-project/flow-open.test.ts": 3,

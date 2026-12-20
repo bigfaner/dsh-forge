@@ -1,17 +1,13 @@
-// 添加项目流程动作装配（定位：业务——组装  交互转移面：依赖注入纯函数，
-// renderToStaticMarkup 面测不了的状态转移在此单测——form-actions 同形制）。
-// 语义锚：取消 = 安全边界（Hard Rules）——requestClose/cancel 只在取消点窗口内产 finish
-// 通知，任何路径都不触达 register；确认执行一次性（beginExecute form 相位守卫——双发
-// 第二击、取消点误触、终态重入全部拦截）；register 同步抛经 Promise 归一异步落失败相位
-// （不炸流程壳）。段一原生选取（官方 __DSH_DIRECTORY_PICKER__ 桥主路径）——
-// 在途态防双开对话框 + 取消零副作用 + canonical 对账（listDir 口径）+ 迟到结果守卫。
-// 入口直达编排收口动作面 open()——桥在场冷启（项目树「＋」/ hero CTA 经
-// openAddProjectFlow 缝）直入 native-pick 在途（模态不出场），收场 reveal 通知开模态。
+// 添加项目流程动作装配（定位：业务——renderToStaticMarkup 面测不了的状态转移在此
+// 单测，form-actions 同形制）。语义锚：取消 = 安全边界——任何路径不触达 register；
+// 确认执行一次性；原生选取在途防双开 + canonical 对账 + 迟到结果守卫；入口 open()
+// 直达编排（桥在场冷启直入 native-pick，收场 reveal 开模态）。
 import type {
   RegisterProjectInput,
   RegisterResult,
 } from '@dsh-forge/lib-api/dto/project'
-import { createForgeRpcClient } from '../rpc.js'
+import type { Context } from '@deepseek-ai/cordis'
+import { createForgeRpcClient, forgeDiagEmit } from '../rpc.js'
 import { selectionOf, type BrowserSelection } from './browser-model.js'
 import type { DirSource } from './dir-source.js'
 import { EMPTY_REGISTERED, type NativePickSource } from './dir-picker.js'
@@ -36,6 +32,82 @@ export type RegisterSource = (
 
 export type WorkspaceRegisterSource = (path: string) => Promise<void>
 
+/** 官方工作台会话开户面（desktopWorkbenches.ensureSession——folder 显式传参，归属 host 单点保证） */
+export type StartSessionFace = (folder: string) => Promise<void>
+
+/** 会话开户面现查源（消费点现查永不缓存；缺席 = undefined，成功面零变化） */
+export type StartSessionSource = () => StartSessionFace | undefined
+
+export interface StartSessionOutcome {
+  readonly started: boolean
+  readonly error: string | null
+}
+
+export async function startProjectSession(
+  source: StartSessionSource,
+  folder: string,
+): Promise<StartSessionOutcome> {
+  let face: StartSessionFace | undefined
+  try {
+    face = source()
+  } catch {
+    face = undefined
+  }
+  if (face === undefined) {
+    return { started: false, error: '会话创建入口不可用（工作台服务缺席）' }
+  }
+  try {
+    await face(folder)
+    return { started: true, error: null }
+  } catch (cause) {
+    return {
+      started: false,
+      error: cause instanceof Error ? cause.message : String(cause),
+    }
+  }
+}
+
+/** desktopWorkbenches 窄消费切片（Desktop 私有分发包无类型源——返回值弃置，只取完成时点） */
+interface DesktopWorkbenchesProbe {
+  readonly ensureSession?: (args: {
+    readonly folder: string
+  }) => PromiseLike<void>
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    desktopWorkbenches?: DesktopWorkbenchesProbe | undefined
+  }
+}
+
+/** 官方会话开户面现查源（ctx 闭包每次现查；ensureSession 失败 diag 留痕后上抛） */
+export function officialStartSessionSourceOf(ctx: Context): StartSessionSource {
+  return () => {
+    let service: DesktopWorkbenchesProbe | undefined
+    try {
+      service = ctx.get('desktopWorkbenches')
+    } catch {
+      return undefined
+    }
+    const ensureSession = service?.ensureSession
+    if (typeof ensureSession !== 'function' || service === undefined) {
+      return undefined
+    }
+    return async (folder: string): Promise<void> => {
+      try {
+        await ensureSession.call(service, { folder })
+      } catch (cause) {
+        forgeDiagEmit(
+          `[add-project] ensureSession 失败（folder=${folder}）：${
+            cause instanceof Error ? cause.message : String(cause)
+          }`,
+        )
+        throw cause
+      }
+    }
+  }
+}
+
 /**
  * 缺省注册源真身：preload RPC 面（forge:projects/register）。client 构造延迟到调用点——
  * preload 缺席（非 Electron 载体）由 confirm 的 Promise 归一收敛为失败相位，不炸壳。
@@ -44,8 +116,7 @@ export function rpcRegisterSource(): RegisterSource {
   return (input) => createForgeRpcClient().projects.register(input)
 }
 
-/** 动作依赖（React setState 同形注入——测试替身直落内存） */
-export interface FlowActionsDeps {
+/** 动作依赖（React setState 同形注入——测试替身直落内存） */ export interface FlowActionsDeps {
   readonly register: RegisterSource
   readonly registerWorkspace?: WorkspaceRegisterSource | undefined
   /** 流程态写（函数式更新） */

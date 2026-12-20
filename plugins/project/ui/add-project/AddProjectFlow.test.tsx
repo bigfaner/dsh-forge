@@ -12,6 +12,7 @@ import type {
   RegisterResult,
 } from '@dsh-forge/lib-api/dto/project'
 import type { BrowserSelection } from './browser-model.js'
+import type { StartSessionSource } from './flow-actions.js'
 import {
   AddProjectFlow,
   DEFAULT_SUCCESS_AUTOCLOSE_MS,
@@ -348,5 +349,30 @@ describe('模态壳（AddProjectFlow：关闭态静态面）', () => {
       />,
     )
     expect(markup).toBe('')
+  })
+})
+
+describe('成功态「在此项目开始对话」动作（startSessionSource 注入面）', () => {
+  const source: StartSessionSource = () => async () => {}
+
+  it('源在场：成功面渲染动作锚 + 按钮文案（含「该目录已注册」分支——attachedToExisting 同径）', () => {
+    const fresh = view(AT_SUCCESS(), { startSessionSource: source })
+    expect(fresh).toContain('data-dswf-ap-start')
+    expect(fresh).toContain('在此项目开始对话')
+    const attached = view(
+      stateAt((s) =>
+        finishExecute(
+          beginExecute(selectDirectory(s, SELECTION), INPUT) as FlowState,
+          { ...RESULT, attachedToExisting: true },
+        ),
+      ),
+      { startSessionSource: source },
+    )
+    expect(attached).toContain('data-dswf-ap-start')
+    expect(attached).toContain('在此项目开始对话')
+  })
+
+  it('源缺席：现行成功面零变化（无动作锚——fail-soft 装配面）', () => {
+    expect(view(AT_SUCCESS())).not.toContain('data-dswf-ap-start')
   })
 })

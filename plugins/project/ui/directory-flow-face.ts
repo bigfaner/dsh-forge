@@ -18,6 +18,10 @@ import type { Translate } from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { createForgeRpcClient, type RpcClientFactory } from './rpc.js'
 import {
+  officialStartSessionSourceOf,
+  type StartSessionSource,
+} from './add-project/flow-actions.js'
+import {
   registerKeyedSection,
   type SectionSlotsFace,
 } from '@dsh-forge/lib-ui/keyed-section-component'
@@ -39,6 +43,7 @@ export interface DirectoryFlowOwnerProps {
   t: Translate
   deps: AttachDeps
   channels: NativeChannelsSource
+  startSessionSource: StartSessionSource
 }
 
 /** 注册面诊断（registered = 实际落座面；e2e/排障锚——hero-picker-face 同型） */
@@ -129,10 +134,16 @@ export function registerDirectoryFlowFace(
         return undefined
       }
     }
+    const startSessionSource = officialStartSessionSourceOf(ctx)
     const dispose = registerKeyedSection(slots, {
       slot: DIRECTORY_FLOW_SLOT,
       priority: DIRECTORY_FLOW_SHADOW_PRIORITY,
-      inject: (): DirectoryFlowOwnerProps => ({ t, deps, channels }),
+      inject: (): DirectoryFlowOwnerProps => ({
+        t,
+        deps,
+        channels,
+        startSessionSource,
+      }),
       component: DirectoryFlowSeam,
     })
     if (dispose !== undefined) registered.push(DIRECTORY_FLOW_SLOT)

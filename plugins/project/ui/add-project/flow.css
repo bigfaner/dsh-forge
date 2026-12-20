@@ -145,3 +145,24 @@
   font: var(--dsw-font-xs-13);
   color: var(--dsw-alias-label-error);
 }
+
+/* ── 成功态「在此项目开始对话」动作块（desktopWorkbenches.ensureSession 官方
+ * 开户径——按钮 + 归属说明；失败可重试错误行同 np-error 口径） ── */
+.dswf-ap-start {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  gap: var(--dsw-font-xs-13-line-height);
+  padding: 4px 0;
+}
+
+.dswf-ap-start-btn {
+  flex: none;
+}
+
+.dswf-ap-start-error {
+  margin: 0;
+  font: var(--dsw-font-xs-13);
+  color: var(--dsw-alias-label-error);
+}

@@ -56,6 +56,7 @@ import {
 } from '../add-project/dir-picker.js'
 import { rpcDirSource, type DirSource } from '../add-project/dir-source.js'
 import { flowActions } from '../add-project/flow-actions.js'
+import type { StartSessionSource } from '../add-project/flow-actions.js'
 import {
   beginExecute,
   failExecute,
@@ -103,6 +104,7 @@ export interface DirectoryFlowSeamProps extends DirectoryFlowOwnerProps {
   readonly channels?: NativeChannelsSource
   /** 初始流程态（缺省 initialFlowState；测试缝——busy 禁用面直接落 form 相位断言）。 */
   readonly initialFlow?: FlowState
+  readonly startSessionSource?: StartSessionSource
 }
 
 /** 成功反馈自动关闭时序缺省（AddProjectFlow 同值——反馈呈现窗口）。 */
@@ -376,18 +378,22 @@ function usePickFailureReport({
   }, [flow])
 }
 
-// 注册成功自动关闭钩子（AddProjectFlow  同径）
+// 注册成功自动关闭钩子（AddProjectFlow  同径；开户面在场 = 不自动关闭）
 function useSuccessAutoclose(
   flow: FlowState,
   setSession: (s: boolean) => void,
+  startSessionSource?: StartSessionSource,
 ): void {
   useEffect(() => {
     if (flow.phase !== 'success') return
+    try {
+      if (startSessionSource?.() !== undefined) return
+    } catch {}
     const timer = setTimeout(() => setSession(false), SUCCESS_AUTOCLOSE_MS)
     return () => {
       clearTimeout(timer)
     }
-  }, [flow])
+  }, [flow, startSessionSource])
 }
 
 // 提交执行链（① onPicked 回呼官方 createWorkspace；② attach 等官方落地后 register 归并；放弃 → 零注册）
@@ -481,6 +487,7 @@ function useSeamOutcome({
   latest,
   pickFailureReportedRef,
   setSession,
+  startSessionSource,
 }: {
   readonly directPickRef: { current: boolean }
   readonly flow: FlowState
@@ -488,6 +495,7 @@ function useSeamOutcome({
   readonly latest: { current: SeamLatest }
   readonly pickFailureReportedRef: { current: boolean }
   readonly setSession: (session: boolean) => void
+  readonly startSessionSource?: StartSessionSource
 }): void {
   useDirectPickCancel({
     directPickRef,
@@ -501,7 +509,7 @@ function useSeamOutcome({
     setSession,
     onError: (m) => latest.current.onError(m),
   })
-  useSuccessAutoclose(flow, setSession)
+  useSuccessAutoclose(flow, setSession, startSessionSource)
 }
 
 /** 缝 Modal 壳（结构拆分抽出——Modal chrome + AddProjectFlowView 装配 + busy 等待指示） */
@@ -515,6 +523,7 @@ function SeamModal({
   actions,
   handleSubmit,
   handleClose,
+  startSessionSource,
   t,
 }: {
   readonly session: boolean
@@ -526,6 +535,7 @@ function SeamModal({
   readonly actions: ReturnType<typeof flowActions>
   readonly handleSubmit: (input: RegisterProjectInput) => void
   readonly handleClose: () => void
+  readonly startSessionSource?: StartSessionSource
   readonly t: Translate
 }): ReactNode {
   return (
@@ -551,6 +561,7 @@ function SeamModal({
         onSubmit={handleSubmit}
         onDismissFailure={handleClose}
         commitDisabled={busy}
+        startSessionSource={startSessionSource}
       />
       {busy ? (
         <p className="dswf-ap-note" role="status" data-dswf-df-busy>
@@ -581,6 +592,7 @@ export function DirectoryFlowSeam({
   nativePicker,
   channels,
   initialFlow,
+  startSessionSource,
 }: DirectoryFlowSeamProps): ReactNode | null {
   // 最新 props ref（attach/settle 回调读最新 owner handler——官方 flow outcome ref 同形）
   const latest = useRef<SeamLatest>({ onPicked, onCancel, onError, busy, deps })
@@ -637,6 +649,7 @@ export function DirectoryFlowSeam({
     latest,
     pickFailureReportedRef,
     setSession,
+    startSessionSource,
   })
 
   // 关闭 ≡ 取消（B6a）：非 busy 关闭 = 放弃等待 + onCancel()；busy=true ignore（官方
@@ -672,6 +685,7 @@ export function DirectoryFlowSeam({
       actions={actions}
       handleSubmit={handleSubmit}
       handleClose={handleClose}
+      startSessionSource={startSessionSource}
       t={t}
     />
   )

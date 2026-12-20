@@ -16,9 +16,11 @@ import { RpcClientError } from '../rpc.js'
 import type { BrowserSelection } from './browser-model.js'
 import {
   flowActions,
+  startProjectSession,
   type FlowActions,
   type FlowActionsDeps,
   type RegisterSource,
+  type StartSessionSource,
   type WorkspaceRegisterSource,
 } from './flow-actions.js'
 import type { DirSource } from './dir-source.js'
@@ -688,5 +690,52 @@ describe('确认成功后官方工作区缝（注册 ≠ 打开工作区）', ()
     await advanceUntil(() => h.state.phase === 'success')
     expect(h.state.phase).toBe('success')
     expect(h.state.workspaceRegisterError).toBeNull()
+  })
+})
+
+describe('startProjectSession（成功态「在此项目开始对话」动作面）', () => {
+  it('face 在场：消费点现查并以显式 folder 调用官方开户面（ensureSession——AGENTS 3.4 显式传参）', async () => {
+    const calls: string[] = []
+    let probes = 0
+    const source: StartSessionSource = () => {
+      probes += 1 // 消费点现查：每次动作调用都重新求值，不缓存
+      return async (folder) => {
+        calls.push(folder)
+      }
+    }
+    const outcome = await startProjectSession(source, 'Z:\\marry')
+    expect(outcome).toEqual({ started: true, error: null })
+    expect(calls).toEqual(['Z:\\marry'])
+    expect(probes).toBe(1)
+  })
+
+  it('face 缺席（服务不在场）：零动作不可用结果——不抛错', async () => {
+    const outcome = await startProjectSession(() => undefined, 'Z:\\marry')
+    expect(outcome.started).toBe(false)
+    expect(outcome.error).not.toBeNull()
+  })
+
+  it('face 抛错：错误归一为文案（创建失败保留可重试——源未被消费方缓存）', async () => {
+    let fail = true
+    const calls: string[] = []
+    const source: StartSessionSource = () => async (folder) => {
+      calls.push(folder)
+      if (fail) throw new Error('ensureSession failed: transport down')
+    }
+    const first = await startProjectSession(source, 'Z:\\marry')
+    expect(first.started).toBe(false)
+    expect(first.error).toBe('ensureSession failed: transport down')
+    fail = false // 重试径：同一 source 再次现查后成功
+    const retry = await startProjectSession(source, 'Z:\\marry')
+    expect(retry).toEqual({ started: true, error: null })
+    expect(calls).toEqual(['Z:\\marry', 'Z:\\marry'])
+  })
+
+  it('source 现查自身抛错：按缺席归一（fail-soft 不炸流程壳）', async () => {
+    const outcome = await startProjectSession(() => {
+      throw new Error('ctx gone')
+    }, 'Z:\\marry')
+    expect(outcome.started).toBe(false)
+    expect(outcome.error).not.toBeNull()
   })
 })

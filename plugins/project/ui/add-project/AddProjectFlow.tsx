@@ -38,7 +38,9 @@ import { rpcDirSource, type DirSource } from './dir-source.js'
 import {
   flowActions,
   rpcRegisterSource,
+  startProjectSession,
   type RegisterSource,
+  type StartSessionSource,
   type WorkspaceRegisterSource,
 } from './flow-actions.js'
 import { rpcWorkspaceRegisterSource } from './workspace-register-source.js'
@@ -108,6 +110,7 @@ export interface AddProjectFlowViewProps {
   readonly commitDisabled?: boolean
   /** 失败反馈关闭（dismiss——事后关闭非取消） */
   readonly onDismissFailure?: () => void
+  readonly startSessionSource?: StartSessionSource
 }
 
 /** 段一原生选取面板（桥在场主路径——系统 OS 目录对话框；桥缺席由装配回退 DirectoryBrowser） */
@@ -177,18 +180,41 @@ function ExecutingPanel(): ReactNode {
   )
 }
 
-/** 成功反馈面板（反馈呈现 + 自动关闭说明；左栏项目/会话列表由刷新锚自动出现） */
+/** 成功反馈面板（反馈呈现 + 「在此项目开始对话」动作 + 失败可重试；源缺席 = 现行形态） */
 function SuccessPanel({
   input,
   result,
   workspaceRegisterError,
+  startSessionSource,
   onDismiss,
 }: {
   input: RegisterProjectInput | null
   result: RegisterResult | null
   workspaceRegisterError: string | null
+  startSessionSource?: StartSessionSource
   onDismiss?: () => void
 }): ReactNode {
+  const [starting, setStarting] = useState(false)
+  const [startError, setStartError] = useState<string | null>(null)
+  const folder = input?.workspaceDir
+  const canStart =
+    startSessionSource !== undefined &&
+    folder !== undefined &&
+    folder !== '' &&
+    result !== null
+  const onStart = (): void => {
+    if (!canStart || starting || folder === undefined) return
+    setStarting(true)
+    setStartError(null)
+    void startProjectSession(startSessionSource, folder).then((outcome) => {
+      setStarting(false)
+      if (outcome.started) {
+        onDismiss?.()
+        return
+      }
+      setStartError(outcome.error)
+    })
+  }
   return (
     <div className="dswf-ap-feedback" data-dswf-ap="success" role="status">
       <div className="dswf-ap-feedback-head">
@@ -197,8 +223,36 @@ function SuccessPanel({
       </div>
       <p className="dswf-ap-note">
         {result?.attachedToExisting ? '已挂接既有工作区。' : '已创建新工作区。'}
-        左栏将出现项目与会话列表，窗口即将自动关闭。
+        {canStart
+          ? '左栏将出现该项目。'
+          : '左栏将出现项目与会话列表，窗口即将自动关闭。'}
       </p>
+      {canStart ? (
+        <div className="dswf-ap-start" data-dswf-ap-start>
+          <Button
+            variant="primary"
+            size="md"
+            className="dswf-ap-start-btn"
+            data-dswf-ap-start-btn
+            disabled={starting}
+            onClick={starting ? undefined : onStart}
+          >
+            {starting ? '正在创建会话…' : '在此项目开始对话'}
+          </Button>
+          <p className="dswf-ap-note">
+            会话将归属 Forge 工作台并关联该项目工作区（官方机械自动绑定）。
+          </p>
+        </div>
+      ) : null}
+      {startError === null ? null : (
+        <p
+          className="dswf-ap-start-error"
+          role="alert"
+          data-dswf-ap-start-error
+        >
+          会话创建失败：{startError}（可重试）
+        </p>
+      )}
       {workspaceRegisterError === null ? null : (
         <div
           className="dswf-ap-wsreg-fail"
@@ -275,6 +329,7 @@ export function AddProjectFlowView({
   onSubmit,
   commitDisabled = false,
   onDismissFailure,
+  startSessionSource,
 }: AddProjectFlowViewProps): ReactNode {
   const { phase, selection } = state
   // 表单挂载判据（flow-model 纯函数抽出）：form / repick / native-pick（repick
@@ -349,6 +404,7 @@ export function AddProjectFlowView({
           input={state.input}
           result={state.result}
           workspaceRegisterError={state.workspaceRegisterError}
+          startSessionSource={startSessionSource}
           onDismiss={onDismissFailure}
         />
       ) : null}
@@ -382,6 +438,7 @@ export interface AddProjectFlowProps {
    * 现行形态（注册后不开户，零行为差异——fail-soft 装配面）。
    */
   readonly openRegisteredWorkspace?: (workspaceId: string) => void
+  readonly startSessionSource?: StartSessionSource
   /** 流程收场通知（取消干净退出 / 失败关闭 / 成功自动关闭同径） */
   readonly onClose?: () => void
 }
@@ -524,6 +581,7 @@ export function AddProjectFlow({
   successAutoCloseMs = DEFAULT_SUCCESS_AUTOCLOSE_MS,
   onRegistered,
   openRegisteredWorkspace,
+  startSessionSource,
   onClose,
 }: AddProjectFlowProps): ReactNode {
   const {
@@ -551,6 +609,8 @@ export function AddProjectFlow({
   // 重入不重复开户；面缺席 = 不开户零行为差异）
   const openRegisteredWorkspaceRef = useRef(openRegisteredWorkspace)
   openRegisteredWorkspaceRef.current = openRegisteredWorkspace
+  const startSessionSourceRef = useRef(startSessionSource)
+  startSessionSourceRef.current = startSessionSource
   const openedWorkspaceRef = useRef<string | undefined>(undefined)
 
   // 打开缝发布（mount 发布 / unmount 撤销——flow-open 单测覆盖时序面）
@@ -575,6 +635,9 @@ export function AddProjectFlow({
       openedWorkspaceRef.current = workspaceId
       openRegisteredWorkspaceRef.current?.(workspaceId)
     }
+    try {
+      if (startSessionSourceRef.current?.() !== undefined) return // 开户面在场：不自动关闭（动作呈现窗）
+    } catch {}
     const timer = setTimeout(finish, successAutoCloseMs)
     return () => {
       clearTimeout(timer)
@@ -599,6 +662,7 @@ export function AddProjectFlow({
         onBack={actions.back}
         onSubmit={actions.confirm}
         onDismissFailure={actions.requestClose}
+        startSessionSource={startSessionSourceRef.current}
       />
     </Modal>
   )
