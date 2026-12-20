@@ -54,7 +54,7 @@ describe('to-tasks SKILL.md 快照契约', () => {
     expect(doc).toContain('## 三、拆解规则')
     expect(doc).toContain('## 四、收尾模板')
     expect(doc).toContain('## 五、判例检索提示')
-    expect(doc).toContain('## 六、收尾复核（建卡后、派发前）')
+    expect(doc).toContain('## 六、收尾复核（建任务后、派发前）')
     expect(doc).toContain('## 七、自查清单')
   })
 
@@ -98,14 +98,14 @@ describe('to-tasks SKILL.md 快照契约', () => {
     expect(doc).toContain('复审一轮')
   })
 
-  it('拆解粒度上限在位（判据 >3 条或 scope 跨 ≥4 个互不相关目录；自查清单含粒度检查条目）', () => {
-    expect(doc).toContain('粒度过大上限')
-    expect(doc).toContain('>3 条')
+  it('拆解粒度信号在位（scope 跨 ≥4 目录 / AC >3 条按交付单元复核 / 禁为摊薄质量门成本并卡；自查清单含粒度检查条目）', () => {
+    expect(doc).toContain('粒度过大信号')
+    expect(doc).toContain('>3 条时复核各条是否同属一个交付单元')
     expect(doc).toContain('≥4 个互不相关的目录')
-    expect(doc).toContain('建议再拆')
     expect(doc).toContain('自行斟酌')
+    expect(doc).toContain('不得为摊薄质量门成本')
     // 自查清单粒度条目
-    expect(doc).toContain('9. 粒度：对照第三节上限逐任务检查')
+    expect(doc).toContain('9. 粒度：对照第三节粒度过大信号')
   })
 
   it('实机取证类任务的环境前置在位（版本下限含实现提交时点对照 / 入口来源 / 隔离要求；自查清单第 10 条）', () => {
@@ -148,13 +148,21 @@ describe('to-tasks SKILL.md 快照契约', () => {
     expect(doc).toContain('其余五面照常')
   })
 
-  it('交付面矩阵在位（第三节规则 + 简报三行声明 + 自查清单第 11 条）', () => {
+  it('交付面矩阵在位（术语节 + 流程图 + 计划态矩阵 + 简报四行 + 质量门范围 + CONVENTIONS + 自查第 11 条）', () => {
+    expect(doc).toContain('**交付面**：判据比对时所参照的可观测层')
+    expect(doc).toContain('```mermaid')
     expect(doc).toContain('交付面矩阵（add_tasks 前必做）')
-    expect(doc).toContain('任一行「前序已改变」')
-    expect(doc).toContain('前序卡已落地：')
-    expect(doc).toContain('本卡新增面：')
-    expect(doc).toContain('本卡不重复验证：')
+    expect(doc).toContain('计划态')
+    expect(doc).toContain('任一行「前序将改变」')
+    expect(doc).toContain('数值阈值，其依据的实测须覆盖前序全部交付后的状态')
+    expect(doc).toContain('前序任务将交付：')
+    expect(doc).toContain('本任务新增面：')
+    expect(doc).toContain('不重复验证：')
+    expect(doc).toContain('质量门范围：<按改动面收窄到的模块或目录>')
+    expect(doc).toContain('全量门禁只属整批收口或合并点')
+    expect(doc).toContain('`CONVENTIONS=<工作区约定文档路径#小节锚>`')
     expect(doc).toContain('11. 交付面矩阵已填')
+    expect(doc).toContain('复核的六个面（定义以 `task-reviewer` 档案为正本')
   })
 
   it('退役机制零残留（旧 facets 一词与旧词表取值零残留——SKILL.md 已全文改 tiers 六档词表；\n    历史 evidence_json 的 FACETS_KEY 读面容忍不在本文档范围）', () => {
