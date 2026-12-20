@@ -41,6 +41,7 @@ import { listDistinctProjectKeys } from '../domain/tasks/query.js'
 import { decodeJson } from '../domain/tasks/json-decode.js'
 import { renderWorkerContext } from '../domain/tasks/worker-context.js'
 import { taskLogsDirOf } from '../domain/tasks/task-logs-dir.js'
+import { createGateRerunVerifier } from '../tools/gate-rerun.js'
 import {
   createTasksService,
   type TasksService,
@@ -507,6 +508,13 @@ function createResidentServices(
     ...(config.resolveExpertProfile !== undefined
       ? { resolveExpertProfile: config.resolveExpertProfile }
       : {}),
+    // 结算质量门复跑核验缝（缺口五——声明 gate.test=true 时循环侧定向复跑不可伪造）
+    verifyGateClaim: createGateRerunVerifier({
+      resolveCheckoutRoot: async (projectKey: string) =>
+        (await config.resolveWsPathAsync?.(projectKey)) ??
+        (resolveWsPath(projectKey) || undefined),
+      onDiag: diag === undefined ? undefined : (payload) => diag(`[gate-rerun] ${payload.message}`, payload.level),
+    }),
     // worker 任务目录锚点节（缺省真身接线；显式注入优先）
     ...(config.resolveWorkerContext !== undefined
       ? { resolveWorkerContext: config.resolveWorkerContext }

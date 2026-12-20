@@ -146,6 +146,8 @@ export interface TasksServiceDeps {
     | readonly BugRecurrenceCandidate[]
   /** 诊断发射缝（降级径留痕透传动词面；缺席 = 装配方按级兜底） */
   readonly onDiag?: (payload: Omit<DiagEventPayload, 'process'>) => void
+  /** 结算质量门复跑核验缝（缺口五——透传动词面；缺席 = 机制未装配跳过） */
+  readonly verifyGateClaim?: TasksVerbDeps['verifyGateClaim']
 }
 
 /** 复核动词单条结论（判据/met/evidence 必填；sources = 吸收的 worker 结算项原文——spec §2.3） */
@@ -495,6 +497,9 @@ function buildTasksVerbDeps(deps: TasksServiceDeps): TasksVerbDeps {
       ? { findRecurrenceCandidates: deps.findRecurrenceCandidates }
       : {}),
     ...(deps.onDiag !== undefined ? { onDiag: deps.onDiag } : {}),
+    ...(deps.verifyGateClaim !== undefined
+      ? { verifyGateClaim: deps.verifyGateClaim }
+      : {}),
     ...(deps.resolveWsPathAsync !== undefined
       ? { resolveWsPathAsync: deps.resolveWsPathAsync }
       : {}),

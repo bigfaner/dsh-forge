@@ -768,6 +768,28 @@ export class SpecGateUnmetError extends Error {
   }
 }
 
+/** ERR_GATE_RERUN_MISMATCH（结算门复跑——声明 test 全绿与循环侧复跑实测不符） */
+export interface GateRerunMismatchData {
+  /** 复跑失败摘录诊断（vitest 输出尾段——拒写留痕面） */
+  readonly message: string
+}
+
+export class GateRerunMismatchError extends Error {
+  readonly code = 'ERR_GATE_RERUN_MISMATCH' as const
+  readonly data: GateRerunMismatchData
+
+  constructor(data: GateRerunMismatchData) {
+    super(
+      `结算质量门声明与复跑实测不符（submitTask 拒写——零落库）：` +
+        `worker 声明 gate.test=true，循环侧复跑声明的证据测试路径实测非绿。\n` +
+        `复跑失败摘录：\n${data.message}\n` +
+        `——修红后携带 gate.test=true 重新结算，或以 result=blocked 如实上报`,
+    )
+    this.name = 'GateRerunMismatchError'
+    this.data = data
+  }
+}
+
 /** better-sqlite3 UNIQUE/PK 违例判据（code + 消息定位表——两级去重的存储级拒绝面） */
 export function isUniqueViolation(cause: Error, tableHint: string): boolean {
   const code = 'code' in cause ? cause.code : undefined
