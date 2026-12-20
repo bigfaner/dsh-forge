@@ -1370,7 +1370,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
   ): Promise<readonly SpecCardDto[]> {
     const repos = this.requireRepos('list')
     if (family.length === 0) return []
-    // 行集恢复修前口径（r11 裁决）：主根键归拢单键直读，worktree 键行不单列；默认过滤经 list-statuses 单源。
+    // 行集恢复修前口径：主根键归拢单键直读，worktree 键行不单列；默认过滤经 list-statuses 单源。
     const mainKey = family[0]!.projectKey
     const source = batchCardSourceOf(repos, [mainKey])
     return repos.specs

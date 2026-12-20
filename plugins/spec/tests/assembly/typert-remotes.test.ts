@@ -1704,7 +1704,7 @@ describe('键族聚合（2026-11-24 方案 A——spec 快照族多键合并）'
     })
   }
 
-  it('list：行集主根键归拢——worktree 键行不单列（r11 裁决：逐成员原始 projectKey 直读把存量 worktree 键行带进列表属无意行为变化，修前行经 keyOf 归拢恒主根键行集）', async () => {
+  it('list：行集主根键归拢——worktree 键行不单列（逐成员原始 projectKey 直读会把存量 worktree 键行带进列表属无意行为变化，修前行经 keyOf 归拢恒主根键行集）', async () => {
     const cards = await familyRemote().list({ projectId: 'proj-1' })
     expect(cards.map((c) => c.slug)).toEqual(['beta', 'alpha'])
   })

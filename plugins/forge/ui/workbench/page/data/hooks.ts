@@ -78,10 +78,6 @@ function subscribeFollowStream(args: {
 }): () => void {
   const key = `${args.followKey}:${args.projectId}`
   let entry = followStreams.get(key)
-  if (entry !== undefined && entry.closed) {
-    args.onError(new Error('follow 流已关闭'))
-    return () => {}
-  }
   if (entry === undefined) {
     const created: FollowStreamEntry = {
       subscribers: new Set(),
