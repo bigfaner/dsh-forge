@@ -6,7 +6,6 @@
 // 键集对账（wire-captures.test.ts）：本文件读面响应键集须与 wire-captures/*.json
 // 采集形态逐字段对账——改形态先重采集，不为绿手写漂移形态。
 import type { WorkbenchHandles } from '../../plugins/forge/ui/workbench/page/data/faces.js'
-import type { SessionHeroPort } from '../../plugins/forge/ui/workbench/ports/session-hero.js'
 import type { WorkbenchSpecCardDto } from '../../plugins/forge/ui/workbench/ports/workbench-faces.js'
 import type {
   SessionTaskLinkCard,
@@ -303,16 +302,6 @@ function markWireRealLoaded(): void {
   const anchor = document.createElement('div')
   anchor.setAttribute('data-dswf-wire-real-loaded', '')
   document.body.append(anchor)
-}
-
-export function fixtureSessionHero(bound: boolean): SessionHeroPort {
-  const snapshot = { sessionId: bound ? 'fixture-session' : null, bound }
-  return {
-    subscribe: () => () => undefined,
-    snapshotOf: () => snapshot,
-    startForProject: () => Promise.resolve(),
-    startWithPicker: () => Promise.resolve(),
-  }
 }
 
 export function fixtureHandles(): WorkbenchHandles {

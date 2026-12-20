@@ -44,7 +44,6 @@ describe('WORKBENCH_LAYOUT_CSS 覆盖面守卫', () => {
   const REQUIRED_SELECTORS = [
     '.dswf-wb',
     '.dswf-wb-toolbar',
-    '.dswf-wb-session',
     '.dswf-wb-overlay-host',
     '.dswf-wb-overlay',
     '.dswf-wb-block',

@@ -698,10 +698,17 @@ const OVERVIEW_VIEWPORT: { width: number; height: number } = {
   height: 1000,
 }
 
-/** 壳侧进入概览态（1440 并排 + Roadmap forge-workbench 展开态——原型默认展开项）。 */
+/** 壳侧进入概览态（主区 1103 并排 + Roadmap forge-workbench 展开态——原型默认展开项）。
+ * 1103 = 原型 1440 视口下内容区宽度（原型自带会话侧栏 chrome）——标准分栏后壳业务面板宽
+ * 即重排判定容器，对照前经宽度预设收敛到与原型内容区同宽（逐像素比对前提）。 */
 async function shellOverviewReady(page: Page): Promise<Page> {
   const shell = await openShellPage(page)
   await shell.setViewportSize(OVERVIEW_VIEWPORT)
+  await shell
+    .locator(
+      '[data-dswf-fixture-bar] [data-dswf-ctl="width"][data-dswf-ctl-value="1103"]',
+    )
+    .click()
   const toggle = shell.locator('[data-dswf-rm-toggle="forge-workbench"]')
   if ((await toggle.count()) > 0) {
     await toggle.click()
@@ -738,7 +745,7 @@ const SEGMENTS: readonly SegmentDef[] = [
       const shell = await shellOverviewReady(page)
       await shell
         .locator(
-          '[data-dswf-fixture-bar] [data-dswf-ctl="width"][data-dswf-ctl-value="788"]',
+          '[data-dswf-fixture-bar] [data-dswf-ctl="width"][data-dswf-ctl-value="451"]',
         )
         .click()
       await shell.setViewportSize({ width: 788, height: 1200 })

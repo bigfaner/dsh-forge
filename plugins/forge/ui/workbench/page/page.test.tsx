@@ -11,7 +11,6 @@ const pageSourceFiles = [
   'header.tsx',
   'main.tsx',
   'page-views.tsx',
-  'session.tsx',
   'overlay.tsx',
 ] as const
 
@@ -35,7 +34,6 @@ function propsOf(
     service,
     entry: entryFace,
     active: true,
-    conversation: null,
     ...overrides,
   }
 }
@@ -44,15 +42,15 @@ function markupOf(overrides: Partial<ForgeWorkbenchPageProps>): string {
   return renderToStaticMarkup(<ForgeWorkbenchPage {...propsOf(overrides)} />)
 }
 
-describe('ForgeWorkbenchPage（页面装配——五插槽落点）', () => {
-  it('装配后五插槽均有落点：顶栏/主区块位/页内视图位/会话位/覆盖层宿主齐备', () => {
+describe('ForgeWorkbenchPage（页面装配——四插槽落点）', () => {
+  it('装配后四插槽均有落点：顶栏/主区块位/页内视图位/覆盖层宿主齐备（会话区归宿主，零自绘会话槽）', () => {
     const html = markupOf({})
     expect(html).toContain('data-dsh-workbench-toolbar')
     expect(html).toContain('data-dswf-workbench-main')
     expect(html.match(/data-dswf-block=/g)).toHaveLength(4)
     expect(html).toContain('data-dswf-workbench-pageviews')
-    expect(html).toContain('data-dswf-workbench-session')
     expect(html).toContain('data-dswf-workbench-overlays')
+    expect(html).not.toContain('data-dswf-workbench-session')
   })
 
   it('页内视图位按页面留分子段空位（项目概览、Spec 详情）', () => {
@@ -122,20 +120,19 @@ describe('ForgeWorkbenchPage（主区四态占位——经覆盖层宿主、属�
   })
 })
 
-describe('ForgeWorkbenchPage（无会话入口）', () => {
-  it('无会话：会话位就地呈现引导创建占位，不渲染宿主节点', () => {
+describe('ForgeWorkbenchPage（标准分栏会话面收口）', () => {
+  it('页面装配零自绘会话槽与自绘 hero：会话区形态（hero/对话视图）全由宿主原生承担', () => {
     const html = markupOf({})
-    expect(html).toContain('data-dswf-session-guide=""')
+    expect(html).not.toContain('data-dswf-session-guide')
+    expect(html).not.toContain('data-dswf-session-hero')
     expect(html).not.toContain('data-dswf-native-conversation')
+    expect(html).not.toContain('data-dswf-workbench-session')
   })
 
-  it('会话在场：宿主节点原样落位，不叠加引导占位', () => {
-    const html = markupOf({
-      conversation: <div data-dswf-native-conversation="visible" />,
-    })
-    expect(html).toContain('data-dswf-native-conversation="visible"')
-    expect(html).not.toContain('data-dswf-session-guide')
-    expect(html.match(/data-dswf-native-conversation/g)).toHaveLength(1)
+  it('页面源码零 session-hero 端口引用（自绘 hero 整链退役）', () => {
+    for (const file of pageSourceFiles) {
+      expect(pageSourceOf(file), file).not.toMatch(/session-hero|sessionHero/)
+    }
   })
 
   it('首次进入零会话创建接口调用、零注册（装配层不发起创建）', () => {

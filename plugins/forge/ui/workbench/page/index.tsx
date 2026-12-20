@@ -60,7 +60,6 @@ import { BlockShell, scrollContainerOf, scrollToAnchor } from './block-shell.js'
 import { HeaderSegment } from './header.js'
 import { mainRegionBlocks } from './main.js'
 import { PageViewsSegment } from './page-views.js'
-import { SessionSlotSegment } from './session.js'
 
 export interface ForgeWorkbenchPageProps extends ForgeWorkbenchProps {
   readonly handles?: WorkbenchHandles
@@ -883,14 +882,6 @@ function PageShell(props: PageShellProps): ReactElement {
             detail={view.kind === 'detail' ? props.detailNode : null}
           />
         ),
-        session: (
-          <SessionSlotSegment
-            conversation={props.pageProps.conversation}
-            sessionHero={props.pageProps.handles?.sessionHero}
-            entryId={props.pageProps.entry.id}
-            projectId={props.projectId}
-          />
-        ),
         overlay: props.overlay,
       }}
     />
@@ -990,7 +981,7 @@ export function ForgeWorkbenchPage(
   props: ForgeWorkbenchPageProps,
 ): ReactElement {
   const handles = props.handles
-  const active = props.active
+  const active = props.active ?? true
   const page = usePageOverviewData(handles, active)
   const { view, sentinelRef, openSpec, backToOverview } = page.navigation
   const detailSlug = view.kind === 'detail' ? view.slug : undefined

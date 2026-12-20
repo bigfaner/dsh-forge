@@ -60,9 +60,41 @@ body {
 .dswf-fx-viewport {
   flex: 1 1 auto;
   min-height: 0;
-  margin: 0 auto;
+  /* 左对齐不居中：居中 auto 边距让业务面板 bbox x 落在小数（窗口减 fit-content 的半像素），
+     元素截图向外取整使段图宽 +1px——逐像素比对前提是段图尺寸与 bbox 一致。 */
+  margin: 0;
   display: flex;
   flex-direction: column;
+}
+
+/* 标准分栏夹具（官方 dshWbBody 同款）：业务面板左、宿主原生会话区右；
+   宽度预设即业务面板宽（重排判定容器 = ResizeObserver 读 .dswf-wb 实际宽），
+   会话面板占宿主窗口剩余宽度（官方 businessWidth 0.62 在更宽窗口下的等效形态）。 */
+.dswf-fx-split {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+}
+
+.dswf-fx-business {
+  flex: 0 0 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dswf-fx-business > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.dswf-fx-session-pane {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 .dswf-fx-session-node {

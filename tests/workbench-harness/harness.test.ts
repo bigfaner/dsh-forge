@@ -7,12 +7,12 @@ import { fixtureService } from './fixture-service.js'
 import { SessionNode } from './harness.js'
 
 describe('workbench harness 夹具契约', () => {
-  it('服务替身 register 返回注销函数（ForgeWorkbenchServiceFace 形状）', () => {
+  it('服务替身 register 返回注销函数（ForgeWorkbenchServiceFace 形状——标准分栏注册）', () => {
     const unregister = fixtureService.register(
       {
         title: 'Forge',
-        customFrame: true,
         headerLayout: 'compact',
+        layout: { businessSide: 'left', businessWidth: 0.62 },
       },
       () => {
         throw new Error('夹具替身不渲染组件')
@@ -22,10 +22,11 @@ describe('workbench harness 夹具契约', () => {
     unregister()
   })
 
-  it('会话位三态渲染语义：空态不落节点、隐藏态带 hidden 属性、可见态显示节点', () => {
-    expect(
-      renderToStaticMarkup(createElement(SessionNode, { mode: 'empty' })),
-    ).toBe('')
+  it('会话区三态渲染语义：空态渲染宿主原生 hero 替身、隐藏态带 hidden 属性、可见态显示节点', () => {
+    const hero = renderToStaticMarkup(
+      createElement(SessionNode, { mode: 'empty' }),
+    )
+    expect(hero).toContain('data-dswf-fixture-hero')
     const hidden = renderToStaticMarkup(
       createElement(SessionNode, { mode: 'hidden' }),
     )

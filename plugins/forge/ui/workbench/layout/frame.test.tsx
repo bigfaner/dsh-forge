@@ -16,12 +16,10 @@ function propsOf(overrides: Partial<WorkbenchFrameProps>): WorkbenchFrameProps {
     service,
     entry: entryFace,
     active: true,
-    conversation: null,
     slots: {
       header: null,
       main: null,
       pageViews: null,
-      session: null,
       overlay: null,
     },
     ...overrides,
@@ -32,7 +30,7 @@ function markupOf(overrides: Partial<WorkbenchFrameProps>): string {
   return renderToStaticMarkup(<WorkbenchFrame {...propsOf(overrides)} />)
 }
 
-describe('WorkbenchFrame（页面框架——五插槽组装）', () => {
+describe('WorkbenchFrame（页面框架——四插槽组装）', () => {
   it('顶栏标记在同一文档内恰好一个（唯一工具栏）', () => {
     const html = markupOf({})
     expect(html.match(/data-dsh-workbench-toolbar/g)).toHaveLength(1)
@@ -60,21 +58,10 @@ describe('WorkbenchFrame（页面框架——五插槽组装）', () => {
     expect(service.register).not.toHaveBeenCalled()
   })
 
-  it('会话位按骨架给的节点取值渲染：节点在场即并排定宽板，缺席不占列', () => {
-    const withSession = markupOf({
-      conversation: <div data-dswf-native-conversation="visible" />,
-      slots: {
-        header: null,
-        main: null,
-        pageViews: null,
-        session: <div data-dswf-native-conversation="visible" />,
-        overlay: null,
-      },
-    })
-    expect(withSession).toContain('data-dswf-workbench-session=""')
-    expect(withSession).toContain('data-dswf-native-conversation="visible"')
-    const withoutSession = markupOf({})
-    expect(withoutSession).not.toContain('data-dswf-workbench-session')
+  it('框架零自绘会话槽：会话区归宿主原生渲染（标准分栏），框架不输出会话锚', () => {
+    const html = markupOf({})
+    expect(html).not.toContain('data-dswf-workbench-session')
+    expect(html).not.toContain('data-dswf-session')
   })
 
   it('页内视图位与覆盖层位为无状态容器（插槽内容原样渲染）', () => {
@@ -83,7 +70,6 @@ describe('WorkbenchFrame（页面框架——五插槽组装）', () => {
         header: null,
         main: null,
         pageViews: <div data-dswf-page-view="overview" />,
-        session: null,
         overlay: <div data-dswf-detail-floater="task" />,
       },
     })

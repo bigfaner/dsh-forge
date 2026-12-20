@@ -990,7 +990,10 @@ export const GOALS: readonly ProtoGoal[] = [
         id: '1.2',
         text: '客户端入口经 ctx.desktopWorkbenches.register() 注册业务面板，名称「Forge」',
       },
-      { id: '1.3', text: '注册为业务整页模式（customFrame: true）' },
+      {
+        id: '1.3',
+        text: '注册为官方标准分栏（businessSide left + businessWidth，会话区归宿主）',
+      },
       { id: '1.4', text: '注册返回的注销函数交给 ctx.effect，随插件装卸注销' },
       {
         id: '1.5',
@@ -1140,7 +1143,7 @@ export const TASKS: readonly ProtoTask[] = [
         ac: '1.3',
         settle: {
           met: true,
-          text: '注册为业务整页模式（customFrame: true）',
+          text: '注册为官方标准分栏（businessSide left + businessWidth，会话区归宿主）',
           ev: '清单契约测试',
         },
       },

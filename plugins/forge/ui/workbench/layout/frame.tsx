@@ -1,4 +1,4 @@
-// 页面框架：五插槽组装成整页（顶栏壳、主区、页内视图位、会话位、覆盖层宿主）；只消费插槽，不取数、不含业务语义。
+// 页面框架：四插槽组装成业务面板（顶栏壳、主区、页内视图位、覆盖层宿主）；只消费插槽，不取数、不含业务语义；会话区归宿主标准分栏，框架零自绘会话槽。
 // 排布以业务容器实际宽度为准：纯函数判定经容器观察（ResizeObserver）落 data-dswf-arrange（堆叠态不折叠——用户裁决 2026-12-17 A）。
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement, ReactNode, RefObject } from 'react'
@@ -65,7 +65,7 @@ export function WorkbenchFrame(props: WorkbenchFrameProps): ReactElement {
       className="dswf-wb"
       data-dswf-workbench-frame={props.entry.id}
       data-dswf-arrange={arrangeMode}
-      data-dswf-active={props.active ? '' : undefined}
+      data-dswf-active={props.active === false ? undefined : ''}
     >
       <WorkbenchTopbar>{props.slots.header}</WorkbenchTopbar>
       <div className="dswf-wb-body">
@@ -111,11 +111,6 @@ export function WorkbenchFrame(props: WorkbenchFrameProps): ReactElement {
             {props.slots.overlay}
           </div>
         </main>
-        {props.slots.session === null ? null : (
-          <aside className="dswf-wb-session" data-dswf-workbench-session="">
-            {props.slots.session}
-          </aside>
-        )}
       </div>
     </div>
   )

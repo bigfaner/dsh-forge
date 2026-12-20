@@ -72,7 +72,7 @@ function makeCtx(register?: RegisterSpy): CtxFixture {
 }
 
 describe('registerForgeWorkbench（服务在场）', () => {
-  it('[AC-1/2/3] 恰好注册一次：名称 Forge、customFrame 整页、compact 顶栏', () => {
+  it('[AC-1/2/3] 恰好注册一次：名称 Forge、标准分栏（businessSide left + businessWidth 0.62）、compact 顶栏、零 customFrame', () => {
     const register = registerSpyOf()
     const { ctx } = makeCtx(register)
     registerForgeWorkbench(ctx, component)
@@ -80,8 +80,10 @@ describe('registerForgeWorkbench（服务在场）', () => {
     const registration = register.mock.calls[0]![0]!
     expect(registration.title).toBe(FORGE_WORKBENCH_TITLE)
     expect(registration.title).toBe('Forge')
-    expect(registration.customFrame).toBe(true)
+    expect(registration.layout?.businessSide).toBe('left')
+    expect(registration.layout?.businessWidth).toBe(0.62)
     expect(registration.headerLayout).toBe('compact')
+    expect(registration).not.toHaveProperty('customFrame')
     expect(register.mock.calls[0]!.length).toBe(2)
     const registered = register.mock.calls[0]![1]!
     expect(typeof registered).toBe('function')
@@ -332,7 +334,6 @@ describe('读面句柄接线（真机数据通道——bug 6577c509 面一）', 
     service: { register: (): (() => void) => (): void => undefined },
     entry: { id: 'forge-workbench' },
     active: true,
-    conversation: null,
   })
 
   function ctxWithSidebar(register: RegisterSpy): ReturnType<typeof makeCtx> {

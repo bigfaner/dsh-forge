@@ -1,4 +1,3 @@
-// 骨架层类型单源：五插槽、宿主四元组属性、注册形状（宿主事实核销探针 desktop-workbench-mechanics §2/§3）。
 import type { ComponentType, ReactNode } from 'react'
 
 export const FORGE_WORKBENCH_TITLE = 'Forge'
@@ -7,7 +6,6 @@ export const WORKBENCH_SLOT_KEYS = [
   'header',
   'main',
   'pageViews',
-  'session',
   'overlay',
 ] as const
 
@@ -15,10 +13,15 @@ export type WorkbenchSlotKey = (typeof WORKBENCH_SLOT_KEYS)[number]
 
 export type WorkbenchSlots = Record<WorkbenchSlotKey, ReactNode>
 
+export interface WorkbenchRegistrationLayout {
+  readonly businessSide?: 'left' | 'right'
+  readonly businessWidth?: number
+}
+
 export interface ForgeWorkbenchRegistration {
   readonly title: string
-  readonly customFrame: boolean
   readonly headerLayout: 'default' | 'compact'
+  readonly layout?: WorkbenchRegistrationLayout
 }
 
 export interface ForgeWorkbenchServiceFace {
@@ -32,9 +35,9 @@ export interface ForgeWorkbenchEntryFace {
   readonly id: string
 }
 
+// 标准分栏宿主只传 { service, entry }（client.js:3243）；active 缺省 = 挂载即可见面板（宿主以 hidden 切换其他条目）。
 export interface ForgeWorkbenchProps {
   readonly service: ForgeWorkbenchServiceFace
   readonly entry: ForgeWorkbenchEntryFace
-  readonly active: boolean
-  readonly conversation: ReactNode
+  readonly active?: boolean
 }

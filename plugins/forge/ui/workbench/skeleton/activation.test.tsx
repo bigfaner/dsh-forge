@@ -11,7 +11,6 @@ const pageFiles = [
   'header.tsx',
   'main.tsx',
   'page-views.tsx',
-  'session.tsx',
   'overlay.tsx',
 ] as const
 
@@ -70,13 +69,12 @@ describe('非激活渲染（整页常驻挂载——宿主靠隐藏切换，骨�
     register: (): (() => void) => (): void => undefined,
   } satisfies ForgeWorkbenchProps['service']
 
-  it('非激活时整页照常挂载（五插槽锚在、零卸载分支）', () => {
+  it('非激活时整页照常挂载（四插槽锚在、零卸载分支）', () => {
     const html = renderToStaticMarkup(
       <ForgeWorkbenchEntry
         service={service}
         entry={{ id: 'forge-workbench' }}
         active={false}
-        conversation={null}
       />,
     )
     expect(html).toContain('data-dswf-workbench-frame')

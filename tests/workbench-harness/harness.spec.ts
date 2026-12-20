@@ -341,8 +341,8 @@ test('会话位三态：可见节点 / 隐藏节点 / 空位', async ({ page }) 
   await expect(page.locator('[data-dswf-fixture-session-node]')).toBeHidden()
 
   await control(page, 'session', 'empty').click()
-  // 状态后效：空态 = 会话位就地呈现引导创建占位（M1 装配语义），非空 aside 缺席
-  await expect(page.locator('[data-dswf-session-guide]')).toBeVisible()
+  // 状态后效：空态 = 会话区呈现宿主原生 hero（标准分栏：会话区归宿主，业务面板零自绘会话槽）
+  await expect(page.locator('[data-dswf-fixture-hero]')).toBeVisible()
 })
 
 test('四态覆盖层：加载不卸载内容、空态、错误带重试、回到有数据', async ({
@@ -456,7 +456,7 @@ test('侧栏展开与窄排布下无单字竖排且关键控件无裁切', async
       const overlayHost = document.querySelector('[data-dswf-overlay-host]')
       const retry = document.querySelector('[data-dswf-overlay-retry]')
       const session = document.querySelector('[data-dswf-workbench-session]')
-      const sessionGuide = document.querySelector('[data-dswf-session-guide]')
+      const sessionHero = document.querySelector('[data-dswf-fixture-hero]')
       const sessionNode = document.querySelector(
         '[data-dswf-fixture-session-node]',
       )
@@ -468,11 +468,11 @@ test('侧栏展开与窄排布下无单字竖排且关键控件无裁切', async
       if (retry !== null && !contains(rectOf(overlayHost), rectOf(retry)))
         issues.push('retry escapes overlay-host')
       if (
-        sessionGuide !== null &&
+        sessionHero !== null &&
         session !== null &&
-        !contains(rectOf(session), rectOf(sessionGuide))
+        !contains(rectOf(session), rectOf(sessionHero))
       )
-        issues.push('session-guide escapes session')
+        issues.push('session-hero escapes session')
       if (
         sessionNode !== null &&
         session !== null &&

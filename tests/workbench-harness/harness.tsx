@@ -8,11 +8,7 @@ import { HeaderSegment } from '../../plugins/forge/ui/workbench/page/header.js'
 import { WorkbenchFrame } from '../../plugins/forge/ui/workbench/layout/index.js'
 import type { WorkbenchPhase } from '../../plugins/forge/ui/workbench/layout/overlay.js'
 import { fixtureService } from './fixture-service.js'
-import {
-  fixtureHandles,
-  fixtureSessionHero,
-  setFixtureProject,
-} from './page-faces.js'
+import { fixtureHandles, setFixtureProject } from './page-faces.js'
 import { prototypeHandles } from './prototype-faces.js'
 import {
   GoalTaskBody,
@@ -214,7 +210,7 @@ function FiltersScenario(): ReactElement {
   )
 }
 
-const WIDTH_PRESETS = [2100, 1440, 788] as const
+const WIDTH_PRESETS = [2100, 1440, 1103, 788, 451] as const
 type WidthPreset = (typeof WIDTH_PRESETS)[number]
 
 const PHASE_OPTIONS = ['loading', 'empty', 'error', 'ready'] as const
@@ -293,12 +289,6 @@ const pageHandles =
     ? prototypeHandles()
     : fixtureHandles()
 
-// 会话位 hero 夹具：模块级单例，handles 身份随场景档位稳定
-const heroUnbound = fixtureSessionHero(false)
-const heroBound = fixtureSessionHero(true)
-const HANDLES_HIDDEN_SESSION = { ...pageHandles, sessionHero: heroUnbound }
-const HANDLES_BOUND_SESSION = { ...pageHandles, sessionHero: heroBound }
-
 function ControlButton(props: {
   readonly ctl: string
   readonly value: string
@@ -323,7 +313,13 @@ function ControlButton(props: {
 export function SessionNode(props: {
   readonly mode: SessionMode
 }): ReactElement | null {
-  if (props.mode === 'empty') return null
+  // 标准分栏会话区归宿主：empty = 宿主原生 hero 替身；hidden/visible = 原生会话节点替身。
+  if (props.mode === 'empty')
+    return (
+      <div className="dswf-fx-session-node" data-dswf-fixture-hero="">
+        宿主原生 hero（夹具替身）
+      </div>
+    )
   return (
     <div
       className="dswf-fx-session-node"
@@ -2002,33 +1998,37 @@ export function WorkbenchHarness(): ReactElement {
               : 'overview'
             : undefined
         }
-        style={{ width }}
+        style={blocks === 'page' ? undefined : { width }}
       >
         {blocks === 'page' ? (
-          <ForgeWorkbenchPage
-            service={fixtureService}
-            entry={{ id: 'forge-workbench-harness' }}
-            handles={
-              session === 'empty'
-                ? pageHandles
-                : session === 'visible'
-                  ? HANDLES_BOUND_SESSION
-                  : HANDLES_HIDDEN_SESSION
-            }
-            active={active}
-            conversation={
-              session === 'empty' ? null : <SessionNode mode={session} />
-            }
-            phase={phase}
-            stateMessage={stateMessage}
-            onRetry={() => setRetryCount((count) => count + 1)}
-          />
+          <div className="dswf-fx-split" data-dswf-fixture-split="">
+            <div
+              className="dswf-fx-business"
+              data-dswf-fixture-business=""
+              style={{ flexBasis: width }}
+            >
+              <ForgeWorkbenchPage
+                service={fixtureService}
+                entry={{ id: 'forge-workbench-harness' }}
+                handles={pageHandles}
+                active={active}
+                phase={phase}
+                stateMessage={stateMessage}
+                onRetry={() => setRetryCount((count) => count + 1)}
+              />
+            </div>
+            <aside
+              className="dswf-fx-session-pane"
+              data-dswf-workbench-session=""
+            >
+              <SessionNode mode={session} />
+            </aside>
+          </div>
         ) : blocks === 'crumb' ? (
           <WorkbenchFrame
             service={fixtureService}
             entry={{ id: 'forge-workbench-harness-crumb' }}
             active={active}
-            conversation={null}
             phase={phase}
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
@@ -2052,7 +2052,6 @@ export function WorkbenchHarness(): ReactElement {
               ),
               main: null,
               pageViews: null,
-              session: null,
               overlay: null,
             }}
           />
@@ -2061,7 +2060,6 @@ export function WorkbenchHarness(): ReactElement {
             service={fixtureService}
             entry={{ id: 'forge-workbench-harness-ac-wire' }}
             active={active}
-            conversation={null}
             phase={phase}
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
@@ -2074,7 +2072,6 @@ export function WorkbenchHarness(): ReactElement {
               header: null,
               main: null,
               pageViews: null,
-              session: null,
               overlay: null,
             }}
           />
@@ -2083,7 +2080,6 @@ export function WorkbenchHarness(): ReactElement {
             service={fixtureService}
             entry={{ id: 'forge-workbench-harness-stack' }}
             active={active}
-            conversation={null}
             phase={phase}
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
@@ -2092,7 +2088,6 @@ export function WorkbenchHarness(): ReactElement {
               header: null,
               main: null,
               pageViews: null,
-              session: null,
               overlay: null,
             }}
           />
@@ -2101,7 +2096,6 @@ export function WorkbenchHarness(): ReactElement {
             service={fixtureService}
             entry={{ id: 'forge-workbench-harness-task-modal' }}
             active={active}
-            conversation={null}
             phase={phase}
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
@@ -2110,7 +2104,6 @@ export function WorkbenchHarness(): ReactElement {
               header: null,
               main: null,
               pageViews: null,
-              session: null,
               overlay: null,
             }}
           />
@@ -2119,7 +2112,6 @@ export function WorkbenchHarness(): ReactElement {
             service={fixtureService}
             entry={{ id: 'forge-workbench-harness-filters' }}
             active={active}
-            conversation={null}
             phase={phase}
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
@@ -2128,7 +2120,6 @@ export function WorkbenchHarness(): ReactElement {
               header: null,
               main: null,
               pageViews: null,
-              session: null,
               overlay: null,
             }}
           />
@@ -2137,7 +2128,6 @@ export function WorkbenchHarness(): ReactElement {
             service={fixtureService}
             entry={{ id: 'forge-workbench-harness-spec-detail' }}
             active={active}
-            conversation={null}
             phase={phase}
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
@@ -2146,7 +2136,6 @@ export function WorkbenchHarness(): ReactElement {
               header: null,
               main: null,
               pageViews: null,
-              session: null,
               overlay: null,
             }}
           />
@@ -2155,7 +2144,6 @@ export function WorkbenchHarness(): ReactElement {
             service={fixtureService}
             entry={{ id: 'forge-workbench-harness-spec-detail-docs' }}
             active={active}
-            conversation={null}
             phase={phase}
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
@@ -2164,7 +2152,6 @@ export function WorkbenchHarness(): ReactElement {
               header: null,
               main: null,
               pageViews: null,
-              session: null,
               overlay: null,
             }}
           />
@@ -2173,7 +2160,6 @@ export function WorkbenchHarness(): ReactElement {
             service={fixtureService}
             entry={{ id: 'forge-workbench-harness-doc-tree' }}
             active={active}
-            conversation={null}
             phase={phase}
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
@@ -2182,7 +2168,6 @@ export function WorkbenchHarness(): ReactElement {
               header: null,
               main: null,
               pageViews: null,
-              session: null,
               overlay: null,
             }}
           />
@@ -2196,7 +2181,6 @@ export function WorkbenchHarness(): ReactElement {
                   : 'forge-workbench-harness-attention-degraded',
             }}
             active={active}
-            conversation={null}
             phase={phase}
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
@@ -2213,7 +2197,6 @@ export function WorkbenchHarness(): ReactElement {
               header: null,
               main: null,
               pageViews: null,
-              session: null,
               overlay: null,
             }}
           />
@@ -2222,7 +2205,6 @@ export function WorkbenchHarness(): ReactElement {
             service={fixtureService}
             entry={{ id: 'forge-workbench-harness-roadmap' }}
             active={active}
-            conversation={null}
             phase={phase}
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
@@ -2231,7 +2213,6 @@ export function WorkbenchHarness(): ReactElement {
               header: null,
               main: null,
               pageViews: null,
-              session: null,
               overlay: null,
             }}
           />
@@ -2240,7 +2221,6 @@ export function WorkbenchHarness(): ReactElement {
             service={fixtureService}
             entry={{ id: 'forge-workbench-harness-spec-list' }}
             active={active}
-            conversation={null}
             phase={phase}
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
@@ -2249,7 +2229,6 @@ export function WorkbenchHarness(): ReactElement {
               header: null,
               main: null,
               pageViews: null,
-              session: null,
               overlay: null,
             }}
           />
@@ -2258,7 +2237,6 @@ export function WorkbenchHarness(): ReactElement {
             service={fixtureService}
             entry={{ id: 'forge-workbench-harness-bugs' }}
             active={active}
-            conversation={null}
             phase={phase}
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
@@ -2267,7 +2245,6 @@ export function WorkbenchHarness(): ReactElement {
               header: null,
               main: null,
               pageViews: null,
-              session: null,
               overlay: null,
             }}
           />
@@ -2276,7 +2253,6 @@ export function WorkbenchHarness(): ReactElement {
             service={fixtureService}
             entry={{ id: 'forge-workbench-harness-detail-links' }}
             active={active}
-            conversation={null}
             phase={phase}
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
@@ -2285,7 +2261,6 @@ export function WorkbenchHarness(): ReactElement {
               header: null,
               main: null,
               pageViews: null,
-              session: null,
               overlay: null,
             }}
           />
@@ -2294,7 +2269,6 @@ export function WorkbenchHarness(): ReactElement {
             service={fixtureService}
             entry={{ id: 'forge-workbench-harness-retro' }}
             active={active}
-            conversation={null}
             phase={phase}
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
@@ -2303,7 +2277,6 @@ export function WorkbenchHarness(): ReactElement {
               header: null,
               main: null,
               pageViews: null,
-              session: null,
               overlay: null,
             }}
           />
@@ -2312,7 +2285,6 @@ export function WorkbenchHarness(): ReactElement {
             service={fixtureService}
             entry={{ id: 'forge-workbench-harness-secondary' }}
             active={active}
-            conversation={null}
             phase={phase}
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
@@ -2321,7 +2293,6 @@ export function WorkbenchHarness(): ReactElement {
               header: null,
               main: null,
               pageViews: null,
-              session: null,
               overlay: null,
             }}
           />

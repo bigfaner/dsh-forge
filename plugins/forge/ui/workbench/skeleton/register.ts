@@ -25,8 +25,6 @@ import {
   type WorkbenchSessionsFace,
 } from '../ports/project-anchor.js'
 import { officialProjectFollow } from '../ports/project-follow.js'
-import { officialSessionHero } from '../ports/session-hero.js'
-import type { OfficialWorkbenchSessionFace } from '../ports/session-hero.js'
 import {
   isDuplicateProviderError,
   scheduleTakeoverRetries,
@@ -35,9 +33,7 @@ import { createElement } from 'react'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    desktopWorkbenches?:
-      | (ForgeWorkbenchServiceFace & OfficialWorkbenchSessionFace)
-      | undefined
+    desktopWorkbenches?: ForgeWorkbenchServiceFace | undefined
   }
 }
 
@@ -142,14 +138,13 @@ export function registerForgeWorkbench(
     onScreenSessionId: () =>
       activeSessionIdOf(sessionsAnchorSource()?.list) ?? '',
     projectFollow: lazyProjectFollowOf(ctx, emit),
-    sessionHero: officialSessionHero(ctx.desktopWorkbenches),
   }
   const InjectedEntry = (props: ForgeWorkbenchProps): ReactElement =>
     createElement(component, { ...props, handles })
   const registration = {
     title: FORGE_WORKBENCH_TITLE,
-    customFrame: true,
     headerLayout: 'compact',
+    layout: { businessSide: 'left', businessWidth: 0.62 },
   } satisfies ForgeWorkbenchRegistration
   try {
     cancelPendingTakeover?.()
@@ -160,7 +155,7 @@ export function registerForgeWorkbench(
     emit({
       event: 'forge-workbench.registered',
       level: 'info',
-      message: `工作台面板已注册：${FORGE_WORKBENCH_TITLE}（customFrame 整页、compact 顶栏）`,
+      message: `工作台面板已注册：${FORGE_WORKBENCH_TITLE}（官方标准分栏 businessSide=left businessWidth=0.62、compact 顶栏）`,
     })
   } catch (error) {
     emit({
