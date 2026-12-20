@@ -2131,7 +2131,7 @@ test('基本信息字段值：slug 等宽 12px、状态与档位胶囊、AC 条�
   ).toHaveText('61 条')
   await expect(
     page.locator("[data-dswf-bi-cell='创建 / 更新'] .dswf-bi-val"),
-  ).toHaveText('2026-12-16 / 2026-12-16')
+  ).toHaveText('— / 2026-12-16')
 
   // 不显示文档路径与代码落位（spec「不呈现的内容」）：关联文档栏只落占位栏头
   const biText = await page.locator(BI).innerText()
