@@ -35,7 +35,7 @@ export interface ForgeWorkbenchEntryFace {
   readonly id: string
 }
 
-// 标准分栏宿主只传 { service, entry }（client.js:3243）；active 缺省 = 挂载即可见面板（宿主以 hidden 切换其他条目）。
+// 标准分栏宿主只传 { service, entry }（client.js:3243）；active 缺省 = 挂载即可见面板（宿主以 hidden 切换其他条目）；active 由必传改可选（行为变化）：标准分栏宿主不再下发激活布尔——面板以挂载即见语义承接，旧整页自绘形态才传 active。
 export interface ForgeWorkbenchProps {
   readonly service: ForgeWorkbenchServiceFace
   readonly entry: ForgeWorkbenchEntryFace

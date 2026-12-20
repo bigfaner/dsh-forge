@@ -694,7 +694,7 @@ describe('确认成功后官方工作区缝（注册 ≠ 打开工作区）', ()
 })
 
 describe('startProjectSession（成功态「在此项目开始对话」动作面）', () => {
-  it('face 在场：消费点现查并以显式 folder 调用官方开户面（ensureSession——AGENTS 3.4 显式传参）', async () => {
+  it('face 在场：消费点现查并以显式 folder 调用官方开户面（创建归属 = 请求显式传 folder，host 零猜测）', async () => {
     const calls: string[] = []
     let probes = 0
     const source: StartSessionSource = () => {

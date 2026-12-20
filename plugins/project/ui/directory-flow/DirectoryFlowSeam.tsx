@@ -388,7 +388,13 @@ function useSuccessAutoclose(
     if (flow.phase !== 'success') return
     try {
       if (startSessionSource?.() !== undefined) return
-    } catch {}
+    } catch (cause) {
+      forgeDiagEmit(
+        `[directory-flow] 开户面现查失败——按缺席收场（不阻断自动关闭）：${
+          cause instanceof Error ? cause.message : String(cause)
+        }`,
+      )
+    }
     const timer = setTimeout(() => setSession(false), SUCCESS_AUTOCLOSE_MS)
     return () => {
       clearTimeout(timer)

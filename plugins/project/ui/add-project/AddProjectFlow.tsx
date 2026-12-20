@@ -26,7 +26,7 @@ import type {
   RegisterProjectInput,
   RegisterResult,
 } from '@dsh-forge/lib-api/dto/project'
-import { createForgeRpcClient } from '../rpc.js'
+import { createForgeRpcClient, forgeDiagEmit } from '../rpc.js'
 import { registeredPathsOf, type BrowserSelection } from './browser-model.js'
 import { DirectoryBrowser } from './DirectoryBrowser.js'
 import {
@@ -637,7 +637,13 @@ export function AddProjectFlow({
     }
     try {
       if (startSessionSourceRef.current?.() !== undefined) return // 开户面在场：不自动关闭（动作呈现窗）
-    } catch {}
+    } catch (cause) {
+      forgeDiagEmit(
+        `[add-project] 开户面现查失败——按缺席收场（不阻断自动关闭）：${
+          cause instanceof Error ? cause.message : String(cause)
+        }`,
+      )
+    }
     const timer = setTimeout(finish, successAutoCloseMs)
     return () => {
       clearTimeout(timer)

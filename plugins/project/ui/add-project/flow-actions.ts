@@ -1,7 +1,6 @@
 // 添加项目流程动作装配（定位：业务——renderToStaticMarkup 面测不了的状态转移在此
 // 单测，form-actions 同形制）。语义锚：取消 = 安全边界——任何路径不触达 register；
-// 确认执行一次性；原生选取在途防双开 + canonical 对账 + 迟到结果守卫；入口 open()
-// 直达编排（桥在场冷启直入 native-pick，收场 reveal 开模态）。
+// 确认执行一次性；原生选取在途防双开 + canonical 对账 + 迟到结果守卫；入口 open() 直达编排（桥在场冷启直入 native-pick，收场 reveal 开模态）。
 import type {
   RegisterProjectInput,
   RegisterResult,
@@ -50,7 +49,12 @@ export async function startProjectSession(
   let face: StartSessionFace | undefined
   try {
     face = source()
-  } catch {
+  } catch (cause) {
+    forgeDiagEmit(
+      `[add-project] 会话开户源现查失败（按缺席归一）：${
+        cause instanceof Error ? cause.message : String(cause)
+      }`,
+    )
     face = undefined
   }
   if (face === undefined) {
@@ -116,7 +120,8 @@ export function rpcRegisterSource(): RegisterSource {
   return (input) => createForgeRpcClient().projects.register(input)
 }
 
-/** 动作依赖（React setState 同形注入——测试替身直落内存） */ export interface FlowActionsDeps {
+/** 动作依赖（React setState 同形注入——测试替身直落内存） */
+export interface FlowActionsDeps {
   readonly register: RegisterSource
   readonly registerWorkspace?: WorkspaceRegisterSource | undefined
   /** 流程态写（函数式更新） */
