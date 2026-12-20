@@ -8,6 +8,36 @@ user-invocable: false
 
 只结算你亲手执行的那个任务，以容器 `slug` + `local_id` 定位。只结算一次，且如实结算：`submitTask` 是 agent 唯一能离开 `in_progress` 的出口，而记录是一份审计工件。本技能讲的是工具无法替你做的判断：那些字段里*填什么*。
 
+## 结算调用骨架——先照此搭形，再填内容
+
+```text
+submit_task({
+  slug: "<简报 TASK_ID 行斜杠前段>",
+  local_id: "<同行的斜杠后段>",
+  result: "success",
+  summary: "<一句话结果>",
+  gate: { compile, fmt, lint, test },
+  ac_results: [{ met: true, evidence: "<一行证据>" }],
+  files: { created: [], modified: [], removed: [] },
+  commit_hash: "<本次提交哈希>",
+  evidence: { ...按本卡档位选形，见下表... },
+})
+```
+
+- `ac_results` 条数 = 本卡验收判据条数、同序；每项只有 `met` 与 `evidence`，不写判据原文。
+- `gate` 四项同给；定义了验收判据的卡 `test` 必须为 true。
+- 声明了 created/modified 文件就必须带 `commit_hash`。
+
+`evidence` 一经给出，`face` 与 `artifacts` 必须同给（纯单测/集成档的卡也不例外），且 `tiers` 里的每个路径必须同时出现在 `artifacts` 中、盘上在场：
+
+| 本卡档位 | `evidence` 最小合法形 |
+|---|---|
+| 只含 `function` | `{ face: "ui", artifacts: ["<单测文件>"], tiers: { unit: ["<单测文件>"] } }` |
+| 只含 `internal-api` | `{ face: "ui", artifacts: ["<集成测试文件>"], tiers: { integration: ["<集成测试文件>"] } }` |
+| 只含 `ui` 或 `public-api` | `{ face: "<ui 或 public-api>", artifacts: ["<截图/日志/trace 路径>"] }` |
+| 真机档叠加 `function` / `internal-api` | `{ face: "<ui 或 public-api>", artifacts: ["<真机工件>", "<测试文件>"], tiers: { unit: ["<测试文件>"] } }`（集成档同理填 `integration`） |
+| 只含 `chore` / `docs`，或未声明档位 | 不给 `evidence` |
+
 ## 成功路径——组织记录
 
 质量门序列与失败分诊在你的派发简报里，在那里执行。结算时，记录是结构化的——拆进各字段，不要把所有东西塞进自由文本：
@@ -24,12 +54,12 @@ user-invocable: false
 
 ```text
 ac_results: [
-  { criterion: "<判据原文——与任务定义逐字一致>", met: true, evidence: "<一行证据>" },
+  { met: true, evidence: "<一行证据>" },
   ...
 ]
 ```
 
-- `criterion`——标准字符串，与任务定义同序同措辞；
+- 每条标准一个数组项，与任务定义同数同序；判据原文不写——工具按任务定义逐字补齐；
 - `met`——每条标准一个布尔；
 - `evidence`（可选）——每条标准一行证据：覆盖用例/命令 + 其结果（"AC-2 由 `dispatch-task.test.ts` 的 describe 块 'pool verdict' 覆盖——通过"）。证据输出过长时，按工件归档约定归档，叙述里只引用子目录路径。
 

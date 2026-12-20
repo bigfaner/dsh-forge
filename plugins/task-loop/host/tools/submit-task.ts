@@ -59,12 +59,13 @@ const SUBMIT_TASK_PARAMETERS = {
     type: 'string',
     required: true,
     description:
-      'Container slug of the task being submitted (feature directory name or proposal slug).',
+      'Container slug of the task being submitted (feature directory name or proposal slug) — the part before the slash in the brief TASK_ID row.',
   },
   local_id: {
     type: 'string',
     required: true,
-    description: 'Local id of the task being submitted.',
+    description:
+      'Local id of the task being submitted — the part after the slash in the brief TASK_ID row.',
   },
   result: {
     type: 'string',

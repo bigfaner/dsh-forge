@@ -1046,6 +1046,14 @@ describe('守卫：submit-task 技能文档不含退役参数名的键位引用'
     )
     expect(doc).toContain('`evidence_debt` = `{ suite, specs[], note? }`')
   })
+
+  it('结算调用骨架在位且与工具入参同形（ac_results 无判据原文键 / evidence 的 face 与 artifacts 必须同给）', () => {
+    expect(doc).toContain('## 结算调用骨架')
+    expect(doc).not.toMatch(/\{\s*criterion\s*:/)
+    expect(doc).toContain('`ac_results` 条数 = 本卡验收判据条数、同序')
+    expect(doc).toContain('`face` 与 `artifacts` 必须同给')
+    expect(doc).toContain('`tiers` 里的每个路径必须同时出现在 `artifacts` 中')
+  })
 })
 
 describe('错误信息四要素（参数路径 + 期望 + 实际 + 改法）', () => {
