@@ -748,6 +748,29 @@ export interface SpecGateUnmetData {
     requiredStatus: string
     actualStatus: string
   }[]
+  /** 触发门调用的任务身份（容器 slug + localId——挂起载荷不丢任务身份；装配面缺席时可选） */
+  readonly taskRef?: { readonly slug: string; readonly localId: string }
+}
+
+export interface SpecGateStatusInvalidData {
+  readonly specSlug: string
+  readonly requiredStatus: string
+}
+
+/** spec_gate 声明的 requiredStatus 越出 spec 状态词表（typo = 输入错误信号，fail-loud 而非永不满足） */
+export class SpecGateStatusInvalidError extends Error {
+  readonly code = 'ERR_SPEC_GATE_STATUS_INVALID' as const
+  readonly data: SpecGateStatusInvalidData
+
+  constructor(data: SpecGateStatusInvalidData) {
+    super(
+      `spec 前置门 requiredStatus 越出 spec 状态词表（add_tasks context 解析期拒绝）：` +
+        `spec=${data.specSlug} requiredStatus=${data.requiredStatus}` +
+        `——合法值域见 SpecStatus 七态（draft/awaiting_approval/approved/in_progress/awaiting_acceptance/completed/discarded）`,
+    )
+    this.name = 'SpecGateStatusInvalidError'
+    this.data = data
+  }
 }
 
 export class SpecGateUnmetError extends Error {

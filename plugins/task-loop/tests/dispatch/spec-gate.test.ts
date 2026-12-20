@@ -8,6 +8,7 @@ import {
   parseSpecGateDeclarations,
   SPEC_GATE_CONTEXT_KEY,
 } from '../../host/domain/tasks/spec-gate.js'
+import { SpecGateStatusInvalidError } from '../../host/domain/tasks/errors.js'
 import { SpecGateUnmetError } from '../../host/domain/tasks/errors.js'
 import {
   createTasksHarness,
@@ -50,6 +51,20 @@ describe('spec_gate 声明解析（context 单键载体）', () => {
   it('键缺席 = 零声明（无门任务零拦截）', () => {
     expect(parseSpecGateDeclarations({ other: 'v' })).toEqual([])
     expect(parseSpecGateDeclarations({})).toEqual([])
+  })
+
+  it('requiredStatus 越出 spec 状态词表：解析期 fail-loud 报错（typo 是输入错误信号，不是永不满足的门）', () => {
+    expect(() =>
+      parseSpecGateDeclarations({
+        [SPEC_GATE_CONTEXT_KEY]: 'host-x=approv',
+      }),
+    ).toThrow(SpecGateStatusInvalidError)
+    // 词表内值照常解析
+    expect(
+      parseSpecGateDeclarations({
+        [SPEC_GATE_CONTEXT_KEY]: 'host-x=awaiting_approval',
+      }),
+    ).toEqual([{ specSlug: 'host-x', requiredStatus: 'awaiting_approval' }])
   })
 })
 
@@ -154,5 +169,22 @@ describe('claim 前置 spec 门（未达要求状态 = 不领取 + 留诊断）'
     } finally {
       h.dispose()
     }
+  })
+
+  it('SpecGateUnmetError 携带 taskRef（容器 slug + localId——挂起载荷不丢任务身份）', async () => {
+    let cause: unknown
+    try {
+      await assertSpecGatesMet(
+        { [SPEC_GATE_CONTEXT_KEY]: 'host-x=completed' },
+        () => Promise.resolve('awaiting_acceptance'),
+        undefined,
+        { slug: 'feat-x', localId: '1.15' },
+      )
+    } catch (e) {
+      cause = e
+    }
+    expect(cause).toBeInstanceOf(SpecGateUnmetError)
+    const unmet = cause as SpecGateUnmetError
+    expect(unmet.data.taskRef).toEqual({ slug: 'feat-x', localId: '1.15' })
   })
 })

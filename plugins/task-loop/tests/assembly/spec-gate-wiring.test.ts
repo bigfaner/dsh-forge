@@ -6,12 +6,19 @@ const HOST = join(import.meta.dirname, '..', '..', 'host')
 const readHost = (...rel: string[]): string =>
   readFileSync(join(HOST, ...rel), 'utf-8')
 
-describe('spec 前置门生产接线（缺口三——装配断链即红）', () => {
+describe('spec 前置门生产接线（装配断链即红）', () => {
   it('tool-family 生产装配产出 specStatusOf 缝并注入循环内核', () => {
     const source = readHost('assembly', 'tool-family.ts')
     expect(source).toContain('specStatusOfOf(input, diagEmit)')
     expect(source).toContain('selectFixExpertOf(input, diagEmit)')
     expect(source).toContain('queryForgeSpecAnchor')
+  })
+
+  it('dispatch-core 把任务身份（taskRef）随门调用递达——挂起载荷不丢任务身份', () => {
+    const core = readHost('dispatch-core', 'core.ts')
+    expect(core).toContain(
+      '{ slug: target.slug, localId: target.localId }',
+    )
   })
 
   it('driver buildLoopCore 透传 specStatusOf 到 dispatch-core', () => {

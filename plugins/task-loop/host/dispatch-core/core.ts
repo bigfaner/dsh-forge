@@ -536,6 +536,7 @@ export async function claimForDispatch(
             deps.diag === undefined
               ? undefined
               : (payload) => emitForgeDiag(deps.diag, payload),
+            { slug: target.slug, localId: target.localId },
           )
         }
 
