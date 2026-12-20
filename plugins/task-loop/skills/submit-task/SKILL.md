@@ -1,6 +1,6 @@
 ---
 name: submit-task
-description: 通过 `submitTask` 结算你执行的任务——一段经得起审计的如实 summary，带验收判据的任务须逐条给 `ac_results` 证据，并按工作区提交规范（`AGENTS.md`）或常识性 Conventional Commits 附上 commit hash。在执行完任务简报并通过质量门后使用。
+description: 通过 `submitTask` 结算你执行的任务——一段经得起审计的如实 summary，带验收判据的任务须逐条给 `ac_results` 证据，并按工作区提交规范（`AGENTS.md`）或常识性 Conventional Commits 附上 commit hash。先以 preflight 取本任务骨架，再按本技能填判断性字段。在执行完任务简报并通过质量门后使用。
 user-invocable: false
 ---
 
@@ -8,35 +8,30 @@ user-invocable: false
 
 只结算你亲手执行的那个任务，以容器 `slug` + `local_id` 定位。只结算一次，且如实结算：`submitTask` 是 agent 唯一能离开 `in_progress` 的出口，而记录是一份审计工件。本技能讲的是工具无法替你做的判断：那些字段里*填什么*。
 
-## 结算调用骨架——先照此搭形，再填内容
+## 先预检取骨架，再填判断
+
+调用格式以工具为准，不自己拼。首次调用先预检——工具按本任务定义（判据条数、档位、结果形态）返回最小合法骨架与逐字段校验结果，**不落账**：
 
 ```text
-submit_task({
-  slug: "<简报 TASK_ID 行斜杠前段>",
-  local_id: "<同行的斜杠后段>",
-  result: "success",
-  summary: "<一句话结果>",
-  gate: { compile, fmt, lint, test },
-  ac_results: [{ met: true, evidence: "<一行证据>" }],
-  files: { created: [], modified: [], removed: [] },
-  commit_hash: "<本次提交哈希>",
-  evidence: { ...按本卡档位选形，见下表... },
-})
+submit_task({ slug: "<简报 TASK_ID 行斜杠前段>", local_id: "<同行的斜杠后段>", result: "<success 或 blocked>", preflight: true })
 ```
 
-- `ac_results` 条数 = 本卡验收判据条数、同序；每项只有 `met` 与 `evidence`，不写判据原文。
-- `gate` 四项同给；定义了验收判据的卡 `test` 必须为 true。
+回执给三样东西：骨架（照抄字段形态）、未满足项（逐字段列出缺什么错什么）、判据条数。按下面各节把判断性内容填进骨架——`summary`、`ac_results[].evidence`、`evidence` 路径——填完可再预检一次直到未满足项为空，然后去掉 `preflight` 正式提交。被拒时按回显的修法改，不凭猜测试第二轮。
+
+骨架遵守的形状约束（供理解，不必背）：
+
+- `ac_results` 条数 = 本任务验收判据条数、同序；每项只有 `met` 与 `evidence`，不写判据原文；零判据的任务不给该字段。
+- `gate` 四项同给；定义了验收判据的任务 `test` 必须为 true。
 - 声明了 created/modified 文件就必须带 `commit_hash`。
+- `evidence` 一经给出，`face` 与 `artifacts` 必须同给（纯单测/集成档的任务也不例外，此时 `face` 是形状占位），且 `tiers` 里的每个路径必须同时出现在 `artifacts` 中、盘上在场。
 
-`evidence` 一经给出，`face` 与 `artifacts` 必须同给（纯单测/集成档的卡也不例外），且 `tiers` 里的每个路径必须同时出现在 `artifacts` 中、盘上在场：
-
-| 本卡档位 | `evidence` 最小合法形 |
-|---|---|
-| 只含 `function` | `{ face: "ui", artifacts: ["<单测文件>"], tiers: { unit: ["<单测文件>"] } }` |
-| 只含 `internal-api` | `{ face: "ui", artifacts: ["<集成测试文件>"], tiers: { integration: ["<集成测试文件>"] } }` |
-| 只含 `ui` 或 `public-api` | `{ face: "<ui 或 public-api>", artifacts: ["<截图/日志/trace 路径>"] }` |
+| 本任务档位                             | 骨架给出的 `evidence` 形状                                                                                                               |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 只含 `function`                        | `{ face: "ui", artifacts: ["<单测文件>"], tiers: { unit: ["<单测文件>"] } }`                                                             |
+| 只含 `internal-api`                    | `{ face: "ui", artifacts: ["<集成测试文件>"], tiers: { integration: ["<集成测试文件>"] } }`                                              |
+| 只含 `ui` 或 `public-api`              | `{ face: "<ui 或 public-api>", artifacts: ["<截图/日志/trace 路径>"] }`                                                                  |
 | 真机档叠加 `function` / `internal-api` | `{ face: "<ui 或 public-api>", artifacts: ["<真机工件>", "<测试文件>"], tiers: { unit: ["<测试文件>"] } }`（集成档同理填 `integration`） |
-| 只含 `chore` / `docs`，或未声明档位 | 不给 `evidence` |
+| 只含 `chore` / `docs`，或未声明档位    | 不给 `evidence`                                                                                                                          |
 
 ## 成功路径——组织记录
 
@@ -67,14 +62,14 @@ ac_results: [
 
 ### 交付档位结算——证据两形
 
-**档位判定**（按任务定义的 `tiers` 键声明，六档词表：`ui` `public-api` `internal-api` `function` `chore` `docs`；query_task 快照可见）。结算门按卡自身的档位逐档核对，多档为「且」，一条错误报齐未满足的档位：
+**档位判定**（按任务定义的 `tiers` 键声明，六档词表：`ui` `public-api` `internal-api` `function` `chore` `docs`；query_task 快照可见）。结算门按任务自身的档位逐档核对，多档为「且」，一条错误报齐未满足的档位：
 
-| 卡的档位 | success 结算证据 | 能否申报欠账 |
-|---|---|---|
-| 含 `ui` 或 `public-api` | 真机 `evidence`，或申报 `evidence_debt` | 能——欠账只对这两档开放 |
-| 含 `internal-api` | `evidence.tiers.integration` 至少一项 | 不能，申报即拒 |
-| 含 `function` | `evidence.tiers.unit` 至少一项 | 不能 |
-| 只含 `chore` / `docs`，或档位为空 | 不设取证门（质量门 + `ac_results`） | 不适用 |
+| 任务的档位                        | success 结算证据                        | 能否申报欠账           |
+| --------------------------------- | --------------------------------------- | ---------------------- |
+| 含 `ui` 或 `public-api`           | 真机 `evidence`，或申报 `evidence_debt` | 能——欠账只对这两档开放 |
+| 含 `internal-api`                 | `evidence.tiers.integration` 至少一项   | 不能，申报即拒         |
+| 含 `function`                     | `evidence.tiers.unit` 至少一项          | 不能                   |
+| 只含 `chore` / `docs`，或档位为空 | 不设取证门（质量门 + `ac_results`）     | 不适用                 |
 
 e2e 档——**证据两形二选一**：
 
@@ -106,7 +101,7 @@ e2e 档——**证据两形二选一**：
 
 ### e2e 取证债——实现态部分结算，不为欠账 blocked
 
-真机 e2e 断言取证是外部依赖装配面的结算门，但它不挂死实现卡：实现 + 单测绿、唯一缺口是真机 e2e 断言取证时，走债务声明形（见上节）照常 `success` 结算——欠账 test-run 任务由循环自动生成（依赖你的实现卡），取证在后继卡完成。前提如实：声明的只是「尚未取得的真机取证」，不是「不需要取证」；单测/门禁没绿就不许走这条路（那是 blocked）。债务声明形只对 `ui` / `public-api` 档任务开放——`internal-api` 档任务的验证靠集成测试、无真机可断言面，债务卡按构造不可达，交集成测试证据结算。
+真机 e2e 断言取证是外部依赖装配面的结算门，但它不挂死实现任务：实现 + 单测绿、唯一缺口是真机 e2e 断言取证时，走债务声明形（见上节）照常 `success` 结算——欠账 test-run 任务由循环自动生成（依赖你的实现任务），取证在后继任务完成。前提如实：声明的只是「尚未取得的真机取证」，不是「不需要取证」；单测/门禁没绿就不许走这条路（那是 blocked）。债务声明形只对 `ui` / `public-api` 档任务开放——`internal-api` 档任务的验证靠集成测试、无真机可断言面，债务任务按构造不可达，交集成测试证据结算。
 
 简报带 `E2E_BASELINE_RED` 行时：清单内 spec 的失败 = e2e 套件入场前既有失败，机械判定为非本任务回归——比对归因，不顺手修；只有清单外的新红灯才可能归因到你的改动。
 
@@ -142,12 +137,12 @@ e2e 档——**证据两形二选一**：
 
 ## 禁止操作
 
-| 操作 | 原因 |
-|---|---|
-| 带着失败、未运行或无依据的门提交 `success` | 伪造记录 |
-| 手工编辑状态——数据库、任务记录、索引 | 状态只能经 pipeline 动词变更 |
-| 重复提交或流转已结算的任务 | 终态流转仅限人类 |
-| 提交一个你没有执行的任务 | 只结算你跑过的东西 |
+| 操作                                       | 原因                         |
+| ------------------------------------------ | ---------------------------- |
+| 带着失败、未运行或无依据的门提交 `success` | 伪造记录                     |
+| 手工编辑状态——数据库、任务记录、索引       | 状态只能经 pipeline 动词变更 |
+| 重复提交或流转已结算的任务                 | 终态流转仅限人类             |
+| 提交一个你没有执行的任务                   | 只结算你跑过的东西           |
 
 ## 如果 submitTask 调用本身失败
 
