@@ -12,14 +12,17 @@
  * 小窗上限 = min 的 100% 腿（官方 .root 24px padding 盒内取宽——90vw 口径）；
  * 基宽 840 / 加宽 1020 = 原型刻度 560/680 的 1.5 倍（用户裁决 2026-12-20 的刻意偏离，
  * 按对照契约登记；仅放大宽度，高度/间距/字体不动）） ── */
-.dswf-ap-dialog {
+/* 双类自引用提升特异性（0-2-0）：真机宿主上官方 primitives 的 Modal.module.css 晚于插件
+ * 样式注入（样式表序位在后），官方 .dialog 的 width: min(380px,100%) 与本规则同为 0-1-0
+ * 时按序位压过插件侧——选择器只引用本插件自有类，不触碰官方类（非全局覆盖）。 */
+.dswf-ap-dialog.dswf-ap-dialog {
   width: min(840px, 100%);
 }
 
 /* ── 浏览器相位加宽（段一/重选浏览面积不足——有意超出原型 520 的体验
  * 改进；与 .dswf-ap-dialog 组合挂卡片；宽度口径拆分见 flow-model modalClassName
- * （browser/repick → wide，其余相位基宽 840）） ── */
-.dswf-ap-dialog-wide {
+ * （browser/repick → wide，其余相位基宽 840）；特异性提升同上） ── */
+.dswf-ap-dialog-wide.dswf-ap-dialog-wide {
   width: min(1020px, 100%);
 }
 
