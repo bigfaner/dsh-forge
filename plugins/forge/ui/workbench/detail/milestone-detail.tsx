@@ -68,6 +68,10 @@ export function alignedEdgesOf(
 
 export function MilestoneDetail(props: MilestoneDetailProps): ReactElement {
   ensureLinkColumnStyles()
+  const emptyRowOf = (key: string, label: string): LinkColumnRow => ({
+    key,
+    content: <span className="dswf-lc-meta">{label}</span>,
+  })
   const { open, onClose, roadmapSlug, seq, title, status, acEntries, specs } =
     props
   const edges = alignedEdgesOf(acEntries)
@@ -105,14 +109,26 @@ export function MilestoneDetail(props: MilestoneDetailProps): ReactElement {
     ),
   }))
   const anyGoalAcs = specs.some((spec) => spec.hasGoalAcs)
-  const hasMap = acEntries.length > 0 && specs.length > 0
-  const map: ReactNode = hasMap ? (
-    <LinkColumn leftRows={leftRows} rightRows={rightRows} edges={edges} />
-  ) : (
-    <div className="dswf-lc-empty" data-dswf-msd-empty="">
-      {acEntries.length > 0 ? '未挂 Spec' : '暂无 AC 条目'}
-    </div>
-  )
+  const map: ReactNode =
+    acEntries.length === 0 && specs.length === 0 ? (
+      <div className="dswf-lc-empty" data-dswf-msd-empty="">
+        该里程碑未定义 AC，且未挂 Spec
+      </div>
+    ) : (
+      <LinkColumn
+        leftRows={
+          acEntries.length > 0
+            ? leftRows
+            : [emptyRowOf('msd-left-empty', '该里程碑未定义 AC')]
+        }
+        rightRows={
+          specs.length > 0
+            ? rightRows
+            : [emptyRowOf('msd-right-empty', '未挂 Spec')]
+        }
+        edges={edges}
+      />
+    )
   return (
     <DetailModal
       open={open}
@@ -135,7 +151,7 @@ export function MilestoneDetail(props: MilestoneDetailProps): ReactElement {
           AC 清单与承载 Spec
         </div>
         {map}
-        {hasMap && !anyGoalAcs ? (
+        {acEntries.length > 0 && !anyGoalAcs ? (
           <div className="dswf-lc-note" data-dswf-msd-note="">
             所挂 Spec 尚无 Goal AC，暂无法按判据对齐
           </div>

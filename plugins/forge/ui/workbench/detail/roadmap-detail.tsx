@@ -66,6 +66,10 @@ export function carriedEdgesOf(
 
 export function RoadmapDetail(props: RoadmapDetailProps): ReactElement {
   ensureLinkColumnStyles()
+  const emptyRowOf = (key: string, label: string): LinkColumnRow => ({
+    key,
+    content: <span className="dswf-lc-meta">{label}</span>,
+  })
   const { open, onClose, roadmapSlug, title, status, brief, acs, milestones } =
     props
   const edges = carriedEdgesOf(milestones)
@@ -105,12 +109,24 @@ export function RoadmapDetail(props: RoadmapDetailProps): ReactElement {
     ),
   }))
   const map: ReactNode =
-    acs.length === 0 ? (
+    acs.length === 0 && milestones.length === 0 ? (
       <div className="dswf-lc-empty" data-dswf-rmd-empty="">
-        暂无 AC 条目
+        该 Roadmap 未定义 AC，且未设里程碑
       </div>
     ) : (
-      <LinkColumn leftRows={leftRows} rightRows={rightRows} edges={edges} />
+      <LinkColumn
+        leftRows={
+          acs.length > 0
+            ? leftRows
+            : [emptyRowOf('rmd-left-empty', '该 Roadmap 未定义 AC')]
+        }
+        rightRows={
+          milestones.length > 0
+            ? rightRows
+            : [emptyRowOf('rmd-right-empty', '未设里程碑')]
+        }
+        edges={edges}
+      />
     )
   return (
     <DetailModal
