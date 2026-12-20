@@ -18,6 +18,7 @@ import {
   acResultsOf,
   blockedOf,
   createSubmitTaskTool,
+  expectedEvidenceSkeleton,
   filesUnionOf,
   gateOf,
 } from '../../host/tools/submit-task.js'
@@ -28,7 +29,7 @@ import {
 } from '../domain-tasks/harness.js'
 import { toolRunCtx } from '../support/tool-run-ctx.js'
 import type { TaskSettledPayload } from '@dsh-forge/lib-api/plugin-events'
-import type { ToolArgValue } from '../../host/tools/args.js'
+import type { ToolArgsRecord, ToolArgValue } from '../../host/tools/args.js'
 
 type JsonSchemaLike = {
   description?: string
@@ -90,8 +91,8 @@ function withCheckoutRoot(): void {
   })
 }
 
-describe('入参面 13 项（顶层 schema 键集与必填）', () => {
-  it('properties 恰为 13 项、required 为 slug/local_id/result', () => {
+describe('入参面 14 项（顶层 schema 键集与必填）', () => {
+  it('properties 恰为 14 项、required 为 slug/local_id/result', () => {
     const props = Object.keys(
       (tool.parameters as { properties: Record<string, object> }).properties,
     ).sort()
@@ -107,6 +108,7 @@ describe('入参面 13 项（顶层 schema 键集与必填）', () => {
         'key_decisions',
         'local_id',
         'notes',
+        'preflight',
         'result',
         'slug',
         'summary',
@@ -1047,10 +1049,12 @@ describe('守卫：submit-task 技能文档不含退役参数名的键位引用'
     expect(doc).toContain('`evidence_debt` = `{ suite, specs[], note? }`')
   })
 
-  it('结算调用骨架在位且与工具入参同形（ac_results 无判据原文键 / evidence 的 face 与 artifacts 必须同给）', () => {
-    expect(doc).toContain('## 结算调用骨架')
+  it('技能先预检取骨架：preflight 在位且形状约束与工具校验同形（ac_results 无判据原文键 / evidence 的 face 与 artifacts 必须同给）', () => {
+    expect(doc).toContain('## 先预检取骨架')
+    expect(doc).toContain('preflight: true')
+    expect(doc).toContain('不落账')
     expect(doc).not.toMatch(/\{\s*criterion\s*:/)
-    expect(doc).toContain('`ac_results` 条数 = 本卡验收判据条数、同序')
+    expect(doc).toContain('`ac_results` 条数 = 本任务验收判据条数、同序')
     expect(doc).toContain('`face` 与 `artifacts` 必须同给')
     expect(doc).toContain('`tiers` 里的每个路径必须同时出现在 `artifacts` 中')
   })
@@ -1255,5 +1259,126 @@ describe('success 结算后发射 forge/task-settled（plugin-interaction-contra
       execWithCwd,
     )) as { status: string }
     expect(noEmitOut.status).toBe('completed')
+  })
+})
+
+describe('preflight（按本任务定义出骨架 + 逐字段预检，不落账）', () => {
+  interface PreflightOut {
+    status: string
+    receipt: { skeleton: string; unmet: string[]; acCount: number }
+  }
+  async function preflight(
+    localId: string,
+    args: Record<string, ToolArgValue>,
+  ): Promise<PreflightOut> {
+    const out = (await tool.execute(
+      { slug: 'alpha', local_id: localId, preflight: true, ...args },
+      {},
+    )) as ToolArgsRecord
+    const receipt = out['preflight'] as ToolArgsRecord
+    return {
+      status: String(out['status']),
+      receipt: {
+        skeleton: String(receipt['skeleton']),
+        unmet: (receipt['unmet'] as readonly ToolArgValue[]).map(String),
+        acCount: Number(receipt['acCount']),
+      },
+    }
+  }
+  const settlementCount = (): number =>
+    (
+      h.verbDeps.db
+        .prepare('SELECT COUNT(*) AS n FROM task_settlements')
+        .get() as {
+        n: number
+      }
+    ).n
+
+  it('入参不全：逐字段报未满足项，骨架按判据数与档位成形；零结算行、状态不变', async () => {
+    seedInProgress(['判据 A', '判据 B'], 'coding-feature', '9', [
+      'ui',
+      'function',
+    ])
+    const r = await preflight('9', {
+      result: 'success',
+      ac_results: [{ met: true }, { met: true }, { met: true }],
+    })
+    expect(r.status).toBe('in_progress')
+    expect(settlementCount()).toBe(0)
+    expect(r.receipt.acCount).toBe(2)
+    expect(r.receipt.skeleton).toContain('× 2，同数同序')
+    expect(r.receipt.skeleton).toContain('face: "ui"')
+    expect(r.receipt.skeleton).toContain('unit: ["<单测文件>"]')
+    const joined = r.receipt.unmet.join('\n')
+    expect(joined).toContain(
+      'ac_results — submit_task: ac_results — expected exactly 2 item(s)',
+    )
+    expect(joined).toContain('merge them back into one item')
+    expect(joined).toContain('gate — 缺席')
+    expect(joined).toContain('summary — 缺席')
+    expect(joined).toContain('本任务档位须附证据')
+  })
+
+  it('入参齐备：未满足项为空；随后按骨架正式提交成功（恰一条结算行）', async () => {
+    const testFile = join(tmpdir(), `preflight-unit-${process.pid}.test.ts`)
+    writeFileSync(testFile, '', 'utf8')
+    seedInProgress(['判据 A'], 'coding-feature', '10', ['function'])
+    const args = {
+      result: 'success',
+      summary: 'done',
+      gate: { ...FULL_GATE },
+      ac_results: [{ met: true, evidence: 'covered — passed' }],
+      evidence: {
+        face: 'ui',
+        artifacts: [testFile],
+        tiers: { unit: [testFile] },
+      },
+    }
+    const r = await preflight('10', { ...args })
+    expect(r.receipt.unmet).toEqual([])
+    expect(settlementCount()).toBe(0)
+    const settled = await exec({ local_id: '10', ...args })
+    expect(settled.status).toBe('completed')
+    expect(settlementCount()).toBe(1)
+  })
+
+  it('blocked 形态：骨架带 blocked 载荷，不给 evidence', async () => {
+    seedInProgress([], 'coding-feature', '11', ['ui'])
+    const r = await preflight('11', {
+      result: 'blocked',
+      blocked: { reason: 'env down', kind: 'new-problem' },
+    })
+    expect(r.receipt.skeleton).toContain('result: "blocked"')
+    expect(r.receipt.skeleton).toContain('blocked: { reason:')
+    expect(r.receipt.skeleton).not.toContain('evidence:')
+  })
+
+  it('expectedEvidenceSkeleton：仅 chore/docs 或未声明 → 无证据形；真机档叠加单测档 → face + artifacts + tiers.unit', () => {
+    expect(expectedEvidenceSkeleton(['docs'])).toBeUndefined()
+    expect(expectedEvidenceSkeleton(['chore'])).toBeUndefined()
+    expect(expectedEvidenceSkeleton([])).toBeUndefined()
+    expect(expectedEvidenceSkeleton(['public-api', 'function'])).toBe(
+      '{ face: "public-api", artifacts: ["<截图/日志/trace 路径>", "<单测文件>"], tiers: { unit: ["<单测文件>"] } }',
+    )
+  })
+
+  it('回执渲染：标明未落账并带骨架与未满足项', () => {
+    const text = tool.output.render(
+      {},
+      {
+        taskId: 't',
+        status: 'in_progress',
+        restored: [],
+        preflight: {
+          taskRef: 'alpha/1',
+          skeleton: 'submit_task({ … })',
+          unmet: ['gate — 缺席'],
+          acCount: 1,
+        },
+      },
+    )
+    expect(JSON.stringify(text)).toContain('preflight（未落账）')
+    expect(JSON.stringify(text)).toContain('submit_task({ … })')
+    expect(JSON.stringify(text)).toContain('gate — 缺席')
   })
 })

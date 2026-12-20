@@ -67,6 +67,11 @@ const SUBMIT_TASK_PARAMETERS = {
     description:
       'Local id of the task being submitted — the part after the slash in the brief TASK_ID row.',
   },
+  preflight: {
+    type: 'boolean',
+    description:
+      'Validate only: return the minimal legal submit_task skeleton for this card (shaped by its criteria count, tiers and result) plus per-field check results of the arguments given; nothing is written. Call it first, fill the judgement fields, then submit for real.',
+  },
   result: {
     type: 'string',
     required: true,
@@ -81,7 +86,7 @@ const SUBMIT_TASK_PARAMETERS = {
     type: 'object',
     additionalProperties: true,
     description:
-      'Quality gate results — all four given together (all-or-none).',
+      'Quality gate results — all four given together (all-or-none), e.g. {compile: true, fmt: true, lint: true, test: true}.',
     properties: {
       compile: { type: 'boolean', description: 'Type check / build passed.' },
       fmt: { type: 'boolean', description: 'Formatting passed.' },
@@ -100,7 +105,7 @@ const SUBMIT_TASK_PARAMETERS = {
   ac_results: {
     type: 'array',
     description:
-      "Acceptance-criterion verification results — same count and order as the task definition's criteria; each item {met, evidence?} with evidence a one-line proof (test/command + result; long output goes to disk, pass only the path). Do not restate criterion text — filled verbatim from the definition.",
+      "Acceptance-criterion verification results — exactly one item per criterion of the task definition, same order (never more items than criteria); each item {met, evidence?} with evidence a one-line proof (test/command + result; long output goes to disk, pass only the path), e.g. [{met: true, evidence: 'covered by dispatch-task.test.ts — passed'}]. Do not restate criterion text — filled verbatim from the definition.",
     items: {
       type: 'object',
       additionalProperties: true,
@@ -148,7 +153,7 @@ const SUBMIT_TASK_PARAMETERS = {
       '(debt covers the ui/public-api tier while tiers carries the test paths). e2e-observable tiers ' +
       '(ui/public-api): real-machine artifacts (screenshots/traces/logs) — the mechanical gate only checks ' +
       'artifacts presence, not content. internal-api → tiers.integration non-empty; function → tiers.unit ' +
-      'non-empty; every tiers path must appear in artifacts.',
+      'non-empty; every tiers path must appear in artifacts. Required for cards whose tiers include ui / public-api / internal-api / function; omitted on chore/docs-only cards. Minimal shapes: ui → {face: "ui", artifacts: ["<screenshot path>"]}; function → {face: "ui", artifacts: ["<unit test path>"], tiers: {unit: ["<same path>"]}}.',
     properties: {
       face: {
         type: 'string',
@@ -523,7 +528,9 @@ export function acResultsOf(
   tool = TOOL,
 ): Omit<TaskAcResult, 'criterion'>[] | undefined {
   const raw = a['ac_results']
-  const countFix = `add or remove items so ac_results matches the task definition's acceptance criteria one-for-one`
+  const countFix =
+    `add or remove items so ac_results matches the task definition's acceptance criteria one-for-one; ` +
+    `when one criterion was split into several met items, merge them back into one item`
   if (raw === undefined) {
     // 省略按 0 条计：定义判据非空即同数门拒
     if (definition.length > 0) {
@@ -621,10 +628,250 @@ const SUBMIT_TASK_OUTPUT_SPEC = withFailureVariantSpec({
       description:
         'T2 recurrence advisories (blocked submit cross-check — soft signals, not rejections; present only when triggered).',
     },
+    preflight: {
+      type: 'object',
+      additionalProperties: true,
+      description:
+        'Present only on a preflight call (nothing written): the minimal legal submit_task skeleton for this card and the unmet field checks.',
+      properties: {
+        taskRef: {
+          type: 'string',
+          description: 'slug/local_id of the checked card.',
+        },
+        skeleton: {
+          type: 'string',
+          description:
+            'Minimal legal submit_task call for this card — fill the placeholder fields.',
+        },
+        unmet: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'Per-field problems found in the arguments given; empty = ready to submit.',
+        },
+        acCount: {
+          type: 'number',
+          description:
+            'Number of acceptance criteria — ac_results must have exactly this many items.',
+        },
+        tiers: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Delivery tiers declared on the card.',
+        },
+      },
+    },
   },
 } as const)
 
 type SubmitTaskValue = InferValue<typeof SUBMIT_TASK_OUTPUT_SPEC>
+
+const EVIDENCE_TIERS = ['ui', 'public-api', 'internal-api', 'function'] as const
+
+export function expectedEvidenceSkeleton(
+  tiers: readonly string[],
+): string | undefined {
+  if (!EVIDENCE_TIERS.some((tier) => tiers.includes(tier))) return undefined
+  const realMachine = tiers.includes('ui') || tiers.includes('public-api')
+  const artifacts: string[] = []
+  const groups: string[] = []
+  if (realMachine) artifacts.push('"<截图/日志/trace 路径>"')
+  if (tiers.includes('internal-api')) {
+    artifacts.push('"<集成测试文件>"')
+    groups.push('integration: ["<集成测试文件>"]')
+  }
+  if (tiers.includes('function')) {
+    artifacts.push('"<单测文件>"')
+    groups.push('unit: ["<单测文件>"]')
+  }
+  const face = tiers.includes('ui') || !realMachine ? 'ui' : 'public-api'
+  return `{ face: "${face}", artifacts: [${artifacts.join(', ')}]${
+    groups.length > 0 ? `, tiers: { ${groups.join(', ')} }` : ''
+  } }`
+}
+
+interface PreflightCard {
+  readonly slug: string
+  readonly localId: string
+  readonly result: 'success' | 'blocked'
+  readonly acCount: number
+  readonly tiers: readonly string[]
+}
+
+function submitSkeletonOf(card: PreflightCard): string {
+  const head = `submit_task({ slug: "${card.slug}", local_id: "${card.localId}", result: "${card.result}",`
+  const evidence = expectedEvidenceSkeleton(card.tiers)
+  const gateLine =
+    '  gate: { compile: true, fmt: true, lint: true, test: true },'
+  const acLine = `  ac_results: [{ met: true, evidence: "<一行证据>" }],  // × ${card.acCount}，同数同序`
+  if (card.result === 'blocked') {
+    return [
+      head,
+      '  blocked: { reason: "<具体阻塞原因>", kind: "new-problem" },',
+      ...(card.acCount > 0 ? [gateLine, acLine] : []),
+      '  files: { created: [], modified: [], removed: [] }, commit_hash: "<已完成部分的提交哈希>" })',
+    ].join('\n')
+  }
+  const tail = evidence !== undefined ? `  evidence: ${evidence} })` : '})'
+  return [
+    head,
+    '  summary: "<一句话结果>",',
+    gateLine,
+    ...(card.acCount > 0 ? [acLine] : []),
+    '  files: { created: [], modified: [], removed: [] }, commit_hash: "<本次提交哈希>",',
+    tail,
+  ].join('\n')
+}
+
+function checkOf(unmet: string[], field: string, run: () => void): void {
+  try {
+    run()
+  } catch (error) {
+    unmet.push(
+      `${field} — ${error instanceof Error ? error.message : String(error)}`,
+    )
+  }
+}
+
+function evidenceUnmet(
+  a: ToolArgsRecord,
+  card: PreflightCard,
+  cwd: string | undefined,
+): string[] {
+  const unmet: string[] = []
+  checkOf(unmet, 'evidence', () => {
+    const { evidence, evidenceDebt } = evidenceOf(a, TOOL)
+    const expected = expectedEvidenceSkeleton(card.tiers)
+    if (
+      evidence === undefined &&
+      evidenceDebt === undefined &&
+      expected !== undefined
+    )
+      throw new Error(`本任务档位须附证据，最小合法形 ${expected}`)
+    if (evidence === undefined || card.result !== 'success') return
+    const missing = missingEvidenceFiles(evidence.artifacts, cwd)
+    if (missing.length > 0)
+      throw new Error(`evidence.artifacts — 盘上缺席: ${missing.join(', ')}`)
+    const listed = new Set(evidence.artifacts)
+    const stray = [
+      ...(evidence.tiers?.integration ?? []),
+      ...(evidence.tiers?.unit ?? []),
+    ].filter((path) => !listed.has(path))
+    if (stray.length > 0)
+      throw new Error(
+        `evidence.tiers — 路径未列入 artifacts: ${stray.join(', ')}`,
+      )
+  })
+  return unmet
+}
+
+function preflightUnmet(
+  a: ToolArgsRecord,
+  card: PreflightCard,
+  cwd: string | undefined,
+): string[] {
+  const unmet: string[] = []
+  const definition = Array.from({ length: card.acCount }, () => '')
+  checkOf(unmet, 'ac_results', () => {
+    acResultsOf(a, definition, TOOL)
+  })
+  if (card.acCount > 0 || card.result === 'success') {
+    checkOf(unmet, 'gate', () => {
+      if (gateOf(a, TOOL) === undefined) throw new Error('缺席；四布尔须同给')
+    })
+  }
+  if (
+    card.result === 'success' &&
+    optionalString(a, 'summary', TOOL) === undefined
+  )
+    unmet.push('summary — 缺席；success 结算必给一句话结果')
+  checkOf(unmet, 'blocked', () => {
+    if (
+      card.result === 'blocked' &&
+      blockedOf(a, card.result, TOOL) === undefined
+    )
+      throw new Error('缺席；result=blocked 必带 reason 与 kind')
+  })
+  unmet.push(...evidenceUnmet(a, card, cwd))
+  checkOf(unmet, 'files', () => {
+    const files = filesOf(a, TOOL) ?? {
+      created: [],
+      modified: [],
+      removed: [],
+    }
+    const touched = [...files.created, ...files.modified].length > 0
+    if (
+      card.result === 'success' &&
+      touched &&
+      optionalString(a, 'commit_hash', TOOL) === undefined
+    )
+      throw new Error('commit_hash — 声明了 created/modified 文件即必给')
+  })
+  return unmet
+}
+
+// 证据真实性门（①——仅挂 success 结算，收窄后只核 evidence.artifacts）：
+// 引用文件缺席 = 拒结算信封指认
+function assertArtifactsOnDisk(
+  evidence: RuntimeEvidence | undefined,
+  result: 'success' | 'blocked',
+  cwd: string | undefined,
+): void {
+  if (result !== 'success' || evidence === undefined) return
+  const missing = missingEvidenceFiles(evidence.artifacts, cwd)
+  if (missing.length > 0) {
+    throw new Error(
+      `${TOOL}: evidence.artifacts — expected every referenced artifact to exist on disk, ` +
+        `missing ${missing.length} path(s): ${missing.join(', ')}; ` +
+        `archive the forensic artifacts at the listed paths before settling result=success`,
+    )
+  }
+}
+
+interface PreflightRequest {
+  readonly row: ReturnType<typeof resolveTaskRef>
+  readonly a: ToolArgsRecord
+  readonly definition: readonly string[]
+  readonly result: 'success' | 'blocked'
+  readonly deps: SubmitTaskToolDeps
+  readonly exec: TaskToolExecFace
+}
+
+function preflightReceiptOf(req: PreflightRequest): SubmitTaskValue {
+  const { row, a, definition, result, deps, exec } = req
+  const tiers =
+    row.tiers !== null
+      ? (decodeJson(
+          row.tiers,
+          STRING_ARRAY_SCHEMA,
+          deps.verbDeps.onDiag,
+          'tiers',
+        ) ?? [])
+      : []
+  const card: PreflightCard = {
+    slug: row.slug,
+    localId: row.local_id,
+    result,
+    acCount: definition.length,
+    tiers,
+  }
+  return {
+    taskId: row.id,
+    status: row.task_status,
+    restored: [],
+    preflight: {
+      taskRef: `${row.slug}/${row.local_id}`,
+      skeleton: submitSkeletonOf(card),
+      unmet: preflightUnmet(
+        a,
+        card,
+        sessionContextOf(exec as ToolExecFace).cwd,
+      ),
+      acCount: definition.length,
+      tiers: [...tiers],
+    },
+  }
+}
 
 async function submitTaskExecute(
   deps: SubmitTaskToolDeps,
@@ -657,6 +904,9 @@ async function submitTaskExecute(
           'ac_json',
         ) ?? [])
       : []
+  if (a.preflight === true) {
+    return preflightReceiptOf({ row, a, definition, result, deps, exec })
+  }
   const acShaped = acResultsOf(a, definition, TOOL)
   const acceptanceCriteria: TaskAcResult[] | undefined = acShaped?.map(
     (item, i) => ({
@@ -665,19 +915,11 @@ async function submitTaskExecute(
     }),
   )
 
-  // 证据真实性门（①——仅挂 success 结算，收窄后只核 evidence.artifacts）：
-  // 引用文件缺席 = 拒结算信封指认
-  if (result === 'success' && evidence !== undefined) {
-    const session = sessionContextOf(exec as ToolExecFace)
-    const missing = missingEvidenceFiles(evidence.artifacts, session.cwd)
-    if (missing.length > 0) {
-      throw new Error(
-        `${TOOL}: evidence.artifacts — expected every referenced artifact to exist on disk, ` +
-          `missing ${missing.length} path(s): ${missing.join(', ')}; ` +
-          `archive the forensic artifacts at the listed paths before settling result=success`,
-      )
-    }
-  }
+  assertArtifactsOnDisk(
+    evidence,
+    result,
+    sessionContextOf(exec as ToolExecFace).cwd,
+  )
 
   const input: SubmitTaskInput = {
     projectKey,
@@ -757,6 +999,7 @@ export function createSubmitTaskTool(
     name: TOOL,
     description:
       'Submit the outcome of a claimed task (slug + local_id); the main agent may settle on behalf of the claiming worker. ' +
+      'Call with preflight: true first — it returns the minimal legal call skeleton for this card (criteria count, tiers, result) and the unmet field checks, writing nothing. ' +
       'result=success requires a one-line summary plus the gate with all four gate results given together (all-or-none); ' +
       'tasks with acceptance criteria also need gate.test=true, and ac_results — one item per criterion, same count and ' +
       'order as the task definition — verifies each criterion one-for-one (any met=false rejects); do not restate ' +
@@ -784,6 +1027,28 @@ export function createSubmitTaskTool(
           status: string
           restored: { slug: string; localId: string }[]
           recurrenceAdvisories?: { kind: string; message: string }[]
+          preflight?: {
+            taskRef: string
+            skeleton: string
+            unmet: string[]
+            acCount: number
+          }
+        }
+        if (v.preflight !== undefined) {
+          const p = v.preflight
+          return [
+            {
+              type: 'text',
+              text: [
+                `⚠ preflight（未落账）— ${p.taskRef}，当前状态 ${v.status}，判据 ${p.acCount} 条`,
+                '骨架（照填判断性字段后正式提交）:',
+                p.skeleton,
+                ...(p.unmet.length > 0
+                  ? ['未满足项:', ...p.unmet.map((u) => `- ${u}`)]
+                  : ['逐字段预检通过，可正式提交']),
+              ].join('\n'),
+            },
+          ]
         }
         const lines = [
           `- taskId: ${v.taskId}`,
