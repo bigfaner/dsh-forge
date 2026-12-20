@@ -1,6 +1,9 @@
 import { listRegisteredProjects } from './remote-faces.js'
-import { subscribeStoreOf } from './project-anchor.js'
-import { anchorSourceOf, type WorkbenchSessionsFace } from './project-anchor.js'
+import {
+  subscribeStoreOf,
+  workbenchAnchorServices,
+  type WorkbenchSessionsFace,
+} from './project-anchor.js'
 
 interface OfficialWorkbenchSnapshot {
   readonly state?: { readonly sessionBindings?: Record<string, string> }
@@ -82,9 +85,8 @@ export function officialSessionHero(
         { subscribe: subscribeService },
         listener,
       )
-      const sessions = anchorSourceOf('sessions') as
-        | WorkbenchSessionsFace
-        | undefined
+      const sessions: WorkbenchSessionsFace | undefined =
+        workbenchAnchorServices().sessions
       const offSessions = subscribeStoreOf(sessions?.list, listener)
       return () => {
         offService?.()

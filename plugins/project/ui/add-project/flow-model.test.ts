@@ -216,7 +216,7 @@ describe('取消点窗口（isCancelPoint / closeIntentOf：AC1 + AC5）', () =>
     ).toBe('dismiss')
   })
 
-  it('半成功（bug disc-67：官方工作区缝确认失败）→ dismiss（呈报面常驻，事后关闭可交互）', () => {
+  it('半成功（官方工作区缝确认失败）→ dismiss（呈报面常驻，事后关闭可交互）', () => {
     const state = finishExecute(atExecuting(), RESULT, 'transport down')
     expect(state.phase).toBe('success')
     expect(state.workspaceRegisterError).toBe('transport down')
@@ -242,7 +242,7 @@ describe('表单挂载判据（formMountedOf：AC5 keep-alive 布尔推导的纯
   })
 })
 
-describe('模态卡片宽度口径拆分（modalClassName：fix-3 浏览器相位加宽 + fix-7 卡片挂点回炉）', () => {
+describe('模态卡片宽度口径拆分（modalClassName：浏览器相位加宽 + 卡片挂点回炉）', () => {
   it('浏览器相位（browser / repick）→ 卡片基类 + 加宽修饰（1020 刻度随 .dswf-ap-dialog-wide）', () => {
     expect(modalClassName('browser')).toBe('dswf-ap-dialog dswf-ap-dialog-wide')
     expect(modalClassName('repick')).toBe('dswf-ap-dialog dswf-ap-dialog-wide')

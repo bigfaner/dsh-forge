@@ -639,15 +639,20 @@ function harnessWithWorkspace(
   }
 }
 
-describe('确认成功后官方工作区缝（bug disc-67：注册 ≠ 打开工作区）', () => {
+describe('确认成功后官方工作区缝（注册 ≠ 打开工作区）', () => {
+  async function advanceUntil(predicate: () => boolean): Promise<void> {
+    for (let i = 0; i < 100 && !predicate(); i += 1) {
+      await Promise.resolve()
+    }
+    expect(predicate()).toBe(true)
+  }
+
   it('register resolve 后官方工作区缝被调用，实参 = 确认载荷 workspaceDir', async () => {
     const h = harnessWithWorkspace(true)
     h.actions.pick(SELECTION)
     h.actions.confirm(INPUT)
     h.stub.resolve(RESULT)
-    await Promise.resolve()
-    await Promise.resolve()
-    await Promise.resolve()
+    await advanceUntil(() => h.wsCalls.length > 0)
     expect(h.wsCalls).toEqual(['Z:\\project\\dsh'])
   })
 
@@ -656,9 +661,7 @@ describe('确认成功后官方工作区缝（bug disc-67：注册 ≠ 打开工
     h.actions.pick({ path: 'Z:\\marry', registered: true })
     h.actions.confirm({ ...INPUT, workspaceDir: 'Z:\\marry', name: 'marry' })
     h.stub.resolve({ ...RESULT, attachedToExisting: true })
-    await Promise.resolve()
-    await Promise.resolve()
-    await Promise.resolve()
+    await advanceUntil(() => h.wsCalls.length > 0)
     expect(h.wsCalls).toEqual(['Z:\\marry'])
   })
 
@@ -667,11 +670,9 @@ describe('确认成功后官方工作区缝（bug disc-67：注册 ≠ 打开工
     h.actions.pick(SELECTION)
     h.actions.confirm(INPUT)
     h.stub.resolve(RESULT)
-    await Promise.resolve()
-    await Promise.resolve()
+    await advanceUntil(() => h.wsCalls.length > 0)
     h.wsReject(new Error('workspace create failed: carrier: transport down'))
-    await Promise.resolve()
-    await Promise.resolve()
+    await advanceUntil(() => h.state.workspaceRegisterError !== null)
     expect(h.state.phase).toBe('success')
     expect(h.state.result).toEqual(RESULT)
     expect(h.state.workspaceRegisterError).toBe(
@@ -684,8 +685,7 @@ describe('确认成功后官方工作区缝（bug disc-67：注册 ≠ 打开工
     h.actions.pick(SELECTION)
     h.actions.confirm(INPUT)
     h.stub.resolve(RESULT)
-    await Promise.resolve()
-    await Promise.resolve()
+    await advanceUntil(() => h.state.phase === 'success')
     expect(h.state.phase).toBe('success')
     expect(h.state.workspaceRegisterError).toBeNull()
   })

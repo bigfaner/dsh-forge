@@ -47,7 +47,7 @@ const SPEC_DETAIL_CSS = `
 /* 三卡装配壳：自上而下纵向排列，卡间零独立小节标题 */
 .dswf-wb .dswf-spec-detail { display: flex; flex-direction: column; gap: var(--dsw-radius-md); min-width: 0; }
 /* 详情卡不承 392px 块基线（.dswf-wb-block 默认 min-height=T.blockMin，仅 .dswf-wb-blocks 内归零）：
-   详情卡按内容高收放，内容少时不强行撑高留白（bug 台账 9eff40ac） */
+   详情卡按内容高收放，内容少时不强行撑高留白 */
 .dswf-wb .dswf-spec-detail > .dswf-wb-block { min-height: 0; }
 `
 

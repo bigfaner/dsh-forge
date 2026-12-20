@@ -321,7 +321,7 @@ describe('ProjectsRegisterService（五步补偿链）', () => {
     expect(isWsPathUniqueCollision(generic, 'project_workspaces')).toBe(false)
   })
 
-  it('步骤 3 失败：registry.create 抛 → ERR_WORKSPACE_CREATE 零补偿零副作用 + emitDiag error 留痕（bug disc-67）', async () => {
+  it('步骤 3 失败：registry.create 抛 → ERR_WORKSPACE_CREATE 零补偿零副作用 + emitDiag error 留痕', async () => {
     const domain = mem()
     try {
       const registry = fakeRegistry()

@@ -84,7 +84,7 @@ export const WORKBENCH_LAYOUT_CSS = `
 /* 块组与页视图之间不留壳侧间隔（原型两页容器内距即全部间隔：概览块组直接从页顶起，详情卡直接从页顶起） */
 .dswf-wb-blocks { flex: none; display: grid; gap: ${T.md}; align-content: start; grid-template-columns: minmax(0, 1fr); }
 /* 详情态 blocks=[] 时块组容器为空：显式行轨道（并排 388/388/444）仍会撑出 1244px 空盒，
-   成为外层滚动尾的无意义空白（bug 台账 9eff40ac）——空容器整体不参与布局 */
+   成为外层滚动尾的无意义空白——空容器整体不参与布局 */
 .dswf-wb-blocks:empty { display: none; }
 [data-dswf-arrange='side-by-side'] .dswf-wb-blocks { grid-template-columns: repeat(2, minmax(0, 1fr)); /* 三行轨道对齐原型 .ov-grid（原型 L154）：388/388/444，块体不随内容长高、列表内滚（原型 .blk-b overflow:hidden 同款） */ grid-template-rows: ${T.row388} ${T.row388} ${T.row444}; }
 [data-dswf-arrange='side-by-side'] .dswf-wb-blocks > :nth-child(1),

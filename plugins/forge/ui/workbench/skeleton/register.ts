@@ -21,7 +21,6 @@ import { officialOpenDocument } from '../ports/open-document.js'
 import { officialSessionSummary } from '../ports/session-summary.js'
 import { createWorkbenchReadFaces } from '../ports/remote-faces.js'
 import {
-  anchorSourceOf,
   workbenchAnchorServices,
   type WorkbenchSessionsFace,
 } from '../ports/project-anchor.js'
@@ -36,7 +35,9 @@ import { createElement } from 'react'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    desktopWorkbenches?: ForgeWorkbenchServiceFace | undefined
+    desktopWorkbenches?:
+      | (ForgeWorkbenchServiceFace & OfficialWorkbenchSessionFace)
+      | undefined
   }
 }
 
@@ -115,6 +116,10 @@ function scheduleTakeoverRetriesFor(
   })
 }
 
+function sessionsAnchorSource(): WorkbenchSessionsFace | undefined {
+  return workbenchAnchorServices().sessions
+}
+
 export function registerForgeWorkbench(
   ctx: Context,
   component: ComponentType<ForgeWorkbenchInjectedProps>,
@@ -135,13 +140,9 @@ export function registerForgeWorkbench(
     sessionSummary: lazySessionSummaryOf(),
     openDocument: lazyOpenDocumentOf(ctx, emit),
     onScreenSessionId: () =>
-      activeSessionIdOf(
-        (anchorSourceOf('sessions') as WorkbenchSessionsFace | undefined)?.list,
-      ) ?? '',
+      activeSessionIdOf(sessionsAnchorSource()?.list) ?? '',
     projectFollow: lazyProjectFollowOf(ctx, emit),
-    sessionHero: officialSessionHero(
-      ctx.desktopWorkbenches as OfficialWorkbenchSessionFace,
-    ),
+    sessionHero: officialSessionHero(ctx.desktopWorkbenches),
   }
   const InjectedEntry = (props: ForgeWorkbenchProps): ReactElement =>
     createElement(component, { ...props, handles })
@@ -184,9 +185,7 @@ export function registerForgeWorkbench(
 function lazySessionSummaryOf(): SessionSummaryPort {
   return {
     summaryOf: (sessionId) =>
-      officialSessionSummary(
-        anchorSourceOf('sessions') as WorkbenchSessionsFace | undefined,
-      )?.summaryOf(sessionId),
+      officialSessionSummary(sessionsAnchorSource())?.summaryOf(sessionId),
   }
 }
 

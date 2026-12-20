@@ -22,7 +22,7 @@ function heroPortOf(
   }
 }
 
-describe('会话位空态（disc-65：无绑定会话渲染官方机械 hero）', () => {
+describe('会话位空态（无绑定会话渲染官方机械 hero）', () => {
   it('无绑定会话且 conversation 在位：渲染 hero 并带新建会话入口（官方 dshWbInit 形态）', () => {
     const html = renderToStaticMarkup(
       <SessionSlotSegment
