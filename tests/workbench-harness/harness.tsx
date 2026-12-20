@@ -293,7 +293,7 @@ const pageHandles =
     ? prototypeHandles()
     : fixtureHandles()
 
-// 会话位 hero 夹具（disc-65 取证）：模块级单例，handles 身份随场景档位稳定
+// 会话位 hero 夹具：模块级单例，handles 身份随场景档位稳定
 const heroUnbound = fixtureSessionHero(false)
 const heroBound = fixtureSessionHero(true)
 const HANDLES_HIDDEN_SESSION = { ...pageHandles, sessionHero: heroUnbound }
