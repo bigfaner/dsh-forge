@@ -23,11 +23,13 @@ import { dispatchCore } from '../../host/dispatch-core/core.js'
 import {
   WORKER_GENERIC_EXECUTION_TOOLS,
   WORKER_PIPELINE_ESSENTIAL_TOOLS,
+  WORKER_SKILL_ACCESS_TOOLS,
 } from '../../host/dispatch-core/assemble.js'
 
 /** core 链携 process.platform 求交：shell 双候选解析为平台在场者（win32=pwsh） */
 const EXPECTED_GENERIC_ALLOW = [
   ...WORKER_PIPELINE_ESSENTIAL_TOOLS,
+  ...WORKER_SKILL_ACCESS_TOOLS,
   ...WORKER_GENERIC_EXECUTION_TOOLS.filter(
     (name) => name !== (process.platform === 'win32' ? 'bash' : 'pwsh'),
   ),

@@ -20,12 +20,13 @@ export type {
   SettleStageResult,
   SpawnStageResult,
 } from './core.js'
-// 模块④（code-design）：管线必备用具集 / bug 三动词跨域必备集单点导出
+// 模块④（code-design）：管线必备用具集 / 技能加载面 / bug 三动词跨域必备集单点导出
 export {
   WORKER_PIPELINE_ESSENTIAL_TOOLS,
   WORKER_BUG_ESSENTIAL_TOOLS,
   WORKER_EXPERT_RELEASABLE_DENY,
   WORKER_GENERIC_EXECUTION_TOOLS,
+  WORKER_SKILL_ACCESS_TOOLS,
 } from './assemble.js'
 export type { DeriveWorkerToolFilterOptions } from './assemble.js'
 export {

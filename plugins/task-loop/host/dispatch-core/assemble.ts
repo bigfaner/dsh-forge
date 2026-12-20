@@ -126,17 +126,18 @@ export function forgetWorkerSourceTask(workerSessionId: string): void {
 }
 
 /**
- * 管线必备用具集（模块④单点析出——allow=keep-only 语义下的并集保底宽度）：allow=keep-only
- * 会滤除白名单外的全部工具，故结算链必备的 submitTask 与 todo_write（执行骨架清单——全局
- * 拒绝集刻意不拒的同一裁决面，allow 语义下须显式在 allow 内否则 keep-only 滤除）恒并入。
- * bug 三动词（WORKER_BUG_ESSENTIAL_TOOLS）不在此集——它们是跨域条件段（project bugs 服务
- * 在场现查，见 deriveWorkerToolFilter）。派发链组装公式见 deriveWorkerToolFilter；穷举
- * 20 任务类型的保底单测锚定本集。
+ * 管线必备用具集（allow=keep-only 语义下的并集保底宽度）：keep-only 滤除白名单外的全部工具，
+ * 结算链必备的 submitTask 与 todo_write 须显式在 allow 内，恒并入。bug 三动词不在此集
+ * （跨域条件段：project bugs 服务在场现查，见 deriveWorkerToolFilter）。派发链组装公式与
+ * 穷举 20 任务类型的保底单测锚定本集。
  */
 export const WORKER_PIPELINE_ESSENTIAL_TOOLS: readonly string[] = [
   'submit_task',
   'todo_write',
 ]
+
+/** worker 技能加载面：`skill` 同受 keep-only 滤除，须显式入 allow；不入在场断言——宿主无 tool-skill 时求交 fail-soft 剔除（技能是增益，非结算链必需）。 */
+export const WORKER_SKILL_ACCESS_TOOLS: readonly string[] = ['skill']
 
 /**
  * generic 档执行基础集：
@@ -270,12 +271,13 @@ export function deriveWorkerToolFilter(
     }
   }
   // allow 并集公式（两档位同构——宽度差 = 档案 tools 键在缺席 + generic 执行基础集）：
-  // expert = 档案 tools ∪ 管线必备；generic = 管线必备 ∪ 执行基础集。
+  // expert = 档案 tools ∪ 管线必备 ∪ 技能加载面；generic = 管线必备 ∪ 技能加载面 ∪ 执行基础集。
   const allow = intersectToolNames(
     [
       ...new Set<string>([
         ...(routeTools ?? []),
         ...essentials,
+        ...WORKER_SKILL_ACCESS_TOOLS,
         ...(route.kind === 'generic' ? WORKER_GENERIC_EXECUTION_TOOLS : []),
       ]),
     ],

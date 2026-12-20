@@ -133,6 +133,7 @@ import {
   deriveTriageToolFilter,
   deriveWorkerToolFilter,
   WORKER_PIPELINE_ESSENTIAL_TOOLS,
+  WORKER_SKILL_ACCESS_TOOLS,
   WORKER_BUG_ESSENTIAL_TOOLS,
   WORKER_EXPERT_RELEASABLE_DENY,
   WORKER_GENERIC_EXECUTION_TOOLS,
@@ -159,6 +160,7 @@ describe('deriveWorkerToolFilter：路由档位收敛注入（模块④）', () 
     )
     expect(out.allow).toEqual([
       ...WORKER_PIPELINE_ESSENTIAL_TOOLS,
+      ...WORKER_SKILL_ACCESS_TOOLS,
       ...WORKER_GENERIC_EXECUTION_TOOLS,
     ])
     expect(out.allow).toContain('read')
@@ -193,6 +195,7 @@ describe('deriveWorkerToolFilter：路由档位收敛注入（模块④）', () 
     expect(out.allow).toEqual([
       ...WORKER_PIPELINE_ESSENTIAL_TOOLS,
       ...WORKER_BUG_ESSENTIAL_TOOLS,
+      ...WORKER_SKILL_ACCESS_TOOLS,
       ...WORKER_GENERIC_EXECUTION_TOOLS,
     ])
     expect(diags).toHaveLength(0)
@@ -272,6 +275,25 @@ describe('deriveWorkerToolFilter：路由档位收敛注入（模块④）', () 
     expect(() =>
       deriveWorkerToolFilter({ kind: 'generic' }, ['read', 'submitTask']),
     ).toThrowError(/pipeline essential tools not registered/)
+  })
+
+  it('技能加载面：两档位 allow 恒含 skill；探针在场已注册则保留，未注册（宿主无 tool-skill）则 fail-soft 剔除不抛错', () => {
+    const registered = [
+      'read',
+      'pwsh',
+      'skill',
+      ...WORKER_PIPELINE_ESSENTIAL_TOOLS,
+    ]
+    for (const route of [{ kind: 'generic' } as const, expertRoute(['read'])]) {
+      expect(deriveWorkerToolFilter(route).allow).toContain('skill')
+      expect(deriveWorkerToolFilter(route, registered).allow).toContain('skill')
+    }
+    const absent = deriveWorkerToolFilter(
+      { kind: 'generic' },
+      registered.filter((name) => name !== 'skill'),
+    )
+    expect(absent.allow).not.toContain('skill')
+    expect(absent.allow).toContain('submit_task')
   })
 
   it('探针可信门：子域投影（缺金丝雀 read）回落不裁剪不断言（deny 全表不与投影求交）', () => {

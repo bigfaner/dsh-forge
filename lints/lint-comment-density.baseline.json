@@ -1082,7 +1082,7 @@
     "plugins/task-loop/host/db/migrations/version-3.ts": 5,
     "plugins/task-loop/host/db/migrations/version-4.ts": 21,
     "plugins/task-loop/host/db/repositories/settlement-repo.ts": 35,
-    "plugins/task-loop/host/dispatch-core/assemble.ts": 189,
+    "plugins/task-loop/host/dispatch-core/assemble.ts": 188,
     "plugins/task-loop/host/dispatch-core/claim.ts": 86,
     "plugins/task-loop/host/dispatch-core/core.ts": 301,
     "plugins/task-loop/host/dispatch-core/exclusivity.ts": 49,
