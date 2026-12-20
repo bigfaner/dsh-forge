@@ -1743,6 +1743,9 @@ test('键盘与焦点（AC-2）：↑/↓ 移活动项、Enter 选中刷新、Es
   // 重开后活动项落回首行；↑ 反向移动后 Esc 收起、焦点回按钮
   await page.keyboard.press('ArrowDown')
   await expect(page.locator(FILTER_MENU('roadmap'))).toBeVisible()
+  await expect(
+    page.locator(`${FILTER_MENU('roadmap')} .dswf-select-row.is-active`),
+  ).toHaveText(/全部/)
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowUp')
