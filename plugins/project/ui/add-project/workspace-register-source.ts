@@ -25,7 +25,12 @@ export function officialWorkspacesFaceOf(): OfficialWorkspacesFace | undefined {
 export function rpcWorkspaceRegisterSource(): WorkspaceRegisterSource {
   return async (path) => {
     const face = officialWorkspacesFaceOf()
-    if (face === undefined) return
+    if (face === undefined) {
+      const message =
+        '官方 workspaces 服务缺席——工作区登记缝未走（forge 登记已完成，半成功呈报）'
+      forgeDiagEmit(`[add-project] ${message}：path=${path}`)
+      throw new Error(message)
+    }
     try {
       await face.create({ path })
     } catch (cause) {
