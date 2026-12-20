@@ -742,6 +742,32 @@ export class TiersOutsideSpecError extends Error {
   }
 }
 
+/** ERR_SPEC_GATE_UNMET 附载（claim 前置 spec 门未达——data 带逐对 required/actual） */
+export interface SpecGateUnmetData {
+  readonly unmet: readonly {
+    specSlug: string
+    requiredStatus: string
+    actualStatus: string
+  }[]
+}
+
+export class SpecGateUnmetError extends Error {
+  readonly code = 'ERR_SPEC_GATE_UNMET' as const
+  readonly data: SpecGateUnmetData
+
+  constructor(data: SpecGateUnmetData) {
+    super(
+      `前置 spec 门未满足（claim 拒绝——任务保持 pending）：` +
+        data.unmet
+          .map((u) => `${u.specSlug} required=${u.requiredStatus} actual=${u.actualStatus}`)
+          .join('; ') +
+        `——等 spec 状态达到声明值后重新领取（诊断 = 各对 required/actual）`,
+    )
+    this.name = 'SpecGateUnmetError'
+    this.data = data
+  }
+}
+
 /** better-sqlite3 UNIQUE/PK 违例判据（code + 消息定位表——两级去重的存储级拒绝面） */
 export function isUniqueViolation(cause: Error, tableHint: string): boolean {
   const code = 'code' in cause ? cause.code : undefined

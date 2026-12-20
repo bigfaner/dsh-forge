@@ -35,6 +35,7 @@ import type {
   ForgeDiagEmitFace,
   WorkerRouteProfile,
 } from '../faces.js'
+import { emitForgeDiag } from '../faces.js'
 import type {
   ContainerRef,
   TaskCard,
@@ -75,6 +76,8 @@ import type {
   SettleSettlementsFace,
 } from './settle.js'
 import type { CommitLandingVerifier } from './settle.js'
+import { assertSpecGatesMet } from '../domain/tasks/spec-gate.js'
+import type { SpecStatus } from '@dsh-forge/lib-api/plugin-events'
 import type {
   SpawnWorker,
   SpawnWorkerHandle,
@@ -195,6 +198,15 @@ export interface DispatchCoreDeps {
    * 旁挂回收落卷后守卫现算即放行）
    */
   readonly modelingReportPresent?: ModelingReportPresentFace
+  /**
+   * spec 状态现查缝（缺口三 跨 spec 硬前置门——claim 前核验任务 context
+   * spec_gate 声明；缺席 = 门降级不判行为零变化）。production = forge/spec-anchor-query
+   * serial 现查（cwd 经 resolveWsPath 解析，AGENTS 1.6 现查不缓存）。
+   */
+  readonly specStatusOf?: (
+    projectKey: string,
+    specSlug: string,
+  ) => Promise<SpecStatus | undefined>
   /**
    * AC7 结算旁挂回收缝（success 结算后置钩子：运行时任务
    * 目录顶层 .md 报告复制进 specs 卷宗 issues/<localId>/（.forge/specs/<slug>/——
@@ -515,6 +527,26 @@ export async function claimForDispatch(
       ? externalExclusivityGuard()
       : undefined
 
+  // 跨 spec 硬前置门（缺口三——claimTask 目标解析后事务前异步现查；抛错 = claim 整体
+  // 拒绝零状态残留，任务保持 pending）：context spec_gate 声明逐条核验。缝缺席 = 门
+  // 降级不判（行为零变化——AGENTS §7 降级留痕由 spec-gate 核内 warn 承担）。
+  const specGate =
+    deps.specStatusOf === undefined
+      ? undefined
+      : async (target: {
+          readonly slug: string
+          readonly localId: string
+          readonly context: Readonly<Record<string, string>>
+        }): Promise<void> => {
+          await assertSpecGatesMet(
+            target.context,
+            (specSlug) => deps.specStatusOf!(scope.projectId, specSlug),
+            deps.diag === undefined
+              ? undefined
+              : (payload) => emitForgeDiag(deps.diag, payload),
+          )
+        }
+
   // halted 粘住（入口检查——粘住键不再 claim：防再领任务弃置 in_progress）
   if (spawnFailureStuck(args.guardKey)) {
     return { kind: 'halted', reason: HALTED_REASON }
@@ -541,6 +573,7 @@ export async function claimForDispatch(
       ? { checkoutRoot: args.checkoutRoot }
       : {}),
     ...(exclusivityGuard !== undefined ? { exclusivityGuard } : {}),
+    ...(specGate !== undefined ? { specGate } : {}),
   })
   const task = claimed.task
   if (task === null) {

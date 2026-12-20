@@ -118,6 +118,15 @@ export interface ClaimTaskInput {
     readonly localId: string
     readonly taskStatus: TaskStatus
   }) => void
+  /**
+   * 跨容器/跨 spec 硬前置门（缺口三——目标解析后、转移事务前异步现查；抛错 = 整体拒绝
+   * 零状态残留，任务保持 pending）。核验逻辑归 spec-gate.ts 单源；本面只透传目标上下文。
+   */
+  readonly specGate?: (target: {
+    readonly slug: string
+    readonly localId: string
+    readonly context: Readonly<Record<string, string>>
+  }) => Promise<void>
   /** e2e 红灯基线清单（循环入场基线门——领取瞬间传入） */
   readonly e2eBaselineRedCases?: readonly string[]
   /** 测试基线两形态载荷（驱动器 claim 时现查合成） */
@@ -272,6 +281,25 @@ export async function claimTask(
   }
   if (row === undefined) return noReadyExit() // Z1 出口（纯读零变更，不发射事件）
   const target: TaskStorageRow = row
+
+  // ①¼ 跨 spec 硬前置门（缺口三——一切写入之前；抛错 = 整体拒绝零状态残留）：
+  // context 的 spec_gate 声明逐条核验，未达简报要求的状态即拒（不领取 + 留诊断）。
+  if (input.specGate !== undefined) {
+    const context =
+      target.context_json !== null
+        ? (decodeJson(
+            target.context_json,
+            STRING_RECORD_SCHEMA,
+            deps.onDiag,
+            'context_json',
+          ) ?? {})
+        : {}
+    await input.specGate({
+      slug: target.slug,
+      localId: target.local_id,
+      context,
+    })
+  }
 
   // ①½ 循环独占守卫（slug 化键面；宿主循环自身的 loopSourced claim 不携带）：
   // 目标解析命中即判，位于一切写入之前。守卫抛错 = 整体拒绝零状态残留。

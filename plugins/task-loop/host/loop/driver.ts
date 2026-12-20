@@ -784,6 +784,14 @@ export interface LoopDriverDeps {
   readonly findRecurrenceCandidates?: DispatchCoreDeps['findRecurrenceCandidates']
   /** 卷宗建模报告在场探测面（「待建模」解除判据——透传 loop.core 守卫；缺席 = 报告不在场） */
   readonly modelingReportPresent?: DispatchCoreDeps['modelingReportPresent']
+  /** spec 状态现查缝（缺口三 跨 spec 硬前置门——透传 dispatch-core claim 面；缺席 = 门降级不判） */
+  readonly specStatusOf?: DispatchCoreDeps['specStatusOf']
+  /** fix 卡专家选择缝（缺口六——源卡专家能力表过滤；缺席 = 沿用源键继承旧行为 + warn） */
+  readonly selectFixExpert?: (source: {
+    readonly slug: string
+    readonly localId: string
+    readonly expertKey?: string
+  }) => Promise<string | undefined>
   /**
    * 结算旁挂回收缝（success 结算后置：运行时任务目录
    * 顶层 .md 报告复制进 specs 卷宗 issues/<localId>/（.forge/specs/<slug>/——
@@ -1912,6 +1920,10 @@ function buildLoopCore(deps: LoopDriverDeps): DispatchCoreDeps {
       : {}),
     ...(deps.modelingReportPresent !== undefined
       ? { modelingReportPresent: deps.modelingReportPresent }
+      : {}),
+    // 跨 spec 硬前置门透传（缺口三——claim 前核验 context spec_gate；缺席 = 门降级不判）
+    ...(deps.specStatusOf !== undefined
+      ? { specStatusOf: deps.specStatusOf }
       : {}),
     // 结算旁挂回收缝透传结算核（fail-soft 后置钩子）
     ...(deps.reportRecovery !== undefined

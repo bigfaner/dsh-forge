@@ -58,6 +58,7 @@ import {
   type AgentPresetsFace,
   type ToolsSchemasReader,
 } from '@dsh-forge/lib-api/tool-projection'
+import { WORKER_TOOL_NAME_FAMILY } from '@dsh-forge/lib-api/worker-matrix'
 import {
   adaptAgentNarrationChannel,
   createDiagEmitter,
@@ -88,9 +89,12 @@ import {
   onForgeTaskSettlementsQuery,
   onForgeTaskCardsQuery,
   queryForgeExpertList,
+  queryForgeSpecAnchor,
+  queryForgeExpertProfile,
   type LoopStartedPayload,
   type PluginEventEmit,
   type PluginEventOn,
+  type SpecStatus,
   type TaskSettledPayload,
 } from '@dsh-forge/lib-api/plugin-events'
 import { createDispatchTaskTool } from '../tools/dispatch-task.js'
@@ -251,6 +255,115 @@ function resolveWorkerProfileOf(
       { expertsOf: () => resolver, parentAgentOptions: () => undefined },
       expertKey,
     )
+  }
+}
+
+/**
+ * fix 卡专家能力判定（缺口六——coding-fix 卡须具备 shell 执行 + 文件写两能力）：
+ * shell = 档案工具含 bash/pwsh（worker-matrix shell 族）；写 = 工具含 write/edit（fs 族
+ * 的写员——glob/grep/read 只读不算）。档案缺席/工具清单缺席 = 不具备。
+ */
+function expertCapableOf(tools: readonly string[] | undefined): boolean {
+  if (tools === undefined) return false
+  const families = new Set(
+    tools
+      .map((tool) => WORKER_TOOL_NAME_FAMILY[tool])
+      .filter((family) => family !== undefined),
+  )
+  return (
+    families.has('shell') && (tools.includes('write') || tools.includes('edit'))
+  )
+}
+
+/**
+ * fix 卡专家选择缝生产接线（缺口六——add-fix 不沿用无执行能力的专家）：
+ * 源卡专家在场且能力达标 → 沿用；不达标/缺席 → 按专家清单顺序取首个
+ * shell+写能力达标的档案键；全员不达标/池缺席 = undefined（派发走通用 worker 档）+
+ * 诊断留痕。每次调用现查不缓存（AGENTS 1.6）。
+ */
+function selectFixExpertOf(
+  input: ToolFamilyAssemblyInput,
+  diagEmit: ForgeDiagEmitFace | undefined,
+): NonNullable<LoopDriverDeps['selectFixExpert']> {
+  return async ({ expertKey }) => {
+    const emit = expertQueryEmitOf(input.ctx, diagEmit)
+    if (emit === undefined) {
+      emitForgeDiag(diagEmit, {
+        level: 'warn',
+        event: 'fix-expert-select-degraded',
+        message:
+          'fix 卡专家选择降级：expert 查询发射缝缺席——能力表过滤不判，fix 卡专家按源键继承旧口径（核销 expert-squad 装配面）',
+      })
+      return undefined
+    }
+    const resolver = createExpertProfileResolver({
+      emit,
+      ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+    })
+    if (expertKey !== undefined && expertKey !== '') {
+      try {
+        const profile = await resolver(expertKey)
+        if (profile !== undefined && expertCapableOf(profile.tools)) {
+          return expertKey
+        }
+      } catch {
+        // 源键档案缺席/禁用 = 不沿用，转能力表选取
+      }
+    }
+    const rows = await queryForgeExpertList(emit)
+    if (rows !== undefined) {
+      for (const row of rows) {
+        try {
+          const profile = await resolver(row.key)
+          if (profile !== undefined && expertCapableOf(profile.tools)) {
+            emitForgeDiag(diagEmit, {
+              level: 'info',
+              event: 'fix-expert-selected',
+              message: `fix 卡专家按能力表选取：源键=${
+                expertKey ?? '(无)'
+              } → ${row.key}（coding-fix 卡须 shell+写能力达标）`,
+            })
+            return row.key
+          }
+        } catch {
+          continue // 档案缺席/禁用行跳过
+        }
+      }
+    }
+    emitForgeDiag(diagEmit, {
+      level: 'info',
+      event: 'fix-expert-none-capable',
+      message: `fix 卡无 shell+写能力达标的专家（源键=${
+        expertKey ?? '(无)'
+      }）——派发走通用 worker 档（add-fix 不沿用无执行能力的专家）`,
+    })
+    return undefined
+  }
+}
+
+/**
+ * spec 状态现查缝生产接线（缺口三——forge/spec-anchor-query serial 现查）：
+ * cwd = services.resolveWsPath(projectKey)（主检出归拢键 → workspaceDir）；发射缝缺席
+ * 或 cwd 解析不出 = undefined（fail-soft 降级放行，spec-gate 核内 warn 留痕）。
+ */
+function specStatusOfOf(
+  input: ToolFamilyAssemblyInput,
+  diagEmit: ForgeDiagEmitFace | undefined,
+): NonNullable<LoopDriverDeps['specStatusOf']> {
+  return async (projectKey, specSlug) => {
+    const emit = serialEmitFaceOf(input.ctx)
+    if (emit === undefined) {
+      emitForgeDiag(diagEmit, {
+        level: 'warn',
+        event: 'spec-gate-emit-absent',
+        message: `spec 前置门降级：ctx.serial 发射缝缺席——spec=${specSlug} 状态不可查，门 fail-soft 放行（核销 serial 装配面）`,
+      })
+      return undefined
+    }
+    const cwd = input.services.resolveWsPath(projectKey)
+    if (cwd === '') return undefined
+    const snapshot = await queryForgeSpecAnchor(emit, { cwd, slug: specSlug })
+    return snapshot?.specStatus
   }
 }
 
@@ -435,6 +548,17 @@ function loopKernelOf(deps: {
   }
   readonly emitLoopStarted: (payload: LoopStartedPayload) => void
   readonly emitTaskSettled: (payload: TaskSettledPayload) => void
+  /** spec 状态现查缝（缺口三——透传 driver → dispatch-core claim 面；缺席 = 门降级不判） */
+  readonly specStatusOf?: (
+    projectKey: string,
+    specSlug: string,
+  ) => Promise<SpecStatus | undefined>
+  /** fix 卡专家选择缝（缺口六——源卡专家能力表过滤；缺席 = 沿用源键继承旧行为 + warn） */
+  readonly selectFixExpert?: (source: {
+    readonly slug: string
+    readonly localId: string
+    readonly expertKey?: string
+  }) => Promise<string | undefined>
   readonly onLoopAbnormalEnd?: LoopDriverDeps['onLoopAbnormalEnd']
 }): LoopDriver {
   const { services, ctx, registry, agentsOf, spawn, diagEmit } = deps
@@ -474,6 +598,14 @@ function loopKernelOf(deps: {
     // 复发拦截两 face（生产路径的装配前提——缺席即机制静默关停）
     findRecurrenceCandidates: deps.findRecurrenceCandidates,
     modelingReportPresent: deps.modelingReportPresent,
+    // 跨 spec 硬前置门（缺口三——claim 前核验 context spec_gate 声明）
+    ...(deps.specStatusOf !== undefined
+      ? { specStatusOf: deps.specStatusOf }
+      : {}),
+    // fix 卡专家选择缝（缺口六——源卡专家能力表过滤，无 shell/写能力不派 coding-fix）
+    ...(deps.selectFixExpert !== undefined
+      ? { selectFixExpert: deps.selectFixExpert }
+      : {}),
     // AC7 结算旁挂回收缝（specs 卷宗落点生产接线——缺席 = 机制惰性不判）
     ...(deps.reportRecovery !== undefined
       ? { reportRecovery: deps.reportRecovery }
@@ -772,6 +904,8 @@ export function assembleTaskLoopToolFamily(
     settlements,
     emitLoopStarted,
     emitTaskSettled,
+    specStatusOf: specStatusOfOf(input, diagEmit),
+    selectFixExpert: selectFixExpertOf(input, diagEmit),
     ...(input.onLoopAbnormalEnd !== undefined
       ? { onLoopAbnormalEnd: input.onLoopAbnormalEnd }
       : {}),
