@@ -208,6 +208,8 @@ import { registerHeroPanelFace } from './hero-panel-face.js'
 import { registerLocaleFace } from './locale/face.js'
 import { registerWorkspaceMenuFace } from './workspace-menu-face.js'
 import type { SectionSlotsFace } from '@dsh-forge/lib-ui/keyed-section-component'
+import { installOfficialWorkspacesFace } from './add-project/workspace-register-source.js'
+import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
 
 // ── keyed section 扩展点 + 配置节双缝（tab keyed 占用者模式泛化 + settings 节
 // bundle.config/detail.section 双缝——configForms revisioned 写径；详见各模块头注）──
@@ -309,6 +311,12 @@ function mountForgeRemoteAndPrefs(ctx: Context): void {
       const forms = ctx.get('configForms')
       return forms !== undefined && typeof forms.get === 'function'
         ? forms
+        : undefined
+    })
+    installOfficialWorkspacesFace(() => {
+      const workspaces = ctx.get('workspaces')
+      return workspaces !== undefined && typeof workspaces.create === 'function'
+        ? workspaces
         : undefined
     })
   } catch (error) {

@@ -39,7 +39,9 @@ import {
   flowActions,
   rpcRegisterSource,
   type RegisterSource,
+  type WorkspaceRegisterSource,
 } from './flow-actions.js'
+import { rpcWorkspaceRegisterSource } from './workspace-register-source.js'
 import {
   registerFailureCopy,
   registeredWorkspaceIdOf,
@@ -179,9 +181,13 @@ function ExecutingPanel(): ReactNode {
 function SuccessPanel({
   input,
   result,
+  workspaceRegisterError,
+  onDismiss,
 }: {
   input: RegisterProjectInput | null
   result: RegisterResult | null
+  workspaceRegisterError: string | null
+  onDismiss?: () => void
 }): ReactNode {
   return (
     <div className="dswf-ap-feedback" data-dswf-ap="success" role="status">
@@ -193,6 +199,29 @@ function SuccessPanel({
         {result?.attachedToExisting ? '已挂接既有工作区。' : '已创建新工作区。'}
         左栏将出现项目与会话列表，窗口即将自动关闭。
       </p>
+      {workspaceRegisterError === null ? null : (
+        <div
+          className="dswf-ap-wsreg-fail"
+          data-dswf-ap-wsreg-fail
+          role="alert"
+        >
+          <p className="dswf-ap-note">
+            项目已登记，但官方工作区登记未确认——左栏可能暂不显示该项目。请关闭后从
+            左栏「＋」重新添加该目录重试（重复添加会幂等挂接既有项目）。
+          </p>
+          <p className="dswf-ap-raw">{workspaceRegisterError}</p>
+          <div className="dswf-ap-feedback-foot">
+            <Button
+              variant="primary"
+              size="md"
+              className="dswf-ap-dismiss"
+              onClick={onDismiss}
+            >
+              关闭
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -316,7 +345,12 @@ export function AddProjectFlowView({
       ) : null}
       {phase === 'executing' ? <ExecutingPanel /> : null}
       {phase === 'success' ? (
-        <SuccessPanel input={state.input} result={state.result} />
+        <SuccessPanel
+          input={state.input}
+          result={state.result}
+          workspaceRegisterError={state.workspaceRegisterError}
+          onDismiss={onDismissFailure}
+        />
       ) : null}
       {phase === 'failure' ? (
         <FailurePanel state={state} onDismiss={onDismissFailure} />
@@ -329,6 +363,7 @@ export function AddProjectFlowView({
 export interface AddProjectFlowProps {
   /** 注册执行源（缺省 = RPC 真身 forge:projects/register；注入 = 测试桩） */
   readonly register?: RegisterSource
+  readonly registerWorkspace?: WorkspaceRegisterSource
   /** 目录数据源（透传浏览器与表单浏览改选 + 原生选取 canonical 对账；注入 = 测试桩） */
   readonly dirSource?: DirSource
   /** 已注册路径源（缺省 = RPC 真身 forge:projects/list；注入 = 测试桩） */
@@ -360,6 +395,7 @@ export interface AddProjectFlowProps {
 /** 模态壳运行时钩子——状态/ref 桥/装配 memo 集中（行为零变化） */
 function useAddProjectFlowRuntime({
   register,
+  registerWorkspace,
   dirSource,
   registeredPathsSource,
   nativePicker,
@@ -367,6 +403,7 @@ function useAddProjectFlowRuntime({
 }: Pick<
   AddProjectFlowProps,
   | 'register'
+  | 'registerWorkspace'
   | 'dirSource'
   | 'registeredPathsSource'
   | 'nativePicker'
@@ -398,6 +435,10 @@ function useAddProjectFlowRuntime({
     () => register ?? rpcRegisterSource(),
     [register],
   )
+  const effectiveRegisterWorkspace = useMemo<WorkspaceRegisterSource>(
+    () => registerWorkspace ?? rpcWorkspaceRegisterSource(),
+    [registerWorkspace],
+  )
   const effectiveRegisteredSource = useMemo<RegisteredPathsSource>(
     () => registeredPathsSource ?? rpcRegisteredPathsSource(),
     [registeredPathsSource],
@@ -428,6 +469,7 @@ function useAddProjectFlowRuntime({
     () =>
       flowActions({
         register: effectiveRegister,
+        registerWorkspace: effectiveRegisterWorkspace,
         setState: setFlow,
         getState: () => flowRef.current,
         finish,
@@ -438,6 +480,7 @@ function useAddProjectFlowRuntime({
       }),
     [
       effectiveRegister,
+      effectiveRegisterWorkspace,
       finish,
       reveal,
       effectiveNativePick,
@@ -474,6 +517,7 @@ function useAddProjectFlowRuntime({
  */
 export function AddProjectFlow({
   register,
+  registerWorkspace,
   dirSource,
   registeredPathsSource,
   nativePicker,
@@ -493,6 +537,7 @@ export function AddProjectFlow({
     openFlow,
   } = useAddProjectFlowRuntime({
     register,
+    registerWorkspace,
     dirSource,
     registeredPathsSource,
     nativePicker,
@@ -516,11 +561,12 @@ export function AddProjectFlow({
     }
   }, [openFlow])
 
-  // 成功：通知宿主（hero 消退锚）+ 会话开户（官方 startSession
-  // 显式携 workspace，绑定会话出生即挂账）+ 自动关闭
+  // 成功：通知宿主（hero 消退锚）+ 会话开户 + 自动关闭；半成功（官方工作区缝确认失败）
+  // 时开户与自动关闭跳过——呈报面常驻（closeIntentOf success+error = dismiss，Esc/✕ 可关）。
   useEffect(() => {
     if (flow.phase !== 'success') return
     if (flow.result !== null) onRegisteredRef.current?.(flow.result)
+    if (flow.workspaceRegisterError !== null) return
     const workspaceId = registeredWorkspaceIdOf(flow.result)
     if (
       workspaceId !== undefined &&

@@ -215,6 +215,15 @@ describe('取消点窗口（isCancelPoint / closeIntentOf：AC1 + AC5）', () =>
       ),
     ).toBe('dismiss')
   })
+
+  it('半成功（bug disc-67：官方工作区缝确认失败）→ dismiss（呈报面常驻，事后关闭可交互）', () => {
+    const state = finishExecute(atExecuting(), RESULT, 'transport down')
+    expect(state.phase).toBe('success')
+    expect(state.workspaceRegisterError).toBe('transport down')
+    expect(closeIntentOf(state)).toBe('dismiss')
+    const retry = beginExecute(atForm(), INPUT)
+    expect(retry?.workspaceRegisterError).toBeNull()
+  })
 })
 
 describe('表单挂载判据（formMountedOf：AC5 keep-alive 布尔推导的纯函数面，fix-36 抽出）', () => {

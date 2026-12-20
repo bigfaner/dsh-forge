@@ -34,6 +34,8 @@ export type RegisterSource = (
   input: RegisterProjectInput,
 ) => Promise<RegisterResult>
 
+export type WorkspaceRegisterSource = (path: string) => Promise<void>
+
 /**
  * 缺省注册源真身：preload RPC 面（forge:projects/register）。client 构造延迟到调用点——
  * preload 缺席（非 Electron 载体）由 confirm 的 Promise 归一收敛为失败相位，不炸壳。
@@ -45,6 +47,7 @@ export function rpcRegisterSource(): RegisterSource {
 /** 动作依赖（React setState 同形注入——测试替身直落内存） */
 export interface FlowActionsDeps {
   readonly register: RegisterSource
+  readonly registerWorkspace?: WorkspaceRegisterSource | undefined
   /** 流程态写（函数式更新） */
   readonly setState: (updater: (prev: FlowState) => FlowState) => void
   /** 流程态读（最新——装配壳经 ref 桥接） */
@@ -172,7 +175,18 @@ export function flowActions(deps: FlowActionsDeps): FlowActions {
       void (async () => {
         try {
           const result = await deps.register(input)
-          deps.setState((prev) => finishExecute(prev, result))
+          let workspaceError: string | null = null
+          if (deps.registerWorkspace !== undefined) {
+            try {
+              await deps.registerWorkspace(input.workspaceDir)
+            } catch (workspaceCause) {
+              workspaceError =
+                workspaceCause instanceof Error
+                  ? workspaceCause.message
+                  : String(workspaceCause)
+            }
+          }
+          deps.setState((prev) => finishExecute(prev, result, workspaceError))
         } catch (error) {
           deps.setState((prev) =>
             failExecute(

@@ -45,6 +45,7 @@ export interface FlowState {
   readonly failure: FlowFailure | null
   /** 原生选取错误（pick/对账失败回落起源相位时的呈现文案；起步清零） */
   readonly nativePickError: string | null
+  readonly workspaceRegisterError: string | null
 }
 
 /** 初始态（流程打开 = 段一浏览器起步） */
@@ -56,6 +57,7 @@ export function initialFlowState(): FlowState {
     result: null,
     failure: null,
     nativePickError: null,
+    workspaceRegisterError: null,
   }
 }
 
@@ -108,15 +110,16 @@ export function beginExecute(
   input: RegisterProjectInput,
 ): FlowState | null {
   if (state.phase !== 'form') return null
-  return { ...state, phase: 'executing', input }
+  return { ...state, phase: 'executing', input, workspaceRegisterError: null }
 }
 
-/** 执行成功落位（executing → success） */
+/** 执行成功落位（executing → success）：workspaceRegisterError 非空 = 半成功（不自动关闭） */
 export function finishExecute(
   state: FlowState,
   result: RegisterResult,
+  workspaceRegisterError: string | null = null,
 ): FlowState {
-  return { ...state, phase: 'success', result }
+  return { ...state, phase: 'success', result, workspaceRegisterError }
 }
 
 /** 执行失败落位（executing → failure：失败反馈相位，补偿说明随 failure 携带） */
@@ -162,6 +165,9 @@ export type CloseIntent = 'cancel' | 'dismiss' | 'ignore'
 export function closeIntentOf(state: FlowState): CloseIntent {
   if (isCancelPoint(state.phase)) return 'cancel'
   if (state.phase === 'failure') return 'dismiss'
+  if (state.phase === 'success' && state.workspaceRegisterError !== null) {
+    return 'dismiss'
+  }
   return 'ignore'
 }
 

@@ -321,14 +321,17 @@ describe('ProjectsRegisterService（五步补偿链）', () => {
     expect(isWsPathUniqueCollision(generic, 'project_workspaces')).toBe(false)
   })
 
-  it('步骤 3 失败：registry.create 抛 → ERR_WORKSPACE_CREATE 零补偿零副作用', async () => {
+  it('步骤 3 失败：registry.create 抛 → ERR_WORKSPACE_CREATE 零补偿零副作用 + emitDiag error 留痕（bug disc-67）', async () => {
     const domain = mem()
     try {
       const registry = fakeRegistry()
       registry.create = async () => {
         throw new Error('registry down')
       }
-      const svc = service(domain, registry)
+      const diagPayloads: DiagPayload[] = []
+      const svc = service(domain, registry, {
+        onDiag: (p) => diagPayloads.push(p),
+      })
       await expect(
         svc.register({
           workspaceDir: 'Z:\\ws\\x',
@@ -338,6 +341,10 @@ describe('ProjectsRegisterService（五步补偿链）', () => {
       ).rejects.toBeInstanceOf(WorkspaceCreateError)
       expect(registry.deleted).toEqual([])
       expect(domain.repos.projects.list({ includeArchived: true })).toEqual([])
+      expect(diagPayloads).toHaveLength(1)
+      expect(diagPayloads[0]?.level).toBe('error')
+      expect(diagPayloads[0]?.event).toBe('project-register-workspace-create')
+      expect(diagPayloads[0]?.cwd).toBe('Z:\\ws\\x')
     } finally {
       domain.db.close()
     }

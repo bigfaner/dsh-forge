@@ -154,6 +154,12 @@ export class ProjectsRegisterService {
     try {
       entry = await registry.create(wsPath, title)
     } catch (cause) {
+      diag(this.#deps.onDiag, {
+        level: 'error',
+        event: 'project-register-workspace-create',
+        message: `官方工作区登记失败（注册中止，forge 侧零副作用）：${String(cause)}`,
+        cwd: wsPath,
+      })
       throw new WorkspaceCreateError(
         `registry.create 失败（注册中止，dsh 侧零副作用）：${String(cause)}`,
         { cause: String(cause), wsPath },

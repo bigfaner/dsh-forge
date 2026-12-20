@@ -19,6 +19,7 @@ import {
   type FlowActions,
   type FlowActionsDeps,
   type RegisterSource,
+  type WorkspaceRegisterSource,
 } from './flow-actions.js'
 import type { DirSource } from './dir-source.js'
 import { initialFlowState, type FlowState } from './flow-model.js'
@@ -78,7 +79,11 @@ function harness(
   native?: Partial<
     Pick<
       FlowActionsDeps,
-      'nativePick' | 'dirSource' | 'getRegisteredPaths' | 'reveal'
+      | 'nativePick'
+      | 'dirSource'
+      | 'getRegisteredPaths'
+      | 'reveal'
+      | 'registerWorkspace'
     >
   >,
 ): {
@@ -467,6 +472,7 @@ describe('打开直达（fix-16：桥在场冷启直开系统 OS 目录对话框
       result: RESULT,
       failure: null,
       nativePickError: null,
+      workspaceRegisterError: null,
     }
     const h = harness(registerStub(), stale, {
       nativePick: pick.source,
@@ -567,5 +573,120 @@ describe('打开直达（fix-16：桥在场冷启直开系统 OS 目录对话框
     expect(h.reveals).toBe(1)
     expect(h.state.phase).toBe('browser')
     expect(h.state.selection).toBeNull()
+  })
+})
+
+function workspaceRegisterStub(): {
+  readonly source: WorkspaceRegisterSource
+  readonly calls: readonly string[]
+  readonly reject: (error: Error) => void
+} {
+  const calls: string[] = []
+  let release: ((e: Error) => void) | null = null
+  const source: WorkspaceRegisterSource = (path) => {
+    calls.push(path)
+    return new Promise<void>((_resolve, reject) => {
+      release = reject
+    })
+  }
+  return {
+    source,
+    get calls() {
+      return calls
+    },
+    reject: (error) => {
+      release?.(error)
+    },
+  }
+}
+
+function harnessWithWorkspace(
+  withWs: boolean,
+  stub: RegisterStub = registerStub(),
+): {
+  readonly state: FlowState
+  readonly actions: FlowActions
+  readonly finished: number
+  readonly reveals: number
+  readonly stub: RegisterStub
+  readonly resetState: (next: FlowState) => void
+  readonly wsCalls: readonly string[]
+  readonly wsReject: (error: Error) => void
+} {
+  const wsStub = workspaceRegisterStub()
+  const h = harness(
+    stub,
+    initialFlowState(),
+    withWs ? { registerWorkspace: wsStub.source } : {},
+  )
+  return {
+    get state() {
+      return h.state
+    },
+    get finished() {
+      return h.finished
+    },
+    get reveals() {
+      return h.reveals
+    },
+    actions: h.actions,
+    stub: h.stub,
+    resetState: h.resetState,
+    get wsCalls() {
+      return wsStub.calls
+    },
+    wsReject: wsStub.reject,
+  }
+}
+
+describe('确认成功后官方工作区缝（bug disc-67：注册 ≠ 打开工作区）', () => {
+  it('register resolve 后官方工作区缝被调用，实参 = 确认载荷 workspaceDir', async () => {
+    const h = harnessWithWorkspace(true)
+    h.actions.pick(SELECTION)
+    h.actions.confirm(INPUT)
+    h.stub.resolve(RESULT)
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(h.wsCalls).toEqual(['Z:\\project\\dsh'])
+  })
+
+  it('「已注册」分支同径：registered=true 选中确认后官方缝同样被调用（补齐打开）', async () => {
+    const h = harnessWithWorkspace(true)
+    h.actions.pick({ path: 'Z:\\marry', registered: true })
+    h.actions.confirm({ ...INPUT, workspaceDir: 'Z:\\marry', name: 'marry' })
+    h.stub.resolve({ ...RESULT, attachedToExisting: true })
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(h.wsCalls).toEqual(['Z:\\marry'])
+  })
+
+  it('官方缝失败：success 相位保留（forge 登记不损）+ workspaceRegisterError 留痕呈报', async () => {
+    const h = harnessWithWorkspace(true)
+    h.actions.pick(SELECTION)
+    h.actions.confirm(INPUT)
+    h.stub.resolve(RESULT)
+    await Promise.resolve()
+    await Promise.resolve()
+    h.wsReject(new Error('workspace create failed: carrier: transport down'))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(h.state.phase).toBe('success')
+    expect(h.state.result).toEqual(RESULT)
+    expect(h.state.workspaceRegisterError).toBe(
+      'workspace create failed: carrier: transport down',
+    )
+  })
+
+  it('缝缺席（withWs=false = 官方服务缝未接）：零行为差异——success 落位零错误留痕', async () => {
+    const h = harnessWithWorkspace(false)
+    h.actions.pick(SELECTION)
+    h.actions.confirm(INPUT)
+    h.stub.resolve(RESULT)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(h.state.phase).toBe('success')
+    expect(h.state.workspaceRegisterError).toBeNull()
   })
 })
