@@ -2928,7 +2928,7 @@ describe('blocked 结算分支（图 C）', () => {
     ).toMatchObject({ scenario: S.blockedAutoFixed, taskKey: 'feat-x/2.5' })
   })
 
-  it('缺口六 add-fix 专家能力表过滤：源卡专家无 shell/写能力 → 按选择缝改派达标专家（不沿用无执行能力专家）', async () => {
+  it('add-fix 专家能力表过滤：源卡专家无 shell/写能力 → 按选择缝改派达标专家（不沿用无执行能力专家）', async () => {
     const built = build({
       claim: [
         claimed('2.5', 'digestabc123', {
@@ -2966,7 +2966,7 @@ describe('blocked 结算分支（图 C）', () => {
     expect(built.h.addTaskInputs[0]).toMatchObject({ expert: 'code-worker' })
   })
 
-  it('缺口六 selectFixExpert 缝缺席 → 沿用源键继承旧口径（行为零变化 + 降级留痕）', async () => {
+  it('selectFixExpert 缝缺席 → 沿用源键继承旧口径（行为零变化 + 降级留痕）', async () => {
     const diagLines: string[] = []
     const built = build({
       claim: [

@@ -73,7 +73,6 @@ export interface BasicInfoCardProps {
   readonly status: SpecStatusValue
   readonly tiers?: readonly string[]
   readonly acCount?: number
-  readonly createdAt?: string
   readonly updatedAt?: string
   readonly docs?: DocTreeDocsDto
   readonly onOpenDoc?: (absPath: string) => void
@@ -119,10 +118,11 @@ function TextValue(props: {
 export function BasicInfoCard(props: BasicInfoCardProps): ReactNode {
   ensureSpecDetailStyles()
   const acText = props.acCount === undefined ? undefined : `${props.acCount} 条`
+  // 宿主恒未发送 createdAt（规格卡 DTO 无该字段）——时间戳恒渲染「— / <updated>」
   const stamp =
-    props.createdAt === undefined && props.updatedAt === undefined
+    props.updatedAt === undefined
       ? undefined
-      : `${props.createdAt === undefined ? MISSING : stampDate(props.createdAt)} / ${props.updatedAt === undefined ? MISSING : stampDate(props.updatedAt)}`
+      : `${MISSING} / ${stampDate(props.updatedAt)}`
   return (
     <section
       className="dswf-wb-block dswf-bi-card"

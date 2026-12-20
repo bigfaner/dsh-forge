@@ -4200,7 +4200,7 @@ async function addFixOutcome(
       acceptanceCriteria: decision.acceptanceCriteria, // 建卡门：AC 必填非空（决策解析已校验，逐字落卡）
       sourceTask: { slug: task.slug, localId: task.localId },
       blockSource: true, // 单事务同置源 blocked + fix 完成自动恢复（addTask 机械面）
-      ...(fixExpert !== undefined ? { expert: fixExpert } : {}), // 专家键按能力表选择（缺口六）
+      ...(fixExpert !== undefined ? { expert: fixExpert } : {}),
       ...(task.tiers !== undefined ? { tiers: task.tiers } : {}), // 交付档位继承源任务（结算证据门随卡走）
       ...(recurrenceVars !== undefined ? { context: recurrenceVars } : {}), // 判例事实结构化携带（派生径——零语义）
     })
