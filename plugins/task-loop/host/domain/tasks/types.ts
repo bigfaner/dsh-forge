@@ -202,23 +202,17 @@ export interface TasksVerbDeps {
   readonly resolveCheckoutRoot?: (
     projectKey: string,
   ) => Promise<string | undefined>
-  /**
-   * 结算质量门机械校验缝（缺口五——声明 gate.test=true 且证据声明测试路径在场时，
-   * 循环侧复跑定向测试；不可伪造，声明与实测不符即拒）。缺席 = 机制未装配跳过。
-   */
   readonly verifyGateClaim?: (
     input: GateVerificationInput,
   ) => Promise<GateVerificationVerdict>
 }
 
-/** 结算门复跑核验入参（testPaths = 结算证据声明的 unit/integration 测试路径并集） */
 export interface GateVerificationInput {
   readonly projectKey: string
   readonly taskRef: TaskRef
   readonly testPaths: readonly string[]
 }
 
-/** 复跑裁决（ok=false 时 message 必带失败摘录诊断——拒写留痕面） */
 export interface GateVerificationVerdict {
   readonly ok: boolean
   readonly message?: string

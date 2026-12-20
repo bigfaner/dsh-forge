@@ -710,13 +710,13 @@ function build(
     bugs?: readonly { bugId: string; summary: string; sourceTaskId?: string }[]
     /** P8 评审指示单选缝：deps.expertsPresent 桩——true = 三路措辞 / false|缺席 = subagent 回落 */
     expertsPresent?: () => boolean
-    /** 缺口六 fix 卡专家选择缝桩（缺席 = 源键继承旧口径 + warn） */
     selectFixExpert?: (source: {
       readonly slug: string
       readonly localId: string
       readonly expertKey?: string
-    }) => Promise<string | undefined>
-    /** 事件日志容器目录解析缝：deps.containerDirOf 桩——注入 = start 即直记 */
+    }) => Promise<
+      string | undefined
+    > /** 事件日志容器目录解析缝：deps.containerDirOf 桩——注入 = start 即直记 */
     containerDirOf?: (projectId: string) => string
     /** 发送时点探针（每次成功 send 那一拍采样——登记读数断言源） */
     sendProbe?: (sessionId: string, text: string) => void
@@ -2952,7 +2952,9 @@ describe('blocked 结算分支（图 C）', () => {
         note: '修选择器等待',
       }),
       selectFixExpert: async ({ expertKey }) =>
-        expertKey === 'tech-writer' ? 'code-worker' : (expertKey ?? 'code-worker'),
+        expertKey === 'tech-writer'
+          ? 'code-worker'
+          : (expertKey ?? 'code-worker'),
     })
     blockedScript(built)
     await built.driver.start({
@@ -8827,8 +8829,12 @@ describe('进度与阻塞信息写回登记（1.4）', () => {
     expect(info.title).toBe('Implement the thing')
     expect(info.reason).toBe('tests hang on flaky selector\nsecond line')
     expect(info.commitHash).toBe('abc1234')
-    expect(info.resumeDoc).toBe(join(taskLogsDirOf(dir, 'feat-x', '2.5'), 'resume.md'))
-    expect(info.incidentDir).toBe(join(taskLogsDirOf(dir, 'feat-x', '2.5'), '_incident'))
+    expect(info.resumeDoc).toBe(
+      join(taskLogsDirOf(dir, 'feat-x', '2.5'), 'resume.md'),
+    )
+    expect(info.incidentDir).toBe(
+      join(taskLogsDirOf(dir, 'feat-x', '2.5'), '_incident'),
+    )
     expect(info.fixRound).toBe(2)
     expect(info.recurrenceCount).toBe(2)
     expect(info.classification).toBe('同族复发（前驱 bug-a）')
@@ -8858,7 +8864,8 @@ describe('进度与阻塞信息写回登记（1.4）', () => {
     }
   }
 
-  it('阻塞通知材料路径含容器 slug 段 = forge_resolve_path(task_loop.task_dir) 解析结果（taskLogsDirOf 单源）', async () => {    const dir = join('C:', 'rt', 'feat-x')
+  it('阻塞通知材料路径含容器 slug 段 = forge_resolve_path(task_loop.task_dir) 解析结果（taskLogsDirOf 单源）', async () => {
+    const dir = join('C:', 'rt', 'feat-x')
     const built = build({
       claim: [claimed('2.5'), claimed('should-not-claim')],
       query: [blockedWithCommitQuery()],
@@ -8879,8 +8886,7 @@ describe('进度与阻塞信息写回登记（1.4）', () => {
     await untilSuspended(built.driver)
     const info = built.driver.activeOf(OWNER)!.blockedInfo?.at(-1)
     expect(info).toBeInstanceOf(Object)
-    // task_loop.task_dir = {containerDir}/{slug}/{localId}——挂起通知材料路径必须
-    // 带容器 slug 段（与重建径 default-assembly taskLogsDirOf 同源），按通知路径能读到文件
+    // 通知路径 = task_loop.task_dir 解析 + 材料文件名——带容器 slug 段
     const taskDir = taskLogsDirOf(dir, 'feat-x', '2.5')
     expect(info!.resumeDoc).toBe(join(taskDir, 'resume.md'))
     expect(info!.incidentDir).toBe(join(taskDir, '_incident'))

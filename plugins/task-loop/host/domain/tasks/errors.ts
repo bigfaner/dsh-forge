@@ -742,7 +742,6 @@ export class TiersOutsideSpecError extends Error {
   }
 }
 
-/** ERR_SPEC_GATE_UNMET 附载（claim 前置 spec 门未达——data 带逐对 required/actual） */
 export interface SpecGateUnmetData {
   readonly unmet: readonly {
     specSlug: string
@@ -759,7 +758,10 @@ export class SpecGateUnmetError extends Error {
     super(
       `前置 spec 门未满足（claim 拒绝——任务保持 pending）：` +
         data.unmet
-          .map((u) => `${u.specSlug} required=${u.requiredStatus} actual=${u.actualStatus}`)
+          .map(
+            (u) =>
+              `${u.specSlug} required=${u.requiredStatus} actual=${u.actualStatus}`,
+          )
           .join('; ') +
         `——等 spec 状态达到声明值后重新领取（诊断 = 各对 required/actual）`,
     )
@@ -768,9 +770,7 @@ export class SpecGateUnmetError extends Error {
   }
 }
 
-/** ERR_GATE_RERUN_MISMATCH（结算门复跑——声明 test 全绿与循环侧复跑实测不符） */
 export interface GateRerunMismatchData {
-  /** 复跑失败摘录诊断（vitest 输出尾段——拒写留痕面） */
   readonly message: string
 }
 

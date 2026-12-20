@@ -419,9 +419,6 @@ export async function submitTask(
   // 检出根解析不出（缝缺席或返回空）= fail-loud 拒写，不读盘降级。
   const debtState = await resolveEvidenceDebtState(deps, input)
 
-  // ⓪'' 结算质量门机械校验（缺口五——声明与实测不符即拒写零落库）：success ∧ 声明
-  // gate.test=true ∧ 证据声明测试路径在场 → 循环侧复跑（verifyGateClaim 注入缝；
-  // 缺席 = 机制未装配跳过）。复跑由循环进程执行——声明不可伪造。
   const gateTestPaths = [
     ...(input.runtimeEvidence?.tiers?.integration ?? []),
     ...(input.runtimeEvidence?.tiers?.unit ?? []),

@@ -1,16 +1,8 @@
-// 跨 spec 硬前置门生产接线钉（缺口三）：装配面接线断链即红——
-// 生产装配（tool-family）→ 循环内核（driver buildLoopCore）→ 派发核心（core claim 面）
-// 三段逐段透传 specStatusOf，核验核 = domain/tasks/spec-gate.ts 单源。
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const HOST = join(
-  import.meta.dirname,
-  '..',
-  '..',
-  'host',
-)
+const HOST = join(import.meta.dirname, '..', '..', 'host')
 const readHost = (...rel: string[]): string =>
   readFileSync(join(HOST, ...rel), 'utf-8')
 

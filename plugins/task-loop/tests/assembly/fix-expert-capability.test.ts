@@ -1,5 +1,3 @@
-// 缺口六 fix 卡专家能力表判定单测：coding-fix 卡须 shell 执行 + 文件写两能力达标——
-// 无 shell（tech-writer 类只读档案）或无写能力的专家不派 coding-fix 卡。
 import { describe, expect, it } from 'vitest'
 import { expertCapableOf } from '../../host/assembly/tool-family.js'
 

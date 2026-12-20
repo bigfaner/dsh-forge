@@ -90,7 +90,6 @@ import {
   onForgeTaskCardsQuery,
   queryForgeExpertList,
   queryForgeSpecAnchor,
-  queryForgeExpertProfile,
   type LoopStartedPayload,
   type PluginEventEmit,
   type PluginEventOn,
@@ -258,11 +257,6 @@ function resolveWorkerProfileOf(
   }
 }
 
-/**
- * fix 卡专家能力判定（缺口六——coding-fix 卡须具备 shell 执行 + 文件写两能力）：
- * shell = 档案工具含 bash/pwsh（worker-matrix shell 族）；写 = 工具含 write/edit（fs 族
- * 的写员——glob/grep/read 只读不算）。档案缺席/工具清单缺席 = 不具备。
- */
 export function expertCapableOf(tools: readonly string[] | undefined): boolean {
   if (tools === undefined) return false
   const families = new Set(
@@ -275,12 +269,6 @@ export function expertCapableOf(tools: readonly string[] | undefined): boolean {
   )
 }
 
-/**
- * fix 卡专家选择缝生产接线（缺口六——add-fix 不沿用无执行能力的专家）：
- * 源卡专家在场且能力达标 → 沿用；不达标/缺席 → 按专家清单顺序取首个
- * shell+写能力达标的档案键；全员不达标/池缺席 = undefined（派发走通用 worker 档）+
- * 诊断留痕。每次调用现查不缓存（AGENTS 1.6）。
- */
 function selectFixExpertOf(
   input: ToolFamilyAssemblyInput,
   diagEmit: ForgeDiagEmitFace | undefined,
@@ -307,7 +295,7 @@ function selectFixExpertOf(
           return expertKey
         }
       } catch {
-        // 源键档案缺席/禁用 = 不沿用，转能力表选取
+        void 0 /* 源键档案缺席/禁用 = 不沿用，转能力表选取 */
       }
     }
     const rows = await queryForgeExpertList(emit)
@@ -341,11 +329,6 @@ function selectFixExpertOf(
   }
 }
 
-/**
- * spec 状态现查缝生产接线（缺口三——forge/spec-anchor-query serial 现查）：
- * cwd = services.resolveWsPath(projectKey)（主检出归拢键 → workspaceDir）；发射缝缺席
- * 或 cwd 解析不出 = undefined（fail-soft 降级放行，spec-gate 核内 warn 留痕）。
- */
 function specStatusOfOf(
   input: ToolFamilyAssemblyInput,
   diagEmit: ForgeDiagEmitFace | undefined,
@@ -548,12 +531,10 @@ function loopKernelOf(deps: {
   }
   readonly emitLoopStarted: (payload: LoopStartedPayload) => void
   readonly emitTaskSettled: (payload: TaskSettledPayload) => void
-  /** spec 状态现查缝（缺口三——透传 driver → dispatch-core claim 面；缺席 = 门降级不判） */
   readonly specStatusOf?: (
     projectKey: string,
     specSlug: string,
   ) => Promise<SpecStatus | undefined>
-  /** fix 卡专家选择缝（缺口六——源卡专家能力表过滤；缺席 = 沿用源键继承旧行为 + warn） */
   readonly selectFixExpert?: (source: {
     readonly slug: string
     readonly localId: string
@@ -598,11 +579,9 @@ function loopKernelOf(deps: {
     // 复发拦截两 face（生产路径的装配前提——缺席即机制静默关停）
     findRecurrenceCandidates: deps.findRecurrenceCandidates,
     modelingReportPresent: deps.modelingReportPresent,
-    // 跨 spec 硬前置门（缺口三——claim 前核验 context spec_gate 声明）
     ...(deps.specStatusOf !== undefined
       ? { specStatusOf: deps.specStatusOf }
       : {}),
-    // fix 卡专家选择缝（缺口六——源卡专家能力表过滤，无 shell/写能力不派 coding-fix）
     ...(deps.selectFixExpert !== undefined
       ? { selectFixExpert: deps.selectFixExpert }
       : {}),

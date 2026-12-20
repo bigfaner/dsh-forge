@@ -198,11 +198,6 @@ export interface DispatchCoreDeps {
    * 旁挂回收落卷后守卫现算即放行）
    */
   readonly modelingReportPresent?: ModelingReportPresentFace
-  /**
-   * spec 状态现查缝（缺口三 跨 spec 硬前置门——claim 前核验任务 context
-   * spec_gate 声明；缺席 = 门降级不判行为零变化）。production = forge/spec-anchor-query
-   * serial 现查（cwd 经 resolveWsPath 解析，AGENTS 1.6 现查不缓存）。
-   */
   readonly specStatusOf?: (
     projectKey: string,
     specSlug: string,
@@ -527,9 +522,6 @@ export async function claimForDispatch(
       ? externalExclusivityGuard()
       : undefined
 
-  // 跨 spec 硬前置门（缺口三——claimTask 目标解析后事务前异步现查；抛错 = claim 整体
-  // 拒绝零状态残留，任务保持 pending）：context spec_gate 声明逐条核验。缝缺席 = 门
-  // 降级不判（行为零变化——AGENTS §7 降级留痕由 spec-gate 核内 warn 承担）。
   const specGate =
     deps.specStatusOf === undefined
       ? undefined

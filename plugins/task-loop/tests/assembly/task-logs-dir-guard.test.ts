@@ -446,7 +446,9 @@ describe('消费位源码钉（改用别的派生即红）', () => {
 
   it('挂起通知材料路径消费 taskLogsDirOf（driver.ts——join(containerDir, localId) 自拼退役即红）', () => {
     const driver = readHost(join('loop', 'driver.ts'))
-    expect(driver).toContain('taskLogsDirOf(containerDir, task.slug, task.localId)')
+    expect(driver).toContain(
+      'taskLogsDirOf(containerDir, task.slug, task.localId)',
+    )
     expect(driver).not.toMatch(/join\(containerDir,\s*task\.localId\)/)
   })
 

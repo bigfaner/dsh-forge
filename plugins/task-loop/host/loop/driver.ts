@@ -784,9 +784,7 @@ export interface LoopDriverDeps {
   readonly findRecurrenceCandidates?: DispatchCoreDeps['findRecurrenceCandidates']
   /** 卷宗建模报告在场探测面（「待建模」解除判据——透传 loop.core 守卫；缺席 = 报告不在场） */
   readonly modelingReportPresent?: DispatchCoreDeps['modelingReportPresent']
-  /** spec 状态现查缝（缺口三 跨 spec 硬前置门——透传 dispatch-core claim 面；缺席 = 门降级不判） */
   readonly specStatusOf?: DispatchCoreDeps['specStatusOf']
-  /** fix 卡专家选择缝（缺口六——源卡专家能力表过滤；缺席 = 沿用源键继承旧行为 + warn） */
   readonly selectFixExpert?: (source: {
     readonly slug: string
     readonly localId: string
@@ -986,8 +984,6 @@ async function writeBackBlockedInfo(
       }
     }
     const containerDir = loop.deps.containerDirOf?.(loop.record.projectId)
-    // 任务目录 = task_loop.task_dir 派生单点（{containerDir}/{slug}/{localId}——与
-    // 重建径 default-assembly 同源；挂起通知材料路径必须带容器 slug 段，按路径能读到文件）
     const taskDir =
       containerDir !== undefined
         ? taskLogsDirOf(containerDir, task.slug, task.localId)
@@ -1921,9 +1917,11 @@ function buildLoopCore(deps: LoopDriverDeps): DispatchCoreDeps {
     ...(deps.modelingReportPresent !== undefined
       ? { modelingReportPresent: deps.modelingReportPresent }
       : {}),
-    // 跨 spec 硬前置门透传（缺口三——claim 前核验 context spec_gate；缺席 = 门降级不判）
     ...(deps.specStatusOf !== undefined
       ? { specStatusOf: deps.specStatusOf }
+      : {}),
+    ...(deps.selectFixExpert !== undefined
+      ? { selectFixExpert: deps.selectFixExpert }
       : {}),
     // 结算旁挂回收缝透传结算核（fail-soft 后置钩子）
     ...(deps.reportRecovery !== undefined
@@ -4174,9 +4172,6 @@ async function addFixOutcome(
   const book = dispositionBookOf(loop, taskKey)
   try {
     const recurrenceVars = await recurrenceChainVarsOf(loop, task)
-    // 缺口六 专家能力表过滤：coding-fix 卡不沿用无执行能力（无 shell/无写）的源卡专家
-    // ——选择缝按源键 + 专家能力表裁定（生产 = tool-family selectFixExpertOf 现查不缓存）；
-    // 缝缺席 = 降级沿用源键继承旧口径 + warn 留痕（AGENTS §7 降级可观测）。
     let fixExpert: string | undefined
     if (deps.selectFixExpert !== undefined) {
       fixExpert = await deps.selectFixExpert({
@@ -4187,7 +4182,10 @@ async function addFixOutcome(
           : {}),
       })
     } else {
-      fixExpert = task.expert !== undefined && task.expert !== '' ? task.expert : undefined
+      fixExpert =
+        task.expert !== undefined && task.expert !== ''
+          ? task.expert
+          : undefined
       emitForgeDiag(deps.diag, {
         level: 'warn',
         event: 'fix-expert-select-degraded',

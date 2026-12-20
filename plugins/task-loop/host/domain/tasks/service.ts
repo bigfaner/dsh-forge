@@ -146,7 +146,6 @@ export interface TasksServiceDeps {
     | readonly BugRecurrenceCandidate[]
   /** 诊断发射缝（降级径留痕透传动词面；缺席 = 装配方按级兜底） */
   readonly onDiag?: (payload: Omit<DiagEventPayload, 'process'>) => void
-  /** 结算质量门复跑核验缝（缺口五——透传动词面；缺席 = 机制未装配跳过） */
   readonly verifyGateClaim?: TasksVerbDeps['verifyGateClaim']
 }
 

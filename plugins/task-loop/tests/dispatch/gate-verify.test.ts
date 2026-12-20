@@ -1,7 +1,3 @@
-// 结算质量门机械校验（任务循环机械缺口六则·其五）：worker 结算声明 gate.test=true 时，
-// 循环侧复跑声明的证据测试路径（不可伪造——由循环进程执行 run-once），声明与实测不符
-// 则拒绝结算并留诊断。域面 = submitTask 消费 verifyGateClaim 注入缝；生产实现 =
-// gate-rerun（vitest 定向复跑 + spawn 缝注入）。
 import { describe, expect, it } from 'vitest'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -59,7 +55,9 @@ describe('submitTask 结算门机械校验（声明与实测不符 = 拒绝结�
       ).rejects.toBeInstanceOf(GateRerunMismatchError)
       expect(
         h.db
-          .prepare(`SELECT task_status FROM task_tasks WHERE slug = 'feat-x' AND local_id = '1.1'`)
+          .prepare(
+            `SELECT task_status FROM task_tasks WHERE slug = 'feat-x' AND local_id = '1.1'`,
+          )
           .get(),
       ).toMatchObject({ task_status: 'in_progress' })
     } finally {
@@ -92,7 +90,6 @@ describe('submitTask 结算门机械校验（声明与实测不符 = 拒绝结�
     const h = createTasksHarness()
     let calls = 0
     try {
-      // 零 AC + 未声明档位卡（既有门均不设门形态）——验证本门自身不触发
       seedTask(h, 'feat-x', '1.1', { status: 'in_progress' })
       await submitTask(
         {
@@ -108,7 +105,9 @@ describe('submitTask 结算门机械校验（声明与实测不符 = 拒绝结�
           result: 'success',
           summary: 'done',
           gate: { test: false },
-          acceptanceCriteria: [{ criterion: 'AC-1', met: true, evidence: 'vitest' }],
+          acceptanceCriteria: [
+            { criterion: 'AC-1', met: true, evidence: 'vitest' },
+          ],
         },
       )
       expect(calls).toBe(0)
@@ -134,12 +133,19 @@ describe('gate-rerun 生产实现（vitest 定向复跑——spawn 缝注入集�
         spawn: async () => ({ code: 0, output: 'Tests  3 passed' }),
       })
       expect(
-        await verifier({ projectKey: 'pk', taskRef: { slug: 'feat-x', localId: '1.1' }, testPaths: ['tests/a.test.ts'] }),
+        await verifier({
+          projectKey: 'pk',
+          taskRef: { slug: 'feat-x', localId: '1.1' },
+          testPaths: ['tests/a.test.ts'],
+        }),
       ).toEqual({ ok: true })
 
       const failing = createGateRerunVerifier({
         resolveCheckoutRoot: async () => root,
-        spawn: async () => ({ code: 1, output: 'FAIL tests/a.test.ts > x\nTests  1 failed' }),
+        spawn: async () => ({
+          code: 1,
+          output: 'FAIL tests/a.test.ts > x\nTests  1 failed',
+        }),
       })
       const verdict = await failing({
         projectKey: 'pk',
@@ -161,7 +167,11 @@ describe('gate-rerun 生产实现（vitest 定向复跑——spawn 缝注入集�
         spawn: async () => ({ code: 0, output: '' }),
       })
       expect(
-        await verifier({ projectKey: 'pk', taskRef: { slug: 'feat-x', localId: '1.1' }, testPaths: ['tests/a.test.ts'] }),
+        await verifier({
+          projectKey: 'pk',
+          taskRef: { slug: 'feat-x', localId: '1.1' },
+          testPaths: ['tests/a.test.ts'],
+        }),
       ).toEqual({ ok: true })
     } finally {
       rmSync(root, { recursive: true, force: true })
