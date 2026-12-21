@@ -3,7 +3,7 @@
 // 给定选中的 spec 顺序后写 forge/schedule created 事件（chainId = UUID，写入经
 // schedule/projection.ts 的 appendForgeScheduleEvent 单点）、回执列出编排顺序、
 // 经 agent.steer 向会话排一条用户消息（循 /forge-spec handler 的 forgeSpecUserMessage
-// 先例——由主会话按接力指示启动链头）。handler 不启动循环（已裁决）。
+// 先例——由主会话按接力指示启动链头）。handler 不启动循环。
 // stop 分支：经投影读缝（chainOf + 会话锚）现查当前链头与是否未结束——未结束写
 // stopped 事件（reason = schedule-stopped-by-command），已写过（open=false）不重复写；
 // 只写事件与回执，不触达任务循环的任何停止面；无活跃编排回执说明；投影缝缺席 error
@@ -393,7 +393,6 @@ async function runStop(
   }
   const anchor = session ?? deps.sessionAnchorOf?.()
   if (anchor === undefined || anchor === null) {
-    // null 锚与无锚同义（无会话身份可写）——走无活跃编排回执
     return { kind: 'success', text: STOP_NOTHING_ACTIVE_TEXT }
   }
   let state: ForgeScheduleState
@@ -485,7 +484,6 @@ async function runRemove(
   if (anchor === undefined || anchor === null) {
     return { kind: 'success', text: REMOVE_NOTHING_ACTIVE_TEXT }
   }
-  // stateOf 读取单点（fail-soft——抛错 warn 留痕不外溢，读缝现查不缓存）
   const readState = (): ForgeScheduleState | null => {
     try {
       return handle.stateOf(anchor)
@@ -587,7 +585,6 @@ async function runAdd(
   if (anchor === undefined || anchor === null) {
     return { kind: 'success', text: ADD_NOTHING_ACTIVE_TEXT }
   }
-  // stateOf 读取单点（fail-soft——抛错 warn 留痕不外溢，读缝现查不缓存）
   const readState = (): ForgeScheduleState | null => {
     try {
       return handle.stateOf(anchor)
@@ -953,8 +950,7 @@ function runSlugCreation(
   }
   const slugs = slugsOf(input)
   if (slugs === null) {
-    // 写前校验（bug B2——`，` 等 trim 非空、split 后为空的输入曾写出 slugs: [] 空链）：
-    // 回执报错、零事件、零副作用
+    // 写前校验：`，` 等 trim 非空、split 后为空的输入拒绝——回执报错、零事件、零副作用
     return { kind: 'error', text: EMPTY_SLUGS_REJECTION_TEXT }
   }
   const plan = explicitSlugsPlanOf(slugs, runningSlug)
@@ -978,9 +974,8 @@ function runSlugCreation(
   )
   // 建链时捕获会话引用（§5 读缝备选——retro-done 判定钩子的会话锚）
   deps.onChainCreated?.(session)
-  // 收编径（runningSlug 在场）跳过首条派发——收口后经钩子通知下一节点。
-  // Root cause: steer 曾被摘下接收者裸调，类方法内 this 为 undefined 即抛（run-dag-tasks
-  // commitDispatchLine 同成因先例）——调用面恒以 agent 为其绑定 this。
+  // 收编径（runningSlug 在场）跳过首条派发——收口后经钩子通知下一节点；
+  // 调用面恒以 agent 为其绑定 this，接收者不可摘下。
   if (runningSlug === undefined) {
     duck.steer(forgeScheduleUserMessage(chainId, plan.slugs))
   }
@@ -999,7 +994,6 @@ export function createForgeScheduleHandler(
     rawInput,
   }: ForgeCommandInvocation): Promise<ForgeCommandResult> => {
     const input = rawInput.trim()
-    // agent 结构化鸭子读（session / steer——零上游 import）
     const duck = agent as ForgeScheduleAgentDuck | undefined
     if (input.toLowerCase() === 'stop') {
       return await runStop(deps, duck?.session)
