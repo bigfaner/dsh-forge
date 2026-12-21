@@ -171,6 +171,7 @@ export function chainOpenRejectionText(chainId: string): string {
   return `建链被拒：已有未结束的编排链（${chainId}）——请先执行 /forge-schedule stop 停止当前编排；若该编排的节点实际已全部收口，请 /forge-schedule stop 后重新建链`
 }
 
+/** 选中径移出说明（节点在问询期间已收口——用户须知该节点不入链、循环照常推进；单测锚 droppedDuringSelection 径） */
 export function droppedDuringSelectionText(slug: string): string {
   return `${slug} 在选择期间已收口，未纳入编排`
 }
@@ -186,10 +187,10 @@ function chainFullyDoneOf(state: ForgeScheduleState): boolean {
   )
 }
 
-/** 未结束且未全部收口的编排谓词（单测锚）：open ∧ 有 chainId ∧ done 未覆盖 slugs——门与写前复检共用单点 */
+/** 未结束且未全部收口的编排谓词（单测锚）：open ∧ 有 chainId ∧ done 未覆盖 slugs——门与写前复检共用单点；命中即收窄 chainId 为 string（调用点不再重复判空） */
 export function chainUnfinishedNotFullyDoneOf(
   state: ForgeScheduleState,
-): boolean {
+): state is ForgeScheduleState & { readonly chainId: string } {
   return state.open && state.chainId !== null && !chainFullyDoneOf(state)
 }
 
@@ -334,10 +335,15 @@ export type ExplicitSlugsPlan =
   | { readonly kind: 'none-selected' }
   | { readonly kind: 'reject-running-not-first'; readonly runningSlug: string }
 
+/** 建链拒绝回执：在跑容器不在首位（显式输入把它写在了后面——回执附改写指引，零事件；单测锚 explicitSlugsPlanOf reject 径） */
 export function runningNotFirstRejectionText(slug: string): string {
   return `编排未创建：在跑容器（${slug}）须排在首位——请将其写为第一个节点（未写任何事件）`
 }
 
+/**
+ * 显式 slug 输入 → 编排计划（单测锚）：去重保序；在跑容器在场时强制提为首位（其余剔除）、
+ * 只选了在跑容器 = none-selected、在跑容器被排后 = reject——三个分支决定是否放行建链。
+ */
 export function explicitSlugsPlanOf(
   slugs: readonly [string, ...string[]],
   runningSlug?: string,
@@ -753,7 +759,7 @@ async function chainCreationGate(
       result: { kind: 'error', text: CHAIN_CREATION_STATE_READ_FAILED_TEXT },
     }
   }
-  if (chainUnfinishedNotFullyDoneOf(state) && state.chainId !== null) {
+  if (chainUnfinishedNotFullyDoneOf(state)) {
     return {
       kind: 'blocked',
       result: { kind: 'error', text: chainOpenRejectionText(state.chainId) },
@@ -780,7 +786,7 @@ async function recheckAdoptionBeforeCreate(
   if (handle !== undefined) {
     try {
       const state = handle.stateOf(session)
-      if (chainUnfinishedNotFullyDoneOf(state) && state.chainId !== null) {
+      if (chainUnfinishedNotFullyDoneOf(state)) {
         return {
           kind: 'reject',
           result: {
@@ -789,8 +795,14 @@ async function recheckAdoptionBeforeCreate(
           },
         }
       }
-    } catch {
-      // fail-soft：读异常不拦截建链（写点自有同口径兜底）
+    } catch (cause) {
+      // fail-soft：读异常不拦截建链（写点自有同口径兜底）——留诊断可查
+      emitForgeDiag(deps.diag, {
+        level: 'warn',
+        event: 'forge-schedule',
+        message: `写前复检：编排状态读取异常，不拦截建链（写点自有同口径兜底，零事件）：${cause instanceof Error ? cause.message : String(cause)}`,
+        sessionId: session.id,
+      })
     }
   }
   const active = deps.activeLoopOf?.(session.id)
