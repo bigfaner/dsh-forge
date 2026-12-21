@@ -26,8 +26,10 @@ import {
 import {
   createForgeScheduleHandler,
   retroDoneRecordedRejectionText,
+  NONE_SELECTED_TEXT,
   type ForgeScheduleDeps,
 } from '../../host/commands/forge-schedule.js'
+import type { HandoffSessionFace } from '../../host/progress/index.js'
 import { createCheckpointsService } from '../../host/domain/checkpoints/service.js'
 import {
   createTasksHarness,
@@ -524,6 +526,68 @@ describe('askSpecSelection 多选收束', () => {
   })
 })
 
+describe('askSpecSelection 在跑容器收编（runningSlug）', () => {
+  it('选项不含在跑容器；文案含「<slug> 进行中，将作为首节点」；收束 slugs 首项为在跑容器、其后按分组排列', async () => {
+    const deps = depsOf([{ slug: 'wip' }, { slug: 'b' }, { slug: 'a' }], {
+      a: anchor('r1', 1),
+      b: anchor('r2', 1),
+    })
+    const ask = askFace({ selected: ['b', 'a'] })
+    const outcome = await askSpecSelection(deps, {
+      cwd: 'Z:\\ws',
+      ask: ask.ask,
+      runningSlug: 'wip',
+    })
+    expect(ask.requests).toHaveLength(1)
+    const question = (
+      ask.requests[0] as {
+        questions: {
+          question: string
+          options: { label: string }[]
+        }[]
+      }
+    ).questions[0]!
+    expect(question.question).toContain('wip 进行中，将作为首节点')
+    expect(question.options.map((o) => o.label)).toEqual(['a', 'b'])
+    expect(outcome).toEqual({ kind: 'selected', slugs: ['wip', 'a', 'b'] })
+  })
+
+  it('未选 = none-selected（问询已发起，在跑容器不入收束）', async () => {
+    const deps = depsOf([{ slug: 'wip' }, { slug: 'a' }])
+    const ask = askFace({ selected: [] })
+    const outcome = await askSpecSelection(deps, {
+      cwd: 'Z:\\ws',
+      ask: ask.ask,
+      runningSlug: 'wip',
+    })
+    expect(ask.requests).toHaveLength(1)
+    expect(outcome).toEqual({ kind: 'none-selected' })
+  })
+
+  it('过滤后候选空（在跑容器是唯一候选）= empty（不发起问询）', async () => {
+    const deps = depsOf([{ slug: 'wip' }])
+    const ask = askFace({})
+    const outcome = await askSpecSelection(deps, {
+      cwd: 'Z:\\ws',
+      ask: ask.ask,
+      runningSlug: 'wip',
+    })
+    expect(outcome.kind).toBe('empty')
+    expect(ask.requests).toHaveLength(0)
+  })
+
+  it('runningSlug 不在候选清单中：首节点收束不依赖其在候选内，其余候选照常问询', async () => {
+    const deps = depsOf([{ slug: 'a' }])
+    const ask = askFace({ selected: ['a'] })
+    const outcome = await askSpecSelection(deps, {
+      cwd: 'Z:\\ws',
+      ask: ask.ask,
+      runningSlug: 'ghost',
+    })
+    expect(outcome).toEqual({ kind: 'selected', slugs: ['ghost', 'a'] })
+  })
+})
+
 // ─────────────────────────── handler 空输入接线 ───────────────────────────
 
 const UUID_RE =
@@ -693,6 +757,80 @@ describe('/forge-schedule 空输入 → 多选问询建链', () => {
     const result = await invoke(handler, agentFace(sessionFace([]), []))
     expect(result.kind).toBe('success')
     expect(result.text).toContain('尚未启用')
+  })
+})
+
+describe('/forge-schedule 问询径在跑容器收编（门放行携带 runningSlug）', () => {
+  function runningDepsOf(
+    selected: readonly string[],
+    capturedSessions: HandoffSessionFace[],
+  ): { handler: ScheduleHandler; ask: ReturnType<typeof askFace> } {
+    const deps = depsOf([{ slug: 'wip' }, { slug: 'b' }, { slug: 'a' }], {
+      a: anchor('r1', 1),
+      b: anchor('r2', 1),
+    })
+    const ask = askFace({ selected })
+    const handler = createForgeScheduleHandler({
+      specQuestions: deps,
+      ask,
+      chainOf: () => ({
+        stateOf: () => ({ chainId: null, slugs: [], done: [], open: false }),
+      }),
+      activeLoopOf: () => ({ slug: 'wip' }),
+      onChainCreated: (session) => capturedSessions.push(session),
+    })
+    return { handler, ask }
+  }
+
+  it('选中后 created slugs 首项为在跑容器、其后按分组排列；回执第 1 项为在跑容器；steer 零调用；onChainCreated 捕获链 owner 会话锚', async () => {
+    const capturedSessions: HandoffSessionFace[] = []
+    const { handler, ask } = runningDepsOf(['b', 'a'], capturedSessions)
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
+    const session = sessionFace(appends, 'Z:\\ws')
+    const result = await invoke(handler, agentFace(session, steered))
+    expect(result.kind).toBe('success')
+    expect(appends).toHaveLength(1)
+    const payload = appends[0]!.data as {
+      action: string
+      chainId: string
+      slugs: readonly string[]
+    }
+    expect(payload.action).toBe('created')
+    expect(payload.chainId).toMatch(UUID_RE)
+    expect(payload.slugs).toEqual(['wip', 'a', 'b'])
+    expect(capturedSessions).toEqual([session])
+    const text = result.text ?? ''
+    expect(text.indexOf('1. wip')).toBeLessThan(text.indexOf('2. a'))
+    expect(steered).toHaveLength(0)
+    expect(ask.requests).toHaveLength(1)
+    const question = (
+      ask.requests[0] as {
+        questions: {
+          question: string
+          options: { label: string }[]
+        }[]
+      }
+    ).questions[0]!
+    expect(question.question).toContain('wip 进行中，将作为首节点')
+    expect(question.options.map((o) => o.label)).toEqual(['a', 'b'])
+  })
+
+  it('未选 = 回执未编排（NONE_SELECTED_TEXT）、零事件零 steer', async () => {
+    const capturedSessions: HandoffSessionFace[] = []
+    const { handler, ask } = runningDepsOf([], capturedSessions)
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
+    const result = await invoke(
+      handler,
+      agentFace(sessionFace(appends, 'Z:\\ws'), steered),
+    )
+    expect(result.kind).toBe('success')
+    expect(result.text).toBe(NONE_SELECTED_TEXT)
+    expect(appends).toHaveLength(0)
+    expect(steered).toHaveLength(0)
+    expect(capturedSessions).toHaveLength(0)
+    expect(ask.requests).toHaveLength(1)
   })
 })
 

@@ -747,13 +747,13 @@ async function chainCreationGate(
   return { kind: 'allowed' }
 }
 
-/** 空输入问询建链分支：门序 → 问询 → 残态闭合 + created + steer；末参为门放行携带的在跑容器 slug（下游接线后续任务消费） */
+/** 空输入问询建链分支：门序 → 问询（runningSlug 传入——候选过滤 + 文案 + 首节点收束）→ 残态闭合 + created + steer；末参为门放行携带的在跑容器 slug */
 async function runAskCreation(
   deps: ForgeScheduleDeps,
   duck: ForgeScheduleAgentDuck | undefined,
   session: HandoffSessionFace | undefined,
   agent: Agent | undefined,
-  _runningSlug?: string,
+  runningSlug?: string,
 ): Promise<ForgeCommandResult> {
   // 提问通道缺席 = error 回执（报错不静默，零副作用——AC 口径）
   if (deps.ask === undefined) {
@@ -775,6 +775,7 @@ async function runAskCreation(
     cwd,
     ask: deps.ask.ask,
     agent,
+    ...(runningSlug !== undefined ? { runningSlug } : {}),
   })
   if (outcome.kind === 'failed') {
     return { kind: 'error', text: `编排未创建：${outcome.reason}` }
@@ -818,7 +819,9 @@ async function runAskCreation(
     deps.diag,
   )
   deps.onChainCreated?.(session)
-  duck.steer(forgeScheduleUserMessage(chainId, outcome.slugs))
+  if (runningSlug === undefined) {
+    duck.steer(forgeScheduleUserMessage(chainId, outcome.slugs))
+  }
   return {
     kind: 'success',
     text: chainCreatedReceipt(chainId, outcome.slugs),

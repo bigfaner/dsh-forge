@@ -356,8 +356,8 @@ async function askAndReadSelected(
 
 /**
  * 多选问询收束（建链）：候选过滤 + 分组排列 → 问询项（multiSelect 标记 + 排列序选项）→ 全量
- * selected 收束——slugs 跟随分组排列（编排的执行顺序跟随排列，与点选序无关）。
- * 候选空 = empty（不发起问询）；应答零选中 = none-selected；取消 = cancelled；通道故障 = failed。
+ * selected 收束——slugs 跟随分组排列（执行顺序跟随排列，与点选序无关）；runningSlug 在场 =
+ * 在跑容器收编径（候选不含它、文案声明留作首节点、收束以它为首项）；候选空 = empty（不发起问询）、应答零选中 = none-selected、取消 = cancelled、通道故障 = failed。
  */
 export async function askSpecSelection(
   deps: ScheduleQuestionsDeps,
@@ -366,19 +366,24 @@ export async function askSpecSelection(
     readonly ask: MultiSelectAskFace['ask']
     readonly agent?: Agent
     readonly signal?: AbortSignal
+    readonly runningSlug?: string
   },
 ): Promise<SpecSelectionOutcome> {
   const candidates = await candidateSpecOptions(deps, input.cwd)
   if (candidates.kind === 'unavailable')
     return { kind: 'failed', reason: candidates.reason }
-  if (candidates.options.length === 0) return { kind: 'empty' }
+  const options = candidates.options.filter((o) => o.slug !== input.runningSlug)
+  if (options.length === 0) return { kind: 'empty' }
+  const runningNote =
+    input.runningSlug === undefined
+      ? ''
+      : `${input.runningSlug} 进行中，将作为首节点。`
   const question = {
     id: SPEC_SELECTION_QUESTION_ID,
     header: '编排建链',
-    question:
-      '选择要串成自动编排链的 spec（可多选，执行顺序按 roadmap/milestone 分组排列）',
+    question: `选择要串成自动编排链的 spec（可多选，执行顺序按 roadmap/milestone 分组排列）。${runningNote}`,
     multiSelect: true,
-    options: candidates.options.map((o) => ({
+    options: options.map((o) => ({
       label: o.slug,
       description: linkedLabelOf(o),
     })),
@@ -387,10 +392,12 @@ export async function askSpecSelection(
   if (outcome.kind !== 'selected') return outcome
   if (outcome.selected.length === 0) return { kind: 'none-selected' }
   // slugs 跟随分组排列：按排列序过滤出被选中的候选（点选序不参与执行顺序）
-  const chosen = candidates.options
+  const chosen = options
     .filter((o) => outcome.selected.includes(o.slug))
     .map((o) => o.slug)
-  return { kind: 'selected', slugs: chosen }
+  if (input.runningSlug === undefined)
+    return { kind: 'selected', slugs: chosen }
+  return { kind: 'selected', slugs: [input.runningSlug, ...chosen] }
 }
 
 /**
