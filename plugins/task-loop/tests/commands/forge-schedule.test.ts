@@ -25,6 +25,9 @@ import {
   retroDoneRecordedRejectionText,
   retroDoneUnverifiableRejectionText,
   chainUnfinishedNotFullyDoneOf,
+  explicitSlugsPlanOf,
+  NONE_SELECTED_TEXT,
+  runningNotFirstRejectionText,
   createForgeScheduleDefinition,
   createForgeScheduleHandler,
   type ForgeScheduleDeps,
@@ -288,7 +291,7 @@ describe('/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
     )
     expect(result.kind).toBe('success')
     expect(appends).toHaveLength(1)
-    expect(steered).toHaveLength(1)
+    expect(steered).toHaveLength(0)
     expect(queries).toEqual([
       { projectKey: 'proj-key', slug: 'looping-slug', marks: ['retro-done'] },
     ])
@@ -1626,5 +1629,165 @@ describe('/forge-schedule 残态（node-done 写成功、紧随的 stopped 写�
     expect(result.text).toContain('没有可移除的节点')
     expect(asks).toHaveLength(0)
     expect(appends).toHaveLength(0)
+  })
+})
+
+describe('/forge-schedule 显式输入去重、前置与在跑容器识别（纯函数 + handler）', () => {
+  const RUNNING = 'X'
+
+  function runningDepsOf(
+    extra: Partial<ForgeScheduleDeps> = {},
+  ): ForgeScheduleDeps {
+    return chainDepsOf(initForgeScheduleState(), [], {
+      activeLoopOf: (ownerSessionId: string) =>
+        ownerSessionId === 'sess-1' ? { slug: RUNNING } : undefined,
+      specQuestions: {
+        querySpecList: async () => [],
+        querySpecAnchor: async () => undefined,
+        checkpoints: { listCheckpoints: async () => [] },
+        resolveProjectKey: () => 'proj-key',
+      },
+      ...extra,
+    })
+  }
+
+  describe('explicitSlugsPlanOf 穷举表（13 格纯函数用例）', () => {
+    type Plan = ReturnType<typeof explicitSlugsPlanOf>
+    const ok = (slugs: readonly string[]): Plan => ({
+      kind: 'ok',
+      slugs: [slugs[0]!, ...slugs.slice(1)],
+    })
+    const none: Plan = { kind: 'none-selected' }
+    const reject: Plan = { kind: 'reject-running-not-first', runningSlug: 'X' }
+
+    const cases: readonly {
+      readonly name: string
+      readonly slugs: readonly string[]
+      readonly expected: Plan
+    }[] = [
+      { name: 'Y', slugs: ['Y'], expected: ok(['X', 'Y']) },
+      { name: 'X Y', slugs: ['X', 'Y'], expected: ok(['X', 'Y']) },
+      { name: 'Y X', slugs: ['Y', 'X'], expected: reject },
+      { name: 'Y Y', slugs: ['Y', 'Y'], expected: ok(['X', 'Y']) },
+      { name: 'X Y Y', slugs: ['X', 'Y', 'Y'], expected: ok(['X', 'Y']) },
+      { name: 'X', slugs: ['X'], expected: none },
+      { name: '， Y → [Y]', slugs: ['Y'], expected: ok(['X', 'Y']) },
+      { name: 'Y x', slugs: ['Y', 'x'], expected: ok(['X', 'Y', 'x']) },
+      { name: 'Y X Z', slugs: ['Y', 'X', 'Z'], expected: reject },
+      { name: 'X Y X', slugs: ['X', 'Y', 'X'], expected: ok(['X', 'Y']) },
+      { name: 'X X', slugs: ['X', 'X'], expected: none },
+      { name: 'X ，X → [X, X]', slugs: ['X', 'X'], expected: none },
+      { name: 'Y X Y', slugs: ['Y', 'X', 'Y'], expected: reject },
+    ]
+
+    it.each(cases)('输入 $name → $expected.kind', ({ slugs, expected }) => {
+      const [head, ...tail] = slugs
+      expect(explicitSlugsPlanOf([head!, ...tail], 'X')).toEqual(expected)
+    })
+
+    it('runningSlug 缺省：零行为差异——不去重外逻辑、原序放行', () => {
+      const [head, ...tail] = ['alpha', 'beta']
+      expect(explicitSlugsPlanOf([head!, ...tail])).toEqual(
+        ok(['alpha', 'beta']),
+      )
+    })
+  })
+
+  describe('AC 四（handler 径：写前判定、零事件、steer 跳过）', () => {
+    it('AC 四.1：输入 Y → 写入 slugs [X, Y]、steer 零调用、onChainCreated 调用', async () => {
+      const appends: SessionAppendRecord[] = []
+      const steered: UserMessage[] = []
+      let chainCreatedCount = 0
+      const handler = createForgeScheduleHandler(
+        runningDepsOf({ onChainCreated: () => void chainCreatedCount++ }),
+      )
+      const result = await handler(
+        invocationOf(agentFace(cwdSessionFace(appends), steered), 'Y'),
+      )
+      expect(result.kind).toBe('success')
+      expect(steered).toHaveLength(0)
+      expect(chainCreatedCount).toBe(1)
+      const payload = appends[0]?.data as { slugs: readonly string[] }
+      expect(payload.slugs).toEqual(['X', 'Y'])
+    })
+
+    it('AC 四.2：输入 X Y → 放行，写入 slugs [X, Y]、steer 零调用', async () => {
+      const appends: SessionAppendRecord[] = []
+      const steered: UserMessage[] = []
+      const handler = createForgeScheduleHandler(runningDepsOf())
+      const result = await handler(
+        invocationOf(agentFace(cwdSessionFace(appends), steered), 'X Y'),
+      )
+      expect(result.kind).toBe('success')
+      expect(steered).toHaveLength(0)
+      expect(appends).toHaveLength(1)
+      const payload = appends[0]?.data as { slugs: readonly string[] }
+      expect(payload.slugs).toEqual(['X', 'Y'])
+    })
+
+    it('AC 四.3：输入 Y X → 拒绝、零事件零 steer，回执说明在跑容器须排首位', async () => {
+      const appends: SessionAppendRecord[] = []
+      const steered: UserMessage[] = []
+      const handler = createForgeScheduleHandler(runningDepsOf())
+      const result = await handler(
+        invocationOf(agentFace(cwdSessionFace(appends), steered), 'Y X'),
+      )
+      expect(result.kind).toBe('error')
+      expect(result.text).toBe(runningNotFirstRejectionText('X'))
+      expect(result.text).toContain('须排在首位')
+      expect(appends).toHaveLength(0)
+      expect(steered).toHaveLength(0)
+    })
+
+    it('AC 四.4：输入 Y Y → 去重保首现，写入 slugs [X, Y]', async () => {
+      const appends: SessionAppendRecord[] = []
+      const handler = createForgeScheduleHandler(runningDepsOf())
+      await handler(invocationOf(agentFace(cwdSessionFace(appends), []), 'Y Y'))
+      const payload = appends[0]?.data as { slugs: readonly string[] }
+      expect(payload.slugs).toEqual(['X', 'Y'])
+    })
+
+    it('AC 四.5：输入 X Y Y → 去重保首现，写入 slugs [X, Y]', async () => {
+      const appends: SessionAppendRecord[] = []
+      const handler = createForgeScheduleHandler(runningDepsOf())
+      await handler(
+        invocationOf(agentFace(cwdSessionFace(appends), []), 'X Y Y'),
+      )
+      const payload = appends[0]?.data as { slugs: readonly string[] }
+      expect(payload.slugs).toEqual(['X', 'Y'])
+    })
+
+    it('AC 四.6：输入 X（只剩在跑容器）→ 不写事件，回执未编排文案', async () => {
+      const appends: SessionAppendRecord[] = []
+      const steered: UserMessage[] = []
+      const handler = createForgeScheduleHandler(runningDepsOf())
+      const result = await handler(
+        invocationOf(agentFace(cwdSessionFace(appends), steered), 'X'),
+      )
+      expect(result.kind).toBe('success')
+      expect(result.text).toBe(NONE_SELECTED_TEXT)
+      expect(appends).toHaveLength(0)
+      expect(steered).toHaveLength(0)
+    })
+
+    it('AC 四.7：输入 ， Y → 解析后非空、不入空链拒绝，写入 slugs [X, Y]', async () => {
+      const appends: SessionAppendRecord[] = []
+      const handler = createForgeScheduleHandler(runningDepsOf())
+      const result = await handler(
+        invocationOf(agentFace(cwdSessionFace(appends), []), '， Y'),
+      )
+      expect(result.kind).toBe('success')
+      expect(result.text).not.toBe(EMPTY_SLUGS_REJECTION_TEXT)
+      const payload = appends[0]?.data as { slugs: readonly string[] }
+      expect(payload.slugs).toEqual(['X', 'Y'])
+    })
+
+    it('AC 四.8：输入 Y x（在跑容器小写变体）→ 精确匹配不折叠，写入 slugs [X, Y, x]', async () => {
+      const appends: SessionAppendRecord[] = []
+      const handler = createForgeScheduleHandler(runningDepsOf())
+      await handler(invocationOf(agentFace(cwdSessionFace(appends), []), 'Y x'))
+      const payload = appends[0]?.data as { slugs: readonly string[] }
+      expect(payload.slugs).toEqual(['X', 'Y', 'x'])
+    })
   })
 })

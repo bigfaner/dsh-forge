@@ -312,9 +312,34 @@ function slugsOf(rawInput: string): readonly [string, ...string[]] | null {
     .map((slug) => slug.trim())
     .filter((slug) => slug !== '')
   if (slugs.length === 0) return null
+  return tupleOf(slugs)
+}
+
+export type ExplicitSlugsPlan =
+  | { readonly kind: 'ok'; readonly slugs: readonly [string, ...string[]] }
+  | { readonly kind: 'none-selected' }
+  | { readonly kind: 'reject-running-not-first'; readonly runningSlug: string }
+
+export function runningNotFirstRejectionText(slug: string): string {
+  return `编排未创建：在跑容器（${slug}）须排在首位——请将其写为第一个节点（未写任何事件）`
+}
+
+export function explicitSlugsPlanOf(
+  slugs: readonly [string, ...string[]],
+  runningSlug?: string,
+): ExplicitSlugsPlan {
+  const deduped = [...new Set(slugs)]
+  if (runningSlug === undefined) return { kind: 'ok', slugs: tupleOf(deduped) }
+  if (deduped.includes(runningSlug) && deduped[0] !== runningSlug)
+    return { kind: 'reject-running-not-first', runningSlug }
+  const rest = deduped.filter((slug) => slug !== runningSlug)
+  if (rest.length === 0) return { kind: 'none-selected' }
+  return { kind: 'ok', slugs: [runningSlug, ...rest] }
+}
+
+function tupleOf(slugs: readonly string[]): readonly [string, ...string[]] {
   const [head, ...tail] = slugs
-  const narrowed: readonly [string, ...string[]] = [head!, ...tail]
-  return narrowed
+  return [head!, ...tail]
 }
 
 /** stop 回执（链已停止——列链 id 与编排清单；文案说明任务循环不受影响） */
@@ -800,13 +825,13 @@ async function runAskCreation(
   }
 }
 
-/** 显式 slug 顺序建链分支：面校验 → 空链写前拒绝（bug B2）→ 残态闭合 + created + steer；末参同 runAskCreation */
+/** 显式 slug 顺序建链分支：面校验 → 空链写前拒绝（bug B2）→ 去重/前置/在跑容器写前判定（AC 四）→ 残态闭合 + created + steer；末参同 runAskCreation */
 function runSlugCreation(
   deps: ForgeScheduleDeps,
   duck: ForgeScheduleAgentDuck | undefined,
   session: HandoffSessionFace,
   input: string,
-  _runningSlug?: string,
+  runningSlug?: string,
 ): ForgeCommandResult {
   if (typeof session.append !== 'function') {
     return {
@@ -826,22 +851,34 @@ function runSlugCreation(
     // 回执报错、零事件、零副作用
     return { kind: 'error', text: EMPTY_SLUGS_REJECTION_TEXT }
   }
+  const plan = explicitSlugsPlanOf(slugs, runningSlug)
+  if (plan.kind === 'none-selected') {
+    return { kind: 'success', text: NONE_SELECTED_TEXT }
+  }
+  if (plan.kind === 'reject-running-not-first') {
+    return {
+      kind: 'error',
+      text: runningNotFirstRejectionText(plan.runningSlug),
+    }
+  }
   const chainId = crypto.randomUUID()
   // 残态闭合补写 + created：与紧邻的 stateOf 读取同一同步段（§9③）
   closeResidualChainBeforeCreation(deps, session)
   // 写 created 事件（appendForgeScheduleEvent 单点——子会话跳过/抛错 warn 留痕 fail-soft）
   appendForgeScheduleEvent(
     session,
-    { action: 'created', chainId, slugs },
+    { action: 'created', chainId, slugs: plan.slugs },
     deps.diag,
   )
   // 建链时捕获会话引用（§5 读缝备选——retro-done 判定钩子的会话锚）
   deps.onChainCreated?.(session)
-  // 回执即时返回 + steer 排接力消息（排队不阻断——/forge-spec 先刻同型）。
+  // 收编径（runningSlug 在场）跳过首条派发——收口后经钩子通知下一节点。
   // Root cause: steer 曾被摘下接收者裸调，类方法内 this 为 undefined 即抛（run-dag-tasks
   // commitDispatchLine 同成因先例）——调用面恒以 agent 为其绑定 this。
-  duck.steer(forgeScheduleUserMessage(chainId, slugs))
-  return { kind: 'success', text: chainCreatedReceipt(chainId, slugs) }
+  if (runningSlug === undefined) {
+    duck.steer(forgeScheduleUserMessage(chainId, plan.slugs))
+  }
+  return { kind: 'success', text: chainCreatedReceipt(chainId, plan.slugs) }
 }
 
 /**
