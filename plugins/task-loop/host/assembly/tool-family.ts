@@ -926,9 +926,16 @@ export function assembleTaskLoopToolFamily(
   // 子集门恒降级；cordis serial 异步串行派发取首个非空应答，缺席 = 不注入 + warn 留痕）
   const specTiersEmit = specTiersEmitOf(input.ctx, input.diag)
   const auditSeam = sessionQuerySeamOf(input.ctx) // 装配期持有位；消费点每次调用现查
+  const auditReaders = new WeakMap<object, SessionReaderFace>()
   const auditReaderOf = (): SessionReaderFace | undefined => {
     const engine = auditSeam.sessionQueryOf()
-    return engine === undefined ? undefined : sessionReaderOf(engine)
+    if (engine === undefined) return undefined
+    let reader = auditReaders.get(engine)
+    if (reader === undefined) {
+      reader = sessionReaderOf(engine)
+      auditReaders.set(engine, reader)
+    }
+    return reader
   }
   const unprepared: readonly TaskToolDefinitionFace[] = toolDefinitionsOf({
     services,
