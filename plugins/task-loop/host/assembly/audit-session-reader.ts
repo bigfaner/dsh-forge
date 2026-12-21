@@ -1,4 +1,4 @@
-// 会话读取接口与官方适配（audit-efficiency 2.2）：读面依赖参数消费 SessionReaderFace——正式装配由组合根注入官方实现、集成测试在测试侧组合根注入接口级替身；错误码定谳（官方 0.2.2-rc.5 src/config.ts）缺席 = SESSION_QUERY_SESSION_NOT_FOUND、其余持久化/回放失败族归 read-failed 并携带消息；官方包 type-only import（运行时不引 session-query，读面结构 pin 放行面）。
+// 会话读取接口与官方适配：读面依赖参数消费 SessionReaderFace——正式装配由组合根注入官方实现、集成测试在测试侧组合根注入接口级替身；缺席错误码取自官方 session-query 的错误码表缺席 = SESSION_QUERY_SESSION_NOT_FOUND、其余持久化/回放失败族归 read-failed 并携带消息；官方包 type-only import（运行时不引 session-query，读面结构 pin 放行面）。
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type {

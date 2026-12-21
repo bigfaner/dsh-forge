@@ -1,4 +1,4 @@
-// foldSession 折叠单测：时间配对、睡眠求和、墙钟、token、容错——判据 1–9 与 21–26
+// foldSession 折叠单测：时间配对、睡眠求和、墙钟、token、容错
 // （识别规则本体归 recognition.test.ts，此处只验证折叠对其的消费）。
 import { describe, expect, it } from 'vitest'
 import { foldSession } from '../../host/domain/audit/fold.js'

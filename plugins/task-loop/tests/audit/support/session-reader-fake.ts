@@ -1,4 +1,4 @@
-// 会话读取接口的内存替身（audit-efficiency 2.2——替身只落测试目录，零进生产 import 图）：接口级替身实现 host/assembly/audit-session-reader.ts 的 SessionReaderFace，内存快照表驱动、可编排三态结局（事件序列 = 可读；'not-found' = 不存在；Error = 读取失败）。
+// 会话读取接口的内存替身（替身只落测试目录，零进生产 import 图）：接口级替身实现 host/assembly/audit-session-reader.ts 的 SessionReaderFace，内存快照表驱动、可编排三态结局（事件序列 = 可读；'not-found' = 不存在；Error = 读取失败）。
 import {
   SessionId,
   SessionLogOffset,

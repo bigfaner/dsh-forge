@@ -1,4 +1,4 @@
-// 装配 pin（audit-efficiency 2.3——test-strategy §三判据 4–7）：桩捕获 tools.register 经生产装配
+// 装配 pin：桩捕获 tools.register 经生产装配
 // 入口驱动；名字从工具定义单源直读（createAuditEfficiencyTool 产物 .name），不手抄第二份。
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'

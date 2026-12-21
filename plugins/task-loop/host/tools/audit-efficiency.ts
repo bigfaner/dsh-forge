@@ -1,4 +1,4 @@
-// audit_efficiency tool（audit-efficiency 2.1 定义与校验 + 2.2 执行体接线）：auditScopeOf 单点
+// audit_efficiency tool：auditScopeOf 单点
 // 收口方言外校验；读面编排（会话读取 + 折叠 + 汇总）经依赖注入的 SessionReaderFace 消费（本壳
 // 不直连官方服务），服务缺席返回结构化「服务不可得」失败支，不读落盘文件。定义机械（AGENTS
 // §1.10）：defineTool + ValueSchemaSpec 方言。

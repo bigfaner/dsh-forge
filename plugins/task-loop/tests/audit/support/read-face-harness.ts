@@ -1,5 +1,5 @@
-// 读面集成夹具（audit-efficiency 2.2——替身只落测试目录，零进生产 import 图）：:memory: 域库
-// （tests/domain-tasks/harness.ts 同径）+ 真实读面编排 + 测试侧组合根注入 SessionReaderFace 接口级替身。判据 12 退用方案的差距声明（test-strategy §四）：presence 翻转标志由 readerOf 每次调用期读取，替身只验证「消费点每次调用期现查、缺席不缓存」这一侧契约——真实 cordis unmount 后子 fiber 挂起/续接、存储后端切换与 base bundle 挂载行为不在替身覆盖内，归收口真机抽验项。
+// 读面集成夹具（替身只落测试目录，零进生产 import 图）：:memory: 域库
+// （tests/domain-tasks/harness.ts 同径）+ 真实读面编排 + 测试侧组合根注入 SessionReaderFace 接口级替身。在场性不缓存一条退用可翻转标志替身，差距声明：presence 翻转标志由 readerOf 每次调用期读取，替身只验证「消费点每次调用期现查、缺席不缓存」这一侧契约——真实 cordis unmount 后子 fiber 挂起/续接、存储后端切换与 base bundle 挂载行为不在替身覆盖内，归收口真机抽验项。
 import { readAuditSessions } from '../../../host/assembly/audit-read.js'
 import { sessionQuerySeamOf } from '../../../host/assembly/session-query-seam.js'
 import type { AuditReadDeps } from '../../../host/assembly/audit-read.js'

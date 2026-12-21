@@ -1,4 +1,4 @@
-// audit_efficiency 入参校验（audit-efficiency 2.1）——判据原文标集成测试，设计裁定这 6 条
+// audit_efficiency 入参校验——判据原文标集成测试，设计裁定这 6 条
 // 校验判据下沉单元层（纯入参到拒绝的映射），按单元测试验证。
 import { describe, expect, it } from 'vitest'
 import {

@@ -1,4 +1,4 @@
-// 会话读取缝（audit-efficiency 2.2）：装配期 ctx.inject(['sessionQuery']) 子 fiber 只把 fiber 上下文存进持有位——工具注册走独立的同步路径不被子 fiber 阻塞；子 fiber 在服务缺席时静默挂起（「没被回调」不是可判定信号），缺席判定只来自消费点的每次调用现查、不缓存（AGENTS 1.6）。先例：ui/index.ts apply 期子 fiber 持有位、tool-family.ts agentsRegistryOf 现查闭包。
+// 会话读取缝：装配期 ctx.inject(['sessionQuery']) 子 fiber 只把 fiber 上下文存进持有位——工具注册走独立的同步路径不被子 fiber 阻塞；子 fiber 在服务缺席时静默挂起（「没被回调」不是可判定信号），缺席判定只来自消费点的每次调用现查、不缓存（AGENTS 1.6）。先例：ui/index.ts apply 期子 fiber 持有位、tool-family.ts agentsRegistryOf 现查闭包。
 import type { SessionQueryEngine } from '@deepseek-ai/dsh-session-query'
 import type { HostCtxFace, HostEventResult } from '../faces.js'
 

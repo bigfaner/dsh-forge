@@ -1,4 +1,4 @@
-// 读面模块 import 面结构 pin（audit-efficiency 2.2——test-strategy §二形态 2）：读面三件的
+// 读面模块 import 面结构 pin：读面三件的
 // import 面不含落盘文件读取通道（node:fs 读 API、node:zstd/.zstd、better-sqlite3 直连）；官方 @deepseek-ai/dsh-session-query 允许 type-only import（spec 明文），运行时 import 命中即红（按整条 import 语句匹配，语句体不跨下一个 import 关键字——多行 import 的 from 行不含 import type）。文本级机检先例：tests/contract/tools-thin-wrapper.test.ts / fold-import-face.pin.test.ts。
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
