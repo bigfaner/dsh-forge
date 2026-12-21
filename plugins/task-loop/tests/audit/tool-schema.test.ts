@@ -1,4 +1,4 @@
-// audit_efficiency 输出 schema（audit-efficiency 2.1）——defineTool 定义、成功支顶层严格、
+// audit_efficiency 输出 schema——defineTool 定义、成功支顶层严格、
 // 嵌套行对象开放。
 import { describe, expect, it } from 'vitest'
 import {
@@ -7,6 +7,7 @@ import {
 } from '@deepseek-ai/dsh-tools'
 import { createAuditEfficiencyTool } from '../../host/tools/audit-efficiency.js'
 import type { TaskToolDefinitionFace } from '../../host/tools/faces.js'
+import { ReadFaceHarness } from './support/read-face-harness.js'
 
 type SchemaNode = TaskToolDefinitionFace['output']['schema']
 
@@ -23,7 +24,12 @@ function successBranchOf(schema: SchemaNode): Record<string, object> {
   return hit as Record<string, object>
 }
 
-const tool = createAuditEfficiencyTool()
+const readerFace = new ReadFaceHarness()
+const tool = createAuditEfficiencyTool({
+  verbDeps: readerFace.tasks.verbDeps,
+  resolveProjectKey: () => readerFace.tasks.projectKey,
+  readerOf: () => undefined,
+})
 
 describe('audit_efficiency 工具定义', () => {
   it('以 defineTool 定义：name/parameters/output.schema/execute 四面在位', () => {

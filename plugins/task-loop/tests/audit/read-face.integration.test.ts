@@ -1,13 +1,11 @@
-// 读面集成测试（audit-efficiency 2.2——test-strategy §四判据 11/12 装配 + 目标 3 落位表）：
+// 读面集成测试：
 // 测试侧组合根注入 SessionReaderFace 接口级替身，经真实工具壳 → 读面编排 → 折叠 → 汇总全链
-// 断言。判据 3-8（入参校验下沉单元）与折叠/汇总行为已由 tool-args / fold 系测试验证，不重复。
+// 断言。入参校验（已下沉单元层）与折叠/汇总行为已由 tool-args / fold 系测试验证，不重复。
 import { describe, expect, it } from 'vitest'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
-import type {
-  SessionEvent,
-  SessionLogSnapshot,
-} from '@deepseek-ai/dsh-session/types'
+import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
+import type { SessionLogSnapshot } from '@deepseek-ai/dsh-session-query'
 import { readAuditSessions } from '../../host/assembly/audit-read.js'
 import { sessionReaderOf } from '../../host/assembly/audit-session-reader.js'
 import {
@@ -24,6 +22,7 @@ import {
   turnEnd,
   turnStart,
 } from './support/events-fixture.js'
+import type { SessionReaderFace } from '../../host/assembly/audit-session-reader.js'
 import { fakeSnapshotOf } from './support/session-reader-fake.js'
 import {
   ReadFaceHarness,
@@ -155,10 +154,14 @@ describe('服务缺席（消费点现查，不缓存）', () => {
     const ctx = seamAbsentCtx()
     const seam = sessionQuerySeamOf(ctx)
     expect(ctx.injectCalls).toEqual([['sessionQuery']])
+    const readerOf = (): SessionReaderFace | undefined => {
+      const engine = seam.sessionQueryOf()
+      return engine === undefined ? undefined : sessionReaderOf(engine)
+    }
     const h = new ReadFaceHarness()
     try {
       const wired = await readAuditSessions(
-        { ...h.deps, readerOf: () => sessionQuerySeamOf(ctx).sessionQueryOf() },
+        { ...h.deps, readerOf },
         {
           projectKey: h.tasks.projectKey,
           request: { kind: 'by-ids', sessionIds: ['s-1'] },
@@ -169,7 +172,7 @@ describe('服务缺席（消费点现查，不缓存）', () => {
       const tool = createAuditEfficiencyTool({
         verbDeps: h.tasks.verbDeps,
         resolveProjectKey: () => h.tasks.projectKey,
-        readerOf: () => seam.sessionQueryOf(),
+        readerOf,
       })
       expect(tool.name).toBe('audit_efficiency')
       const value = await tool.execute(IDS_ARGS, {})
