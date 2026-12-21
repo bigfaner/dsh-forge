@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { WorkbenchFrame } from './frame.js'
 import type { WorkbenchBlockSpec, WorkbenchFrameProps } from './frame.js'
 import type { ForgeWorkbenchProps } from '../skeleton/slots.js'
+import { WORKBENCH_LAYOUT_CSS } from './styles.js'
 
 const service = {
   register: vi.fn(() => (): void => undefined),
@@ -162,6 +163,13 @@ describe('WorkbenchFrame 收起/展开钮', () => {
       container.remove()
       localStorage.removeItem('dswf-forge.workbench.collapsed')
     }
+  })
+
+  it('收起态隐藏规则显式放过钮自身（钮是顶栏直接子元素，:has 不匹配自身）', () => {
+    const rule = WORKBENCH_LAYOUT_CSS.split('\n').find((line) =>
+      line.includes('.dswf-wb-toolbar > *:not('),
+    )
+    expect(rule).toContain(':not(.dswf-wb-collapse-toggle):not(')
   })
 
   it('挂载时读回已持久化的收起态', async () => {

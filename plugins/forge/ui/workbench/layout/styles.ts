@@ -66,7 +66,7 @@ export const WORKBENCH_LAYOUT_CSS = `
 /* 收起态：正文不参与布局，顶栏只留展开钮（面包屑与 Toast 位隐藏） */
 .dswf-wb[data-dswf-collapsed] .dswf-wb-body { display: none; }
 .dswf-wb[data-dswf-collapsed] .dswf-wb-toolbar { justify-content: center; padding: 0; }
-.dswf-wb[data-dswf-collapsed] .dswf-wb-toolbar > *:not(:has(.dswf-wb-collapse-toggle)) { display: none; }
+.dswf-wb[data-dswf-collapsed] .dswf-wb-toolbar > *:not(.dswf-wb-collapse-toggle):not(:has(.dswf-wb-collapse-toggle)) { display: none; }
 /* 宿主业务侧栏收成窄轨：官方标准分栏 .dshWbBusiness 宽由 --workbench-business-width 定且无收起接口——
    经 :has 命中本框架收起态（类名为官方 dsh-desktop-workbenches client 既有刻度，dsw-raw）；
    ≤640px 官方转纵向分栏（宽 100%），窄轨只落在横向分栏 */
