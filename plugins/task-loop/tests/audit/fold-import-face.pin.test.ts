@@ -19,14 +19,18 @@ const IO_CHANNEL_MODULES: readonly string[] = [
   '@dsh-forge/lib-db',
 ]
 
+function importSpecifiersOf(code: string): string[] {
+  return [...code.matchAll(/(?:from\s+|import\s*\(\s*)['"]([^'"]+)['"]/g)].map(
+    (m) => m[1] ?? '',
+  )
+}
+
 describe('fold.ts import 面结构 pin', () => {
   const raw = readFileSync(FOLD_SOURCE, 'utf8')
   const src = raw
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/^[ \t]*\/\/.*$/gm, '')
-  const importSpecifiers = [...src.matchAll(/from\s+['"]([^'"]+)['"]/g)].map(
-    (m) => m[1] ?? '',
-  )
+  const importSpecifiers = importSpecifiersOf(src)
 
   it('IO 通道清单非空（防清单被清空成恒真断言）', () => {
     expect(IO_CHANNEL_MODULES.length).toBeGreaterThan(0)
@@ -34,6 +38,14 @@ describe('fold.ts import 面结构 pin', () => {
 
   it('import 声明面在位（被检文本确实含 import，防源文件缺席成空跑）', () => {
     expect(importSpecifiers.length).toBeGreaterThan(0)
+  })
+
+  it('抽取器自证：静态与动态 import 的说明符都被抽取（防正则退化为只认一种形态）', () => {
+    expect(
+      importSpecifiersOf(
+        "import x from 'node:path'\nconst y = import('node:fs')",
+      ),
+    ).toEqual(['node:path', 'node:fs'])
   })
 
   for (const channel of IO_CHANNEL_MODULES) {
