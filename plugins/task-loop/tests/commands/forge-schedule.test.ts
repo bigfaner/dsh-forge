@@ -22,7 +22,9 @@ import {
   ASK_CHANNEL_MISSING_TEXT,
   chainOpenRejectionText,
   FORGE_SCHEDULE_STOP_REASON_CHAIN_COMPLETED,
-  loopRunningRejectionText,
+  retroDoneRecordedRejectionText,
+  retroDoneUnverifiableRejectionText,
+  chainUnfinishedNotFullyDoneOf,
   createForgeScheduleDefinition,
   createForgeScheduleHandler,
   type ForgeScheduleDeps,
@@ -233,45 +235,229 @@ describe('/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
     expect(warn?.message ?? '').toContain('投影注册缝缺席')
   })
 
-  it('本会话有任务循环在跑：建链被拒、回执说明等循环结束、零事件零 steer', async () => {
+  function adoptionDepsOf(
+    listCheckpoints: (q: {
+      readonly projectKey: string
+      readonly slug: string
+      readonly marks?: readonly string[]
+    }) => Promise<readonly CheckpointRow[]>,
+    extra: Partial<ForgeScheduleDeps> = {},
+  ): ForgeScheduleDeps {
+    return chainDepsOf(initForgeScheduleState(), [], {
+      activeLoopOf: (ownerSessionId: string) =>
+        ownerSessionId === 'sess-1' ? { slug: 'looping-slug' } : undefined,
+      specQuestions: {
+        querySpecList: async () => [],
+        querySpecAnchor: async () => undefined,
+        checkpoints: { listCheckpoints },
+        resolveProjectKey: () => 'proj-key',
+      },
+      ...extra,
+    })
+  }
+
+  const retroDoneRow = (slug: string): CheckpointRow => ({
+    id: 'row-1',
+    projectKey: 'proj-key',
+    slug,
+    mark: 'retro-done',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    baseCommitHash: 'base-1',
+    tasksTotal: 0,
+    commitsTotal: 0,
+    fixesTotal: 0,
+    evidenceDebtsTotal: 0,
+  })
+
+  it('AC 一.1：在跑容器无 retro-done 行时建链门放行——显式径照常建链、查询入参核对', async () => {
     const appends: SessionAppendRecord[] = []
     const steered: UserMessage[] = []
+    const queries: {
+      projectKey: string
+      slug: string
+      marks?: readonly string[]
+    }[] = []
     const handler = createForgeScheduleHandler(
-      chainDepsOf(initForgeScheduleState(), [], {
-        activeLoopOf: (ownerSessionId: string) =>
-          ownerSessionId === 'sess-1' ? { slug: 'looping-slug' } : undefined,
+      adoptionDepsOf(async (q) => {
+        queries.push(q)
+        return []
       }),
     )
     const result = await handler(
-      invocationOf(agentFace(sessionFace(appends), steered), 'alpha beta'),
+      invocationOf(agentFace(cwdSessionFace(appends), steered), 'alpha'),
+    )
+    expect(result.kind).toBe('success')
+    expect(appends).toHaveLength(1)
+    expect(steered).toHaveLength(1)
+    expect(queries).toEqual([
+      { projectKey: 'proj-key', slug: 'looping-slug', marks: ['retro-done'] },
+    ])
+  })
+
+  it('AC 一.2：在跑容器已记 retro-done：建链被拒、回执逐字、零事件零 steer', async () => {
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
+    const handler = createForgeScheduleHandler(
+      adoptionDepsOf(async () => [retroDoneRow('looping-slug')]),
+    )
+    const result = await handler(
+      invocationOf(agentFace(cwdSessionFace(appends), steered), 'alpha'),
     )
     expect(result.kind).toBe('error')
-    expect(result.text).toBe(loopRunningRejectionText('looping-slug'))
-    expect(result.text).toContain('循环在跑')
-    expect(result.text).toContain('等待')
+    expect(result.text).toBe(retroDoneRecordedRejectionText('looping-slug'))
+    expect(result.text).toBe(
+      '建链被拒：本会话在跑循环的容器（looping-slug）已记收口，不可收编',
+    )
     expect(appends).toHaveLength(0)
     expect(steered).toHaveLength(0)
   })
 
-  it('循环在跑（问询径同样被拒——空输入不发起问询）', async () => {
+  it('AC 一.3：检查点读缝未装配：建链被拒、回执说明无法确认收口状态、零事件零 steer', async () => {
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
+    const diagWarns: ForgeDiagBase[] = []
+    const handler = createForgeScheduleHandler(
+      chainDepsOf(initForgeScheduleState(), diagWarns, {
+        activeLoopOf: () => ({ slug: 'looping-slug' }),
+        specQuestions: {
+          querySpecList: async () => [],
+          querySpecAnchor: async () => undefined,
+          checkpoints: undefined,
+          resolveProjectKey: () => 'proj-key',
+        },
+      }),
+    )
+    const result = await handler(
+      invocationOf(agentFace(cwdSessionFace(appends), steered), 'alpha'),
+    )
+    expect(result.kind).toBe('error')
+    expect(result.text).toBe(retroDoneUnverifiableRejectionText('looping-slug'))
+    expect(result.text).toContain('无法确认在跑容器的收口状态')
+    expect(appends).toHaveLength(0)
+    expect(steered).toHaveLength(0)
+  })
+
+  it('AC 一.4：listCheckpoints 抛出异常：建链被拒、同文案、warn 诊断、零事件零 steer', async () => {
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
+    const diagWarns: ForgeDiagBase[] = []
+    const handler = createForgeScheduleHandler(
+      adoptionDepsOf(
+        async () => {
+          throw new Error('checkpoint db locked')
+        },
+        { diag: diagOf(diagWarns) },
+      ),
+    )
+    const result = await handler(
+      invocationOf(agentFace(cwdSessionFace(appends), steered), 'alpha'),
+    )
+    expect(result.kind).toBe('error')
+    expect(result.text).toBe(retroDoneUnverifiableRejectionText('looping-slug'))
+    expect(result.text).toContain('无法确认在跑容器的收口状态')
+    expect(appends).toHaveLength(0)
+    expect(steered).toHaveLength(0)
+    const warn = diagWarns.find((p) => p.event === 'forge-schedule')
+    expect(warn?.level).toBe('warn')
+  })
+
+  it('AC 一.5：会话检出根不可解析且本会话有循环在跑：建链被拒、同文案、零事件', async () => {
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
+    const handler = createForgeScheduleHandler(adoptionDepsOf(async () => []))
+    const result = await handler(
+      invocationOf(agentFace(sessionFace(appends), steered), 'alpha'),
+    )
+    expect(result.kind).toBe('error')
+    expect(result.text).toBe(retroDoneUnverifiableRejectionText('looping-slug'))
+    expect(appends).toHaveLength(0)
+    expect(steered).toHaveLength(0)
+  })
+
+  it('AC 一.6：门序——在跑容器已记 retro-done 且已有未结束编排：回执为收编拒绝文案（收编判定先于链状态判定）', async () => {
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
+    const handler = createForgeScheduleHandler(
+      chainDepsOf(
+        { chainId: 'chain-9', slugs: ['alpha'], done: [], open: true },
+        [],
+        {
+          activeLoopOf: () => ({ slug: 'looping-slug' }),
+          specQuestions: {
+            querySpecList: async () => [],
+            querySpecAnchor: async () => undefined,
+            checkpoints: {
+              listCheckpoints: async () => [retroDoneRow('looping-slug')],
+            },
+            resolveProjectKey: () => 'proj-key',
+          },
+        },
+      ),
+    )
+    const result = await handler(
+      invocationOf(agentFace(cwdSessionFace(appends), steered), 'alpha'),
+    )
+    expect(result.kind).toBe('error')
+    expect(result.text).toBe(retroDoneRecordedRejectionText('looping-slug'))
+    expect(appends).toHaveLength(0)
+    expect(steered).toHaveLength(0)
+  })
+
+  it('AC 一.1（问询径）：在跑容器无 retro-done 时门放行——问询照常发起、未选不写事件', async () => {
     const appends: SessionAppendRecord[] = []
     const asks: AskUserQuestionRequest[] = []
     const handler = createForgeScheduleHandler(
-      chainDepsOf(initForgeScheduleState(), [], {
+      adoptionDepsOf(async () => [], {
         ask: {
           ask: async (request: AskUserQuestionRequest) =>
             void asks.push(request),
         },
-        activeLoopOf: () => ({ slug: 'busy' }),
+        specQuestions: {
+          querySpecList: async () => [{ slug: 'beta', status: 'approved' }],
+          querySpecAnchor: async () => ({
+            specStatus: 'approved' as const,
+            milestone: null,
+            enteredAt: '2026-01-01T00:00:00.000Z',
+          }),
+          checkpoints: { listCheckpoints: async () => [] },
+          resolveProjectKey: () => 'proj-key',
+          containerTasks: { hasResumable: async () => false },
+        },
       }),
     )
     const result = await handler(
-      invocationOf(agentFace(sessionFace(appends), []), ''),
+      invocationOf(agentFace(cwdSessionFace(appends), []), ''),
     )
-    expect(result.kind).toBe('error')
-    expect(result.text).toContain('循环在跑')
-    expect(asks).toHaveLength(0)
+    expect(result.kind).toBe('success')
+    expect(asks).toHaveLength(1)
     expect(appends).toHaveLength(0)
+  })
+
+  it('谓词单测锚：chainUnfinishedNotFullyDoneOf——open 未收口为真、残态（done 覆盖）为假、已停止为假', () => {
+    expect(
+      chainUnfinishedNotFullyDoneOf({
+        chainId: 'chain-9',
+        slugs: ['alpha', 'beta'],
+        done: [],
+        open: true,
+      }),
+    ).toBe(true)
+    expect(
+      chainUnfinishedNotFullyDoneOf({
+        chainId: 'chain-9',
+        slugs: ['alpha', 'beta'],
+        done: ['alpha', 'beta'],
+        open: true,
+      }),
+    ).toBe(false)
+    expect(
+      chainUnfinishedNotFullyDoneOf({
+        chainId: 'chain-9',
+        slugs: ['alpha'],
+        done: [],
+        open: false,
+      }),
+    ).toBe(false)
   })
 
   it('已有未结束编排：建链被拒、回执说明先停止当前编排、零事件零 steer', async () => {

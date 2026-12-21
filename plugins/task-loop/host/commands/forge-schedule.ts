@@ -24,6 +24,7 @@ import {
   type MultiSelectAskFace,
   type ScheduleQuestionsDeps,
 } from '../schedule/questions.js'
+import type { CheckpointRow } from '../domain/checkpoints/service.js'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { HandoffSessionFace } from '../progress/index.js'
 import {
@@ -155,9 +156,14 @@ export const EMPTY_SLUGS_REJECTION_TEXT =
 export const CHAIN_CREATION_STATE_READ_FAILED_TEXT =
   '编排未创建：编排状态读取异常，未写任何事件（可重试 /forge-schedule）'
 
-/** 建链拒绝回执：本会话有任务循环在跑（AC——回执说明等循环结束） */
-export function loopRunningRejectionText(slug: string): string {
-  return `建链被拒：本会话有任务循环在跑（容器 ${slug}）——请等待当前循环结束后再建链编排`
+/** 建链拒绝回执：在跑容器已记 retro-done——收编拒绝（AC 一.2 逐字文案） */
+export function retroDoneRecordedRejectionText(slug: string): string {
+  return `建链被拒：本会话在跑循环的容器（${slug}）已记收口，不可收编`
+}
+
+/** 建链拒绝回执：收口状态不可确认（读缝未装配 / cwd 缺席 / 查询抛错三径共用——宁拒不误收编） */
+export function retroDoneUnverifiableRejectionText(slug: string): string {
+  return `建链被拒：无法确认在跑容器的收口状态（容器 ${slug}）——检查点不可查，未写任何事件`
 }
 
 /** 建链拒绝回执：已有未结束的编排（AC 三.23——回执附 stop 指引：升版旧链/残态链的收口出口） */
@@ -174,6 +180,13 @@ function chainFullyDoneOf(state: ForgeScheduleState): boolean {
     state.slugs.length > 0 &&
     state.slugs.every((slug) => state.done.includes(slug))
   )
+}
+
+/** 未结束且未全部收口的编排谓词（单测锚）：open ∧ 有 chainId ∧ done 未覆盖 slugs——门与写前复检共用单点 */
+export function chainUnfinishedNotFullyDoneOf(
+  state: ForgeScheduleState,
+): boolean {
+  return state.open && state.chainId !== null && !chainFullyDoneOf(state)
 }
 
 /**
@@ -601,21 +614,24 @@ async function runAdd(
   }
 }
 
+/** 建链门返回值：blocked = 拒绝回执（零副作用径）；allowed = 放行，可收编时携带在跑容器 slug */
+export type ChainCreationGateOutcome =
+  | { readonly kind: 'blocked'; readonly result: ForgeCommandResult }
+  | { readonly kind: 'allowed'; readonly runningSlug?: string }
+
 /**
- * 建链前置拒绝门（四条拒绝径的建链侧三条；零副作用：
- * 任一命中都不写事件、不 steer、不发起问询）：
- * 1. 投影注册缝缺席（chainOf 未注入/句柄未就绪）→ error 回执 + warn 诊断（承重用例 8）；
- * 2. 本会话有任务循环在跑（activeLoopOf 现查，含挂起中）→ 拒绝回执说明等循环结束；
- * 3. 投影读出未结束且节点未全部收口的编排（stateOf 现查）→ 拒绝回执（附 stop 指引，
- * AC 三.23）；未结束但节点已全部收口的残态链放行（AC 三.13/14——放行后由写点
- * closeResidualChainBeforeCreation 先补写旧链 stopped 再写新链 created）。
- * stateOf 抛错 = error 回执 + warn（无法核实无未结束编排，宁可拒不写）。
- * 会话缺席 = 门放行（后续会话身份校验径兜底报错）。
+ * 建链前置拒绝门（收编判定先于链状态判定；任一拒绝径零副作用——不写事件、不 steer、不发起问询）：
+ * 投影注册缝缺席 → error 回执 + warn 诊断；会话缺席 → 放行；
+ * activeLoopOf 命中（含挂起等人裁决）→ 收编复核：读缝/cwd 缺席、listCheckpoints 抛错
+ * （warn 诊断留痕）、已记 retro-done 行 → 拒绝，无行 → 放行并携带在跑容器 slug；
+ * chainUnfinishedNotFullyDoneOf 现查命中 → 拒绝回执附 stop 指引（残态链放行，
+ * 由写点 closeResidualChainBeforeCreation 先补写旧链 stopped）；stateOf 抛错 = warn（宁可拒不写）。
  */
-function chainCreationGate(
+async function chainCreationGate(
   deps: ForgeScheduleDeps,
   session: HandoffSessionFace | undefined,
-): ForgeCommandResult | undefined {
+  duck: ForgeScheduleAgentDuck | undefined,
+): Promise<ChainCreationGateOutcome> {
   const handle = deps.chainOf?.()
   if (deps.chainOf === undefined || handle === undefined) {
     emitForgeDiag(deps.diag, {
@@ -624,12 +640,63 @@ function chainCreationGate(
       message: '建链被拒：投影注册缝缺席，编排不可登记（零事件）',
       ...(session !== undefined ? { sessionId: session.id } : {}),
     })
-    return { kind: 'error', text: CHAIN_CREATION_SEAM_MISSING_TEXT }
+    return {
+      kind: 'blocked',
+      result: { kind: 'error', text: CHAIN_CREATION_SEAM_MISSING_TEXT },
+    }
   }
-  if (session === undefined) return undefined
+  if (session === undefined) return { kind: 'allowed' }
   const active = deps.activeLoopOf?.(session.id)
   if (active !== undefined && active !== null) {
-    return { kind: 'error', text: loopRunningRejectionText(active.slug) }
+    const slug = active.slug
+    const questions = deps.specQuestions
+    const checkpoints = questions?.checkpoints
+    const cwd = cwdOfDuck(duck)
+    if (
+      questions === undefined ||
+      checkpoints === undefined ||
+      cwd === undefined
+    ) {
+      return {
+        kind: 'blocked',
+        result: {
+          kind: 'error',
+          text: retroDoneUnverifiableRejectionText(slug),
+        },
+      }
+    }
+    let rows: readonly CheckpointRow[]
+    try {
+      rows = await checkpoints.listCheckpoints({
+        projectKey: questions.resolveProjectKey(cwd),
+        slug,
+        marks: ['retro-done'],
+      })
+    } catch (cause) {
+      emitForgeDiag(deps.diag, {
+        level: 'warn',
+        event: 'forge-schedule',
+        message: `建链被拒：在跑容器（${slug}）检查点查询异常，收口状态不可确认（零事件）：${cause instanceof Error ? cause.message : String(cause)}`,
+        sessionId: session.id,
+      })
+      return {
+        kind: 'blocked',
+        result: {
+          kind: 'error',
+          text: retroDoneUnverifiableRejectionText(slug),
+        },
+      }
+    }
+    if (rows.length > 0) {
+      return {
+        kind: 'blocked',
+        result: {
+          kind: 'error',
+          text: retroDoneRecordedRejectionText(slug),
+        },
+      }
+    }
+    return { kind: 'allowed', runningSlug: slug }
   }
   let state: ForgeScheduleState
   try {
@@ -641,20 +708,27 @@ function chainCreationGate(
       message: `建链被拒：编排状态读取异常（fail-soft 零事件）：${cause instanceof Error ? cause.message : String(cause)}`,
       sessionId: session.id,
     })
-    return { kind: 'error', text: CHAIN_CREATION_STATE_READ_FAILED_TEXT }
+    return {
+      kind: 'blocked',
+      result: { kind: 'error', text: CHAIN_CREATION_STATE_READ_FAILED_TEXT },
+    }
   }
-  if (state.open && state.chainId !== null && !chainFullyDoneOf(state)) {
-    return { kind: 'error', text: chainOpenRejectionText(state.chainId) }
+  if (chainUnfinishedNotFullyDoneOf(state) && state.chainId !== null) {
+    return {
+      kind: 'blocked',
+      result: { kind: 'error', text: chainOpenRejectionText(state.chainId) },
+    }
   }
-  return undefined
+  return { kind: 'allowed' }
 }
 
-/** 空输入问询建链分支：门序 → 问询 → 残态闭合 + created + steer。 */
+/** 空输入问询建链分支：门序 → 问询 → 残态闭合 + created + steer；末参为门放行携带的在跑容器 slug（下游接线后续任务消费） */
 async function runAskCreation(
   deps: ForgeScheduleDeps,
   duck: ForgeScheduleAgentDuck | undefined,
   session: HandoffSessionFace | undefined,
   agent: Agent | undefined,
+  _runningSlug?: string,
 ): Promise<ForgeCommandResult> {
   // 提问通道缺席 = error 回执（报错不静默，零副作用——AC 口径）
   if (deps.ask === undefined) {
@@ -726,12 +800,13 @@ async function runAskCreation(
   }
 }
 
-/** 显式 slug 顺序建链分支：面校验 → 空链写前拒绝（bug B2）→ 残态闭合 + created + steer。 */
+/** 显式 slug 顺序建链分支：面校验 → 空链写前拒绝（bug B2）→ 残态闭合 + created + steer；末参同 runAskCreation */
 function runSlugCreation(
   deps: ForgeScheduleDeps,
   duck: ForgeScheduleAgentDuck | undefined,
   session: HandoffSessionFace,
   input: string,
+  _runningSlug?: string,
 ): ForgeCommandResult {
   if (typeof session.append !== 'function') {
     return {
@@ -796,11 +871,12 @@ export function createForgeScheduleHandler(
       return await runAdd(deps, duck, duck?.session, agent)
     }
     const session = duck?.session
-    // 建链前置拒绝门（任一命中零副作用）
-    const gate = chainCreationGate(deps, session)
-    if (gate !== undefined) return gate
+    // 建链前置拒绝门（任一拒绝径零副作用；放行携带可收编的在跑容器 slug）
+    const gate = await chainCreationGate(deps, session, duck)
+    if (gate.kind === 'blocked') return gate.result
+    const runningSlug = gate.runningSlug
     if (input === '') {
-      return await runAskCreation(deps, duck, session, agent)
+      return await runAskCreation(deps, duck, session, agent, runningSlug)
     }
     if (session === undefined) {
       return {
@@ -808,7 +884,7 @@ export function createForgeScheduleHandler(
         text: '编排未创建：指令调用缺少会话身份，无法写入编排事件',
       }
     }
-    return runSlugCreation(deps, duck, session, input)
+    return runSlugCreation(deps, duck, session, input, runningSlug)
   }
 }
 

@@ -25,7 +25,7 @@ import {
 } from '../../host/schedule/questions.js'
 import {
   createForgeScheduleHandler,
-  loopRunningRejectionText,
+  retroDoneRecordedRejectionText,
   type ForgeScheduleDeps,
 } from '../../host/commands/forge-schedule.js'
 import { createCheckpointsService } from '../../host/domain/checkpoints/service.js'
@@ -580,8 +580,9 @@ describe('/forge-schedule 空输入 → 多选问询建链', () => {
     expect(steered).toHaveLength(1)
   })
 
-  it('AC 一.13：本会话有任务循环在跑时建链仍被拒（拒绝回执 + 零事件、零问询、零 steer）', async () => {
+  it('AC 一.13（新口径）：在跑容器已记 retro-done 时建链被拒（收编拒绝回执 + 零事件、零问询、零 steer）', async () => {
     const deps = depsOf([{ slug: 'wip' }])
+    await appendRetroDone('wip')
     const ask = askFace({ selected: ['wip'] })
     const appends: SessionAppendRecord[] = []
     const steered: UserMessage[] = []
@@ -600,7 +601,7 @@ describe('/forge-schedule 空输入 → 多选问询建链', () => {
       agentFace(sessionFace(appends, 'Z:\\ws'), steered),
     )
     expect(result.kind).toBe('error')
-    expect(result.text).toBe(loopRunningRejectionText('wip'))
+    expect(result.text).toBe(retroDoneRecordedRejectionText('wip'))
     expect(appends).toHaveLength(0)
     expect(steered).toHaveLength(0)
     expect(ask.requests).toHaveLength(0)
