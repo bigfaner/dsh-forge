@@ -407,6 +407,82 @@ describe('/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
     expect(steered).toHaveLength(0)
   })
 
+  it('bug 21ad0997（显式径）：收编复核放行 ∧ 已有未结束编排——建链被拒、回执逐字 chainOpenRejectionText、零事件零 steer', async () => {
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
+    const handler = createForgeScheduleHandler(
+      chainDepsOf(
+        { chainId: 'chain-9', slugs: ['alpha'], done: [], open: true },
+        [],
+        {
+          activeLoopOf: () => ({ slug: 'looping-slug' }),
+          specQuestions: {
+            querySpecList: async () => [],
+            querySpecAnchor: async () => undefined,
+            checkpoints: { listCheckpoints: async () => [] },
+            resolveProjectKey: () => 'proj-key',
+          },
+        },
+      ),
+    )
+    const result = await handler(
+      invocationOf(agentFace(cwdSessionFace(appends), steered), 'gamma'),
+    )
+    expect(result.kind).toBe('error')
+    expect(result.text).toBe(chainOpenRejectionText('chain-9'))
+    expect(appends).toHaveLength(0)
+    expect(steered).toHaveLength(0)
+  })
+
+  it('bug 21ad0997（收编径）：收编复核放行 ∧ 残态链（open ∧ done 覆盖 slugs）——建链放行且先补写旧链 stopped 再写新链 created、收编径零 steer', async () => {
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
+    const handler = createForgeScheduleHandler(
+      chainDepsOf(
+        {
+          chainId: 'chain-old',
+          slugs: ['alpha', 'beta'],
+          done: ['alpha', 'beta'],
+          open: true,
+        },
+        [],
+        {
+          activeLoopOf: () => ({ slug: 'looping-slug' }),
+          specQuestions: {
+            querySpecList: async () => [],
+            querySpecAnchor: async () => undefined,
+            checkpoints: { listCheckpoints: async () => [] },
+            resolveProjectKey: () => 'proj-key',
+          },
+        },
+      ),
+    )
+    const result = await handler(
+      invocationOf(agentFace(cwdSessionFace(appends), steered), 'gamma'),
+    )
+    expect(result.kind).toBe('success')
+    expect(appends).toHaveLength(2)
+    const stopped = appends[0]!.data as {
+      action: string
+      chainId: string
+      slugs: readonly string[]
+      reason: string
+    }
+    expect(stopped.action).toBe('stopped')
+    expect(stopped.chainId).toBe('chain-old')
+    expect(stopped.slugs).toEqual(['alpha', 'beta'])
+    expect(stopped.reason).toBe(FORGE_SCHEDULE_STOP_REASON_CHAIN_COMPLETED)
+    const created = appends[1]!.data as {
+      action: string
+      chainId: string
+      slugs: readonly string[]
+    }
+    expect(created.action).toBe('created')
+    expect(created.chainId).toMatch(UUID_RE)
+    expect(created.slugs).toEqual(['looping-slug', 'gamma'])
+    expect(steered).toHaveLength(0)
+  })
+
   it('AC 一.1（问询径）：在跑容器无 retro-done 时门放行——问询照常发起、未选不写事件', async () => {
     const appends: SessionAppendRecord[] = []
     const asks: AskUserQuestionRequest[] = []

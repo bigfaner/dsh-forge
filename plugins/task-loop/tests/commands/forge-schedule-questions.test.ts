@@ -833,6 +833,34 @@ describe('/forge-schedule 问询径在跑容器收编（门放行携带 runningS
     expect(capturedSessions).toHaveLength(0)
     expect(ask.requests).toHaveLength(1)
   })
+  it('bug 21ad0997（问询径）：收编复核放行 ∧ 已有未结束编排——建链门即被拒（chainOpenRejectionText 回执、不发起问询、零事件零 steer）', async () => {
+    const deps = depsOf([{ slug: 'wip' }])
+    const ask = askFace({ selected: ['wip'] })
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
+    const handler = createForgeScheduleHandler({
+      specQuestions: deps,
+      ask,
+      chainOf: () => ({
+        stateOf: () => ({
+          chainId: 'chain-9',
+          slugs: ['alpha'],
+          done: [],
+          open: true,
+        }),
+      }),
+      activeLoopOf: () => ({ slug: 'wip' }),
+    })
+    const result = await invoke(
+      handler,
+      agentFace(sessionFace(appends, 'Z:\\ws'), steered),
+    )
+    expect(result.kind).toBe('error')
+    expect(result.text).toBe(chainOpenRejectionText('chain-9'))
+    expect(appends).toHaveLength(0)
+    expect(steered).toHaveLength(0)
+    expect(ask.requests).toHaveLength(0)
+  })
 })
 
 describe('/forge-schedule 问询径写前复检（作答期间在跑循环收口 → 移出编排）', () => {

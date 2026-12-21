@@ -662,7 +662,7 @@ export type ChainCreationGateOutcome =
  * 建链前置拒绝门（收编判定先于链状态判定；任一拒绝径零副作用——不写事件、不 steer、不发起问询）：
  * 投影注册缝缺席 → error 回执 + warn 诊断；会话缺席 → 放行；
  * activeLoopOf 命中（含挂起等人裁决）→ 收编复核：读缝/cwd 缺席、listCheckpoints 抛错
- * （warn 诊断留痕）、已记 retro-done 行 → 拒绝，无行 → 放行并携带在跑容器 slug；
+ * （warn 诊断留痕）、已记 retro-done 行 → 拒绝，无行 → 携带在跑容器 slug 落入下方链状态检查（两分支汇流后统一放行；Root cause: 收编径曾提前 return 绕过链状态检查，致「可收编 ∧ 已有 open 未全收口编排」时可建第二条链）；
  * chainUnfinishedNotFullyDoneOf 现查命中 → 拒绝回执附 stop 指引（残态链放行，
  * 由写点 closeResidualChainBeforeCreation 先补写旧链 stopped）；stateOf 抛错 = warn（宁可拒不写）。
  */
@@ -686,6 +686,7 @@ async function chainCreationGate(
   }
   if (session === undefined) return { kind: 'allowed' }
   const active = deps.activeLoopOf?.(session.id)
+  let runningSlug: string | undefined
   if (active !== undefined && active !== null) {
     const slug = active.slug
     const questions = deps.specQuestions
@@ -735,7 +736,7 @@ async function chainCreationGate(
         },
       }
     }
-    return { kind: 'allowed', runningSlug: slug }
+    runningSlug = slug
   }
   let state: ForgeScheduleState
   try {
@@ -758,7 +759,10 @@ async function chainCreationGate(
       result: { kind: 'error', text: chainOpenRejectionText(state.chainId) },
     }
   }
-  return { kind: 'allowed' }
+  return {
+    kind: 'allowed',
+    ...(runningSlug !== undefined ? { runningSlug } : {}),
+  }
 }
 
 export type RecheckAdoptionOutcome =
