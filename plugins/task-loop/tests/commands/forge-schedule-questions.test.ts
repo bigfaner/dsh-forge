@@ -912,3 +912,52 @@ describe('askNodeAppendSelection 追加问询收束', () => {
     expect(failed.reason).toContain('NO_PROVIDER')
   })
 })
+
+// ─────────────────────────── add 选项基线（实现动工前回归锚） ───────────────────────────
+
+describe('add 选项基线（实现动工前回归锚）', () => {
+  // ADD_OPTIONS_BASELINE 捕获条件（2026-12-21，收编在跑循环改动前基线）：
+  // 夹具 = spec 清单 app-a(approved) / chained(approved，链内节点) / wip(in_progress 可续跑)
+  // / done-spec(approved 已记 retro-done)；chainSlugs = ['chained']；对
+  // appendSpecOptions(deps, 'Z:\ws', { slugs: ['chained'] }) 跑一次，捕获其 options 的
+  // label 列表（slug 即 label）固化为本内联字面量，不用文件快照。后续任务若把在跑容器
+  // 收编进 add 选项或改动过滤/排列语义，此锚红——随行为变更重录基线并同步更新对应
+  // 行为断言，禁单独重录凑绿。
+  const ADD_OPTIONS_BASELINE: readonly string[] = ['app-a', 'wip']
+
+  it('add 选项 label 列表与捕获基线逐项相等', async () => {
+    await appendRetroDone('done-spec')
+    const deps = depsOf(
+      [
+        { slug: 'app-a' },
+        { slug: 'chained' },
+        { slug: 'wip', status: 'in_progress' },
+        { slug: 'done-spec' },
+      ],
+      {},
+      undefined,
+      tasksFaceOf({ wip: true }),
+    )
+    const outcome = await appendSpecOptions(deps, 'Z:\\ws', {
+      slugs: ['chained'],
+    })
+    expect(outcome.kind).toBe('candidates')
+    if (outcome.kind !== 'candidates') return
+    expect(outcome.options.map((o) => o.slug)).toEqual(ADD_OPTIONS_BASELINE)
+  })
+
+  it('add 径调用形态无「在跑容器」入参（appendSpecOptions 恰三参 + 问询输入零该字段）', async () => {
+    const deps = depsOf([{ slug: 'a' }])
+    expect(appendSpecOptions.length).toBe(3)
+    expect(
+      await askNodeAppendSelection({
+        deps,
+        cwd: 'Z:\\ws',
+        state: { slugs: [] },
+        ask: askFace({ selected: ['a'] }).ask,
+        // @ts-expect-error 断言 askNodeAppendSelection 输入无「在跑容器」入参字段（多传应编译红）
+        activeLoopSlug: 'x',
+      }),
+    ).toEqual({ kind: 'selected', slugs: ['a'] })
+  })
+})

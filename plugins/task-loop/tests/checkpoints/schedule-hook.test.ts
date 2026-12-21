@@ -586,6 +586,15 @@ describe('createRetroDoneJudge · 节点收口通知（写事件的同一写点�
     )
   })
 
+  it('下一节点通知文案整句逐字等于 chain.ts 既有文案（回归锚——措辞漂移即红）', async () => {
+    const hh = makeJudge({ slugs: ['a', 'b', 'c'], done: [] })
+    await judgeNow(hh, 'a')
+    expect(hh.notices).toHaveLength(1)
+    expect(hh.notices[0]!.content.map((c) => c.text).join('')).toBe(
+      '编排链节点 a 已收口。立即对下一节点 b 执行 dispatch_task 启动任务循环（未拆解先拆解再派发，已拆解直接派发；该节点的循环已在跑则无需重复派发）。',
+    )
+  })
+
   it('重复 node-done（slug 已在 done 里）：零事件零通知', async () => {
     const hh = makeJudge({ slugs: ['a', 'b', 'c'], done: ['a'] })
     await judgeNow(hh, 'a')
