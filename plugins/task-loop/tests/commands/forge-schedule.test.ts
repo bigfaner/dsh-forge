@@ -55,6 +55,7 @@ import {
   textBlocksOf,
   type SessionAppendRecord,
 } from './support.js'
+import type { HandoffSessionFace } from '../../host/progress/index.js'
 
 // ─────────────────────────── fake 面 ───────────────────────────
 
@@ -1694,19 +1695,28 @@ describe('/forge-schedule 显式输入去重、前置与在跑容器识别（纯
   })
 
   describe('AC 四（handler 径：写前判定、零事件、steer 跳过）', () => {
-    it('AC 四.1：输入 Y → 写入 slugs [X, Y]、steer 零调用、onChainCreated 调用', async () => {
+    it('AC 四.1：输入 Y → 写入 slugs [X, Y]、steer spy 在场零调用、onChainCreated 恰一次捕获会话锚', async () => {
       const appends: SessionAppendRecord[] = []
       const steered: UserMessage[] = []
-      let chainCreatedCount = 0
+      const session = cwdSessionFace(appends)
+      const captured: HandoffSessionFace[] = []
       const handler = createForgeScheduleHandler(
-        runningDepsOf({ onChainCreated: () => void chainCreatedCount++ }),
+        runningDepsOf({
+          onChainCreated: (created: HandoffSessionFace) => {
+            captured.push(created)
+          },
+        }),
       )
       const result = await handler(
-        invocationOf(agentFace(cwdSessionFace(appends), steered), 'Y'),
+        invocationOf(agentFace(session, steered), 'Y'),
       )
       expect(result.kind).toBe('success')
+      expect(result.text).toContain('编排链已创建')
+      expect(result.text).toContain('1. X')
+      expect(result.text).toContain('2. Y')
       expect(steered).toHaveLength(0)
-      expect(chainCreatedCount).toBe(1)
+      expect(captured).toHaveLength(1)
+      expect(captured[0]).toBe(session)
       const payload = appends[0]?.data as { slugs: readonly string[] }
       expect(payload.slugs).toEqual(['X', 'Y'])
     })
