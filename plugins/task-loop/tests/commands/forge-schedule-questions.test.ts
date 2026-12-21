@@ -1299,12 +1299,36 @@ describe('add 选项基线（实现动工前回归锚）', () => {
       undefined,
       tasksFaceOf({ wip: true }),
     )
-    const outcome = await appendSpecOptions(deps, 'Z:\\ws', {
-      slugs: ['chained'],
+    const ask = askFace({ selected: ['wip'] })
+    const appends: SessionAppendRecord[] = []
+    const handler = createForgeScheduleHandler({
+      specQuestions: deps,
+      ask,
+      chainOf: () => ({
+        stateOf: () => ({
+          chainId: 'chain-add',
+          slugs: ['chained'],
+          done: [],
+          open: true,
+        }),
+      }),
+      activeLoopOf: () => ({ slug: 'wip' }),
     })
-    expect(outcome.kind).toBe('candidates')
-    if (outcome.kind !== 'candidates') return
-    expect(outcome.options.map((o) => o.slug)).toEqual(ADD_OPTIONS_BASELINE)
+    const result = await invoke(
+      handler,
+      agentFace(sessionFace(appends, 'Z:\\ws'), []),
+      'add',
+    )
+    expect(result.kind).toBe('success')
+    expect(ask.requests).toHaveLength(1)
+    const question = (
+      ask.requests[0] as {
+        questions: { options: { label: string }[] }[]
+      }
+    ).questions[0]!
+    expect(question.options.map((o) => o.label)).toEqual(ADD_OPTIONS_BASELINE)
+    expect(appends).toHaveLength(1)
+    expect((appends[0]!.data as { action: string }).action).toBe('updated')
   })
 
   it('add 径调用形态无「在跑容器」入参（appendSpecOptions 恰三参 + 问询输入零该字段）', async () => {
