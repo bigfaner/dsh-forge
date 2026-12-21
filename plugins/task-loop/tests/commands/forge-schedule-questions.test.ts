@@ -1,6 +1,9 @@
-// forge-schedule 问询候选过滤与分组排列测试：过滤 = 已批准 ∧ 无 retro-done 行（真实
-// :memory: task_checkpoints 现查）；排列纯函数分组稳定；多选收束选中序无关；
-// 替身只落测试目录（spec 查询事件闭包桩 + ask face 桩，共享工厂见 ./support.js）。
+// forge-schedule 问询候选过滤与分组排列测试：
+// 过滤 = 已批准 ∧ 无 retro-done 行（检查点查真实 :memory: task_checkpoints，不桩查询）；
+// 排列纯函数 = roadmap 标题字典序 → milestone seq 升序 → 无 roadmap 归属排后，组内稳定；
+// 多选收束 = 选中序无关，created slugs 跟随分组排列；通道缺席/取消/未选分支。
+// 替身只落测试目录：spec 查询事件闭包桩（forge/spec-list-query /
+// forge/spec-anchor-query 发射闭包形态）+ ask face 桩（共享工厂见 ./support.js）。
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { UserMessage } from '@deepseek-ai/dsh-llm'
 import type { SpecAnchorSnapshot } from '@dsh-forge/lib-api/plugin-events'
@@ -20,6 +23,7 @@ import {
   type ScheduleQuestionsDeps,
   type ScheduleContainerTasksFace,
 } from '../../host/schedule/questions.js'
+import { CHAIN_DISPATCH_WORDING } from '../../host/schedule/chain.js'
 import {
   createForgeScheduleHandler,
   chainOpenRejectionText,
@@ -225,6 +229,10 @@ describe('任务读面缝与缺席守卫（AC 一.14）', () => {
     expect(outcome.options).toEqual([])
   })
 
+  // ─────────────── 排除条件逐条（AC 一.5–8）+ 容器隔离（AC 一.10） ───────────────
+
+  // 隔离口径公共夹具：本容器 wip 与其它容器 other 并存——判定只看 wip 自己容器内的任务
+  // （布尔桩按 slug 回值，其它容器的可续跑性不被本容器看见）。
   const isolationDepsOf = (wipResumable: boolean, otherResumable: boolean) =>
     depsOf(
       [{ slug: 'wip', status: 'in_progress' }],
@@ -975,6 +983,11 @@ describe('/forge-schedule 问询径写前复检（作答期间在跑循环收口
     expect(steered).toHaveLength(1)
     const blocks = textBlocksOf(steered[0]!)
     expect(blocks[0]?.startsWith(droppedDuringSelectionText('wip'))).toBe(true)
+    const remaining = blocks[0]!.slice(droppedDuringSelectionText('wip').length)
+    expect(remaining).toBe(
+      `\n立即对链头 ${firstChosen} 执行 dispatch_task 启动任务循环（${CHAIN_DISPATCH_WORDING}）。\n` +
+        '每个节点收口后会收到下一条节点通知，按通知逐节点推进。',
+    )
   }
 
   it('复检时本会话已无在跑循环（W2）→ 移出编排：slugs 只含所选节点、回执插行、steer 恰一条、onChainCreated 照常', async () => {

@@ -1762,9 +1762,13 @@ describe('/forge-schedule 显式输入去重、前置与在跑容器识别（纯
       expect(explicitSlugsPlanOf([head!, ...tail], 'X')).toEqual(expected)
     })
 
-    it('runningSlug 缺省：零行为差异——不去重外逻辑、原序放行', () => {
+    it('runningSlug 缺省：仍按 spec 先去重保序——输出等于输入去重后的原序', () => {
       const [head, ...tail] = ['alpha', 'beta']
       expect(explicitSlugsPlanOf([head!, ...tail])).toEqual(
+        ok(['alpha', 'beta']),
+      )
+      const [dupHead, ...dupTail] = ['alpha', 'beta', 'alpha', 'beta']
+      expect(explicitSlugsPlanOf([dupHead!, ...dupTail])).toEqual(
         ok(['alpha', 'beta']),
       )
     })
