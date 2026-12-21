@@ -2,7 +2,7 @@
 // 排布以业务容器实际宽度为准：纯函数判定经容器观察（ResizeObserver）落 data-dswf-arrange（堆叠态不折叠——用户裁决 2026-12-17 A）。
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement, ReactNode, RefObject } from 'react'
-import { Button, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import { arrangeModeOf } from './arrange.js'
 import type { WorkbenchArrangeMode } from './arrange.js'
 import { readCollapsed, writeCollapsed } from './collapse.js'
@@ -11,10 +11,7 @@ import { WorkbenchOverlay } from './overlay.js'
 import type { WorkbenchPhase } from './overlay.js'
 import { WorkbenchTopbar } from './topbar.js'
 import { BlockCardHeader } from '../atomic/index.js'
-import {
-  IconChevronLeftOutlineRegular,
-  IconChevronRightOutlineRegular,
-} from '../atomic/icons.js'
+import { IconPanelLeftOutlineRegular } from '../atomic/icons.js'
 import type { ForgeWorkbenchProps, WorkbenchSlots } from '../skeleton/slots.js'
 
 export type WorkbenchBlockKind = 'roadmap' | 'specs' | 'attention' | 'bugs'
@@ -85,22 +82,18 @@ export function WorkbenchFrame(props: WorkbenchFrameProps): ReactElement {
           <Tooltip
             label={collapsed ? '展开 Forge 面板' : '收起 Forge 面板'}
             side="bottom"
+            delayMs={500}
           >
-            <Button
-              className="dswf-wb-collapse-toggle"
+            <button
+              type="button"
+              className="dswf-wb-icon-btn dswf-wb-collapse-toggle"
               data-dswf-collapse-toggle={collapsed ? 'expand' : 'collapse'}
-              variant="toolbar"
-              size="sm"
               aria-label={collapsed ? '展开 Forge 面板' : '收起 Forge 面板'}
               aria-expanded={!collapsed}
               onClick={toggleCollapsed}
             >
-              {collapsed ? (
-                <IconChevronRightOutlineRegular />
-              ) : (
-                <IconChevronLeftOutlineRegular />
-              )}
-            </Button>
+              <IconPanelLeftOutlineRegular size={16} />
+            </button>
           </Tooltip>
         }
       >

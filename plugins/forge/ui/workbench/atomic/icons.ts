@@ -1,7 +1,6 @@
 export {
   IconChevronDownOutlineMedium,
-  IconChevronLeftOutlineRegular,
-  IconChevronRightOutlineRegular,
+  IconPanelLeftOutlineRegular,
   IconRefreshOutlineRegular,
   IconSearchOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives'
