@@ -171,6 +171,10 @@ export function chainOpenRejectionText(chainId: string): string {
   return `建链被拒：已有未结束的编排链（${chainId}）——请先执行 /forge-schedule stop 停止当前编排；若该编排的节点实际已全部收口，请 /forge-schedule stop 后重新建链`
 }
 
+export function droppedDuringSelectionText(slug: string): string {
+  return `${slug} 在选择期间已收口，未纳入编排`
+}
+
 /** 链收口补写 stopped 的停止原因（FORGE_SCHEDULE_STOP_REASONS 值域成员——末节点收口/残态闭合共用） */
 export const FORGE_SCHEDULE_STOP_REASON_CHAIN_COMPLETED = 'chain-completed'
 
@@ -274,18 +278,22 @@ function cwdOfDuck(
 /**
  * 建链接力消息（forgeScheduleNoticeMessage 同形：id 铸造 + role/content/source）。
  * source.kind='forge-schedule' 携带 chainId——消费端按编排接力语境分派；文本块在后。
- * 只在建链时发这一次；后续每个节点收口（写 node-done 的同一写点）各发一条节点通知
- * （接力指令在它可执行的时点送达，不靠回读循环结束通知）。
+ * 只在建链时发这一次；后续每个节点收口各发一条节点通知。droppedNotice 在场（移出编排径）= 文本以该说明行开头，缺省分支输出逐字节不变。
  */
 function forgeScheduleUserMessage(
   chainId: string,
   slugs: readonly string[],
+  droppedNotice?: string,
 ): ForgeScheduleNoticeMessage {
   const [head] = slugs
-  const text = [
+  const body = [
     `立即对链头 ${head} 执行 dispatch_task 启动任务循环（${CHAIN_DISPATCH_WORDING}）。`,
     '每个节点收口后会收到下一条节点通知，按通知逐节点推进。',
-  ].join('\n')
+  ]
+  const text =
+    droppedNotice === undefined
+      ? body.join('\n')
+      : [droppedNotice, ...body].join('\n')
   return forgeScheduleNoticeMessage(
     chainId,
     text,
@@ -293,13 +301,19 @@ function forgeScheduleUserMessage(
   )
 }
 
-/** 建链回执（列出编排顺序——AC 口径） */
+/** 建链回执（列出编排顺序——AC 口径）；droppedNotice 在场 = 首行之后紧跟插入该说明行（移出编排径） */
 function chainCreatedReceipt(
   chainId: string,
   slugs: readonly string[],
+  droppedNotice?: string,
 ): string {
   const lines = slugs.map((slug, index) => `${index + 1}. ${slug}`)
-  return [`编排链已创建（${chainId}）`, '编排顺序：', ...lines].join('\n')
+  return [
+    `编排链已创建（${chainId}）`,
+    ...(droppedNotice === undefined ? [] : [droppedNotice]),
+    '编排顺序：',
+    ...lines,
+  ].join('\n')
 }
 
 /**
@@ -747,7 +761,73 @@ async function chainCreationGate(
   return { kind: 'allowed' }
 }
 
-/** 空输入问询建链分支：门序 → 问询（runningSlug 传入——候选过滤 + 文案 + 首节点收束）→ 残态闭合 + created + steer；末参为门放行携带的在跑容器 slug */
+export type RecheckAdoptionOutcome =
+  | { readonly kind: 'reject'; readonly result: ForgeCommandResult }
+  | { readonly kind: 'keep' }
+  | { readonly kind: 'drop' }
+
+/** 写前复检（问询径收编径专属，单测锚）：判定序即返回序——1 链未结束且未全收口 → reject；2 在跑不再命中 → drop；3 检查点读缝未装配/抛错（warn）→ reject「无法确认收口状态」；4 已记 retro-done → drop，否则 keep。检查点查询是写段前唯一 await，返回后到写入由调用点保证全同步。 */
+async function recheckAdoptionBeforeCreate(
+  deps: ForgeScheduleDeps,
+  session: HandoffSessionFace,
+  cwd: string,
+): Promise<RecheckAdoptionOutcome> {
+  const handle = deps.chainOf?.()
+  if (handle !== undefined) {
+    try {
+      const state = handle.stateOf(session)
+      if (chainUnfinishedNotFullyDoneOf(state) && state.chainId !== null) {
+        return {
+          kind: 'reject',
+          result: {
+            kind: 'error',
+            text: chainOpenRejectionText(state.chainId),
+          },
+        }
+      }
+    } catch {
+      // fail-soft：读异常不拦截建链（写点自有同口径兜底）
+    }
+  }
+  const active = deps.activeLoopOf?.(session.id)
+  if (active === undefined || active === null) return { kind: 'drop' }
+  const slug = active.slug
+  const questions = deps.specQuestions
+  const checkpoints = questions?.checkpoints
+  if (
+    questions === undefined ||
+    checkpoints === undefined ||
+    typeof checkpoints.listCheckpoints !== 'function'
+  ) {
+    return {
+      kind: 'reject',
+      result: { kind: 'error', text: retroDoneUnverifiableRejectionText(slug) },
+    }
+  }
+  let rows: readonly CheckpointRow[]
+  try {
+    rows = await checkpoints.listCheckpoints({
+      projectKey: questions.resolveProjectKey(cwd),
+      slug,
+      marks: ['retro-done'],
+    })
+  } catch (cause) {
+    emitForgeDiag(deps.diag, {
+      level: 'warn',
+      event: 'forge-schedule',
+      message: `写前复检：在跑容器（${slug}）检查点查询异常，收口状态不可确认（零事件）：${cause instanceof Error ? cause.message : String(cause)}`,
+      sessionId: session.id,
+    })
+    return {
+      kind: 'reject',
+      result: { kind: 'error', text: retroDoneUnverifiableRejectionText(slug) },
+    }
+  }
+  if (rows.length > 0) return { kind: 'drop' }
+  return { kind: 'keep' }
+}
+
+/** 空输入问询建链分支：门序 → 问询（runningSlug 传入——候选过滤 + 文案 + 首节点收束）→ 写前复检（收编径专属）→ 残态闭合 + created + steer；末参为门放行携带的在跑容器 slug */
 async function runAskCreation(
   deps: ForgeScheduleDeps,
   duck: ForgeScheduleAgentDuck | undefined,
@@ -805,26 +885,33 @@ async function runAskCreation(
       text: '编排未创建：agent.steer 面缺席，接力消息无法排入会话',
     }
   }
+  let adopted = false
+  let droppedNotice: string | undefined
+  if (runningSlug !== undefined) {
+    const recheck = await recheckAdoptionBeforeCreate(deps, session, cwd)
+    if (recheck.kind === 'reject') return recheck.result
+    adopted = recheck.kind === 'keep'
+    if (!adopted) droppedNotice = droppedDuringSelectionText(runningSlug)
+  }
+  const finalSlugs =
+    droppedNotice === undefined
+      ? tupleOf(outcome.slugs)
+      : tupleOf(outcome.slugs.slice(1))
   const chainId = crypto.randomUUID()
   // 残态闭合补写 + created：与紧邻的 stateOf 读取同一同步段（§9③）
   closeResidualChainBeforeCreation(deps, session)
-  // 多选收束 selected 保证至少一项（none-selected 已在上游收口）——契约 min(1) 在场
   appendForgeScheduleEvent(
     session,
-    {
-      action: 'created',
-      chainId,
-      slugs: outcome.slugs as readonly [string, ...string[]],
-    },
+    { action: 'created', chainId, slugs: finalSlugs },
     deps.diag,
   )
   deps.onChainCreated?.(session)
-  if (runningSlug === undefined) {
-    duck.steer(forgeScheduleUserMessage(chainId, outcome.slugs))
+  if (!adopted) {
+    duck.steer(forgeScheduleUserMessage(chainId, finalSlugs, droppedNotice))
   }
   return {
     kind: 'success',
-    text: chainCreatedReceipt(chainId, outcome.slugs),
+    text: chainCreatedReceipt(chainId, finalSlugs, droppedNotice),
   }
 }
 

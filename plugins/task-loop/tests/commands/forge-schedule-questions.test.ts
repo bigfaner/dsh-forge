@@ -1,9 +1,6 @@
-// forge-schedule 问询候选过滤与分组排列测试：
-// 过滤 = 已批准 ∧ 无 retro-done 行（检查点查真实 :memory: task_checkpoints，不桩查询）；
-// 排列纯函数 = roadmap 标题字典序 → milestone seq 升序 → 无 roadmap 归属排后，组内稳定；
-// 多选收束 = 选中序无关，created slugs 跟随分组排列；通道缺席/取消/未选分支。
-// 替身只落测试目录：spec 查询事件闭包桩（forge/spec-list-query /
-// forge/spec-anchor-query 发射闭包形态）+ ask face 桩（共享工厂见 ./support.js）。
+// forge-schedule 问询候选过滤与分组排列测试：过滤 = 已批准 ∧ 无 retro-done 行（真实
+// :memory: task_checkpoints 现查）；排列纯函数分组稳定；多选收束选中序无关；
+// 替身只落测试目录（spec 查询事件闭包桩 + ask face 桩，共享工厂见 ./support.js）。
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { UserMessage } from '@deepseek-ai/dsh-llm'
 import type { SpecAnchorSnapshot } from '@dsh-forge/lib-api/plugin-events'
@@ -25,10 +22,15 @@ import {
 } from '../../host/schedule/questions.js'
 import {
   createForgeScheduleHandler,
+  chainOpenRejectionText,
+  droppedDuringSelectionText,
   retroDoneRecordedRejectionText,
+  retroDoneUnverifiableRejectionText,
   NONE_SELECTED_TEXT,
   type ForgeScheduleDeps,
 } from '../../host/commands/forge-schedule.js'
+import type { CheckpointRow } from '../../host/domain/checkpoints/service.js'
+import type { ScheduleCheckpointsFace } from '../../host/schedule/questions.js'
 import type { HandoffSessionFace } from '../../host/progress/index.js'
 import { createCheckpointsService } from '../../host/domain/checkpoints/service.js'
 import {
@@ -38,12 +40,15 @@ import {
 import {
   agentFace,
   ClassAgent,
+  diagOf,
   invocationOf,
   scriptedAskFace,
   sessionFace,
+  textBlocksOf,
   type SessionAppendRecord,
   type StubAgentFace,
 } from './support.js'
+import type { ForgeDiagBase } from '../../host/faces.js'
 
 // ─────────────────────────── fake 面 ───────────────────────────
 
@@ -220,10 +225,6 @@ describe('任务读面缝与缺席守卫（AC 一.14）', () => {
     expect(outcome.options).toEqual([])
   })
 
-  // ─────────────── 排除条件逐条（AC 一.5–8）+ 容器隔离（AC 一.10） ───────────────
-
-  // 隔离口径公共夹具：本容器 wip 与其它容器 other 并存——判定只看 wip 自己容器内的任务
-  // （布尔桩按 slug 回值，其它容器的可续跑性不被本容器看见）。
   const isolationDepsOf = (wipResumable: boolean, otherResumable: boolean) =>
     depsOf(
       [{ slug: 'wip', status: 'in_progress' }],
@@ -834,6 +835,232 @@ describe('/forge-schedule 问询径在跑容器收编（门放行携带 runningS
   })
 })
 
+describe('/forge-schedule 问询径写前复检（作答期间在跑循环收口 → 移出编排）', () => {
+  const retroDoneRowOf = (slug: string): CheckpointRow => ({
+    id: 'row-recheck',
+    projectKey: 'proj-recheck',
+    slug,
+    mark: 'retro-done',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    baseCommitHash: 'base-1',
+    tasksTotal: 0,
+    commitsTotal: 0,
+    fixesTotal: 0,
+    evidenceDebtsTotal: 0,
+  })
+
+  /** 复检夹具：门放行态 + ask 替身在 resolve 应答前按 flipKind 翻转桩状态（复检读到翻转后状态）；events 记录读缝调用序（wip-cp/cp:<slug>/ask-resolve）。 */
+  function recheckFixtureOf(
+    selected: readonly string[],
+    capturedSessions: HandoffSessionFace[],
+    flip:
+      | 'none'
+      | 'drop-loop'
+      | 'mark-retro'
+      | 'open-chain'
+      | 'unassemble'
+      | 'throw' = 'none',
+  ) {
+    const base = depsOf([{ slug: 'wip' }, { slug: 'b' }, { slug: 'a' }], {
+      a: anchor('r1', 1),
+      b: anchor('r2', 1),
+    })
+    const realCheckpoints = base.checkpoints!
+    const events: string[] = []
+    const warns: ForgeDiagBase[] = []
+    let activeSlug: string | undefined = 'wip'
+    let wipRetroRows: readonly CheckpointRow[] = []
+    let wipCheckpoints: ScheduleCheckpointsFace | undefined = {
+      listCheckpoints: async (q) => {
+        events.push(q.slug === 'wip' ? 'wip-cp' : `cp:${q.slug}`)
+        return q.slug === 'wip'
+          ? wipRetroRows
+          : realCheckpoints.listCheckpoints(q)
+      },
+    }
+    let chainState: {
+      chainId: string | null
+      slugs: string[]
+      done: string[]
+      open: boolean
+    } = { chainId: null, slugs: [], done: [], open: false }
+    const ask: MultiSelectAskFace = {
+      ask: async (request) => {
+        events.push('ask-resolve')
+        if (flip === 'drop-loop') activeSlug = undefined
+        else if (flip === 'mark-retro') wipRetroRows = [retroDoneRowOf('wip')]
+        else if (flip === 'open-chain')
+          chainState = {
+            chainId: 'chain-9',
+            slugs: ['old-head'],
+            done: [],
+            open: true,
+          }
+        else if (flip === 'unassemble') wipCheckpoints = undefined
+        else if (flip === 'throw')
+          wipCheckpoints = {
+            listCheckpoints: async () => {
+              throw new Error('CP down')
+            },
+          }
+        return { answers: [{ id: request.questions[0]?.id, selected }] }
+      },
+    }
+    const handler = createForgeScheduleHandler({
+      specQuestions: {
+        ...base,
+        get checkpoints(): ScheduleCheckpointsFace | undefined {
+          return wipCheckpoints
+        },
+      },
+      ask,
+      chainOf: () => ({ stateOf: () => chainState }),
+      activeLoopOf: () =>
+        activeSlug === undefined ? undefined : { slug: activeSlug },
+      onChainCreated: (session) => capturedSessions.push(session),
+      diag: diagOf(warns),
+    })
+    return { handler, events, warns }
+  }
+
+  const createdPayloadOf = (
+    appends: SessionAppendRecord[],
+  ): { action: string; chainId: string; slugs: readonly string[] } =>
+    appends[0]!.data as {
+      action: string
+      chainId: string
+      slugs: readonly string[]
+    }
+
+  /** 移出径回执与首条派发断言（三.3–三.7）：首行 + 紧跟说明行 + 编排顺序首项 = 所选节点第一个 + steer 恰一条且文本以说明句开头 */
+  const expectDropReceiptAndDispatch = (
+    text: string,
+    chainId: string,
+    steered: UserMessage[],
+    firstChosen: string,
+  ): void => {
+    const lines = text.split('\n')
+    expect(lines[0]).toBe(`编排链已创建（${chainId}）`)
+    expect(lines[1]).toBe(droppedDuringSelectionText('wip'))
+    expect(lines[2]).toBe('编排顺序：')
+    expect(lines[3]).toBe(`1. ${firstChosen}`)
+    expect(steered).toHaveLength(1)
+    const blocks = textBlocksOf(steered[0]!)
+    expect(blocks[0]?.startsWith(droppedDuringSelectionText('wip'))).toBe(true)
+  }
+
+  it('复检时本会话已无在跑循环（W2）→ 移出编排：slugs 只含所选节点、回执插行、steer 恰一条、onChainCreated 照常', async () => {
+    const capturedSessions: HandoffSessionFace[] = []
+    const fixture = recheckFixtureOf(['b', 'a'], capturedSessions, 'drop-loop')
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
+    const result = await invoke(
+      fixture.handler,
+      agentFace(sessionFace(appends, 'Z:\\ws'), steered),
+    )
+    expect(result.kind).toBe('success')
+    const payload = createdPayloadOf(appends)
+    expect(payload.slugs).toEqual(['a', 'b'])
+    expectDropReceiptAndDispatch(
+      result.text ?? '',
+      payload.chainId,
+      steered,
+      'a',
+    )
+    expect(capturedSessions).toHaveLength(1)
+    expect(fixture.events).toContain('ask-resolve')
+  })
+
+  it('复检时在跑容器已记 retro-done（W1）→ 移出编排：created 在复检查点读（ask 应答之后）读到的翻转态上写入', async () => {
+    const capturedSessions: HandoffSessionFace[] = []
+    const fixture = recheckFixtureOf(['b', 'a'], capturedSessions, 'mark-retro')
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
+    const result = await invoke(
+      fixture.handler,
+      agentFace(sessionFace(appends, 'Z:\\ws'), steered),
+    )
+    expect(result.kind).toBe('success')
+    const payload = createdPayloadOf(appends)
+    expect(payload.slugs).toEqual(['a', 'b'])
+    expectDropReceiptAndDispatch(
+      result.text ?? '',
+      payload.chainId,
+      steered,
+      'a',
+    )
+    expect(capturedSessions).toHaveLength(1)
+    const lastWipCp = fixture.events.lastIndexOf('wip-cp')
+    expect(lastWipCp).toBeGreaterThan(fixture.events.indexOf('ask-resolve'))
+  })
+
+  it('复检时仍在跑且未记 retro-done（flip 空翻转）→ keep：slugs 首项为在跑容器、零 steer', async () => {
+    const capturedSessions: HandoffSessionFace[] = []
+    const fixture = recheckFixtureOf(['b', 'a'], capturedSessions)
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
+    const result = await invoke(
+      fixture.handler,
+      agentFace(sessionFace(appends, 'Z:\\ws'), steered),
+    )
+    expect(result.kind).toBe('success')
+    expect(createdPayloadOf(appends).slugs).toEqual(['wip', 'a', 'b'])
+    expect(steered).toHaveLength(0)
+    expect(capturedSessions).toHaveLength(1)
+  })
+
+  it('复检时已有未结束且未全部收口的编排（W5）→ 拒绝现行「已有未结束的编排链」文案、零事件零 steer', async () => {
+    const capturedSessions: HandoffSessionFace[] = []
+    const fixture = recheckFixtureOf(['b', 'a'], capturedSessions, 'open-chain')
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
+    const result = await invoke(
+      fixture.handler,
+      agentFace(sessionFace(appends, 'Z:\\ws'), steered),
+    )
+    expect(result.kind).toBe('error')
+    expect(result.text).toBe(chainOpenRejectionText('chain-9'))
+    expect(appends).toHaveLength(0)
+    expect(steered).toHaveLength(0)
+    expect(capturedSessions).toHaveLength(0)
+  })
+
+  it('复检时检查点读缝未装配 → 拒绝「无法确认在跑容器的收口状态」、零事件', async () => {
+    const capturedSessions: HandoffSessionFace[] = []
+    const fixture = recheckFixtureOf(['b', 'a'], capturedSessions, 'unassemble')
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
+    const result = await invoke(
+      fixture.handler,
+      agentFace(sessionFace(appends, 'Z:\\ws'), steered),
+    )
+    expect(result.kind).toBe('error')
+    expect(result.text).toBe(retroDoneUnverifiableRejectionText('wip'))
+    expect(appends).toHaveLength(0)
+    expect(steered).toHaveLength(0)
+    expect(capturedSessions).toHaveLength(0)
+  })
+
+  it('复检时检查点查询抛出异常 → 拒绝「无法确认在跑容器的收口状态」、零事件、warn 诊断留痕', async () => {
+    const capturedSessions: HandoffSessionFace[] = []
+    const fixture = recheckFixtureOf(['b', 'a'], capturedSessions, 'throw')
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
+    const result = await invoke(
+      fixture.handler,
+      agentFace(sessionFace(appends, 'Z:\\ws'), steered),
+    )
+    expect(result.kind).toBe('error')
+    expect(result.text).toBe(retroDoneUnverifiableRejectionText('wip'))
+    expect(appends).toHaveLength(0)
+    expect(steered).toHaveLength(0)
+    expect(capturedSessions).toHaveLength(0)
+    expect(
+      fixture.warns.some((w) => w.message.includes('检查点查询异常')),
+    ).toBe(true)
+  })
+})
+
 // ─────────────────────────── remove 候选与问询收束 ───────────────────────────
 
 describe('removableSlugsOf 候选纯函数', () => {
@@ -1055,13 +1282,8 @@ describe('askNodeAppendSelection 追加问询收束', () => {
 // ─────────────────────────── add 选项基线（实现动工前回归锚） ───────────────────────────
 
 describe('add 选项基线（实现动工前回归锚）', () => {
-  // ADD_OPTIONS_BASELINE 捕获条件（2026-12-21，收编在跑循环改动前基线）：
-  // 夹具 = spec 清单 app-a(approved) / chained(approved，链内节点) / wip(in_progress 可续跑)
-  // / done-spec(approved 已记 retro-done)；chainSlugs = ['chained']；对
-  // appendSpecOptions(deps, 'Z:\ws', { slugs: ['chained'] }) 跑一次，捕获其 options 的
-  // label 列表（slug 即 label）固化为本内联字面量，不用文件快照。后续任务若把在跑容器
-  // 收编进 add 选项或改动过滤/排列语义，此锚红——随行为变更重录基线并同步更新对应
-  // 行为断言，禁单独重录凑绿。
+  // ADD_OPTIONS_BASELINE（2026-12-21 改动前基线）：夹具 = app-a/chained(链内)/wip(可续跑)/done-spec(已记 retro-done)、
+  // chainSlugs=['chained']；行为变更须重录基线并同步更新断言，禁单独重录凑绿。
   const ADD_OPTIONS_BASELINE: readonly string[] = ['app-a', 'wip']
 
   it('add 选项 label 列表与捕获基线逐项相等', async () => {
