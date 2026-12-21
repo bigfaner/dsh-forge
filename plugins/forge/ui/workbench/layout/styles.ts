@@ -61,6 +61,17 @@ function minHeightRule(token: BlockMinHeightToken): string {
 export const WORKBENCH_LAYOUT_CSS = `
 .dswf-wb { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: var(--dsw-font-s-14); }
 .dswf-wb-toolbar { flex: none; display: flex; align-items: center; gap: ${T.sm}; min-width: 0; height: ${T.head36}; padding: 0 ${T.lg}; border-bottom: ${STROKE} var(--dsw-alias-border-l2); }
+/* 收起/展开钮：顶栏尾位（官方 Button toolbar 变体承担控件面） */
+.dswf-wb-toolbar .dswf-wb-collapse-toggle { flex: none; margin-left: auto; }
+/* 收起态：正文不参与布局，顶栏只留展开钮（面包屑与 Toast 位隐藏） */
+.dswf-wb[data-dswf-collapsed] .dswf-wb-body { display: none; }
+.dswf-wb[data-dswf-collapsed] .dswf-wb-toolbar { justify-content: center; padding: 0; }
+.dswf-wb[data-dswf-collapsed] .dswf-wb-toolbar > *:not(:has(.dswf-wb-collapse-toggle)) { display: none; }
+/* 宿主业务侧栏收成窄轨：官方标准分栏 .dshWbBusiness 宽由 --workbench-business-width 定且无收起接口——
+   经 :has 命中本框架收起态（类名为官方 dsh-desktop-workbenches client 既有刻度，dsw-raw）；
+   ≤640px 官方转纵向分栏（宽 100%），窄轨只落在横向分栏 */
+.dshWbBusiness:has(.dswf-wb[data-dswf-collapsed]) { padding: 0; }
+@media (min-width: 641px) { .dshWbBusiness:has(.dswf-wb[data-dswf-collapsed]) { width: calc(${T.head36} + ${T.xs} * 2); min-width: 0; } }
 .dswf-wb-body { flex: 1 1 auto; display: flex; min-height: 0; }
 /* 主区内距：水平 16px = --dsw-radius-lg 同刻度（原型页面容器 #page-overview/#page-detail 水平内距 16px，
    原型 L121/L123）；垂直为页面共享壳体单值 12px（--dsw-radius-md），概览页顶部对齐原型 #page-overview 10px

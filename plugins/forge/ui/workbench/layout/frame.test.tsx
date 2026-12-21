@@ -1,5 +1,11 @@
-// 页面框架单测（静态标记面——几何断言归独立壳 Playwright，vitest 无布局引擎）。
+// 页面框架单测（静态标记面——几何断言归独立壳 Playwright，vitest 无布局引擎；收起态切换走真实 DOM）。
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
 import { describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { WorkbenchFrame } from './frame.js'
 import type { WorkbenchBlockSpec, WorkbenchFrameProps } from './frame.js'
@@ -111,6 +117,70 @@ describe('WorkbenchFrame（页面框架——四插槽组装）', () => {
     const html = markupOf({ blocks })
     expect(html).toContain('dswf-block-head')
     expect(html).toContain('由页面装配传入')
+  })
+})
+
+describe('WorkbenchFrame 收起/展开钮', () => {
+  it('缺省展开态：顶栏尾位有收起钮，框架不带收起标记', () => {
+    const html = markupOf({})
+    expect(html).toContain('data-dswf-collapse-toggle="collapse"')
+    expect(html).toContain('aria-label="收起 Forge 面板"')
+    expect(html).not.toContain('data-dswf-collapsed')
+  })
+
+  it('点击切换收起/展开并落 localStorage（跨挂载保持）', async () => {
+    localStorage.removeItem('dswf-forge.workbench.collapsed')
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    try {
+      await act(async () => root.render(<WorkbenchFrame {...propsOf({})} />))
+      const toggle = (): HTMLButtonElement => {
+        const button = container.querySelector<HTMLButtonElement>(
+          '[data-dswf-collapse-toggle]',
+        )
+        if (button === null) throw new Error('toggle absent')
+        return button
+      }
+      await act(async () => toggle().click())
+      expect(
+        container
+          .querySelector('.dswf-wb')
+          ?.hasAttribute('data-dswf-collapsed'),
+      ).toBe(true)
+      expect(toggle().dataset.dswfCollapseToggle).toBe('expand')
+      expect(localStorage.getItem('dswf-forge.workbench.collapsed')).toBe('1')
+      await act(async () => toggle().click())
+      expect(
+        container
+          .querySelector('.dswf-wb')
+          ?.hasAttribute('data-dswf-collapsed'),
+      ).toBe(false)
+      expect(localStorage.getItem('dswf-forge.workbench.collapsed')).toBe('0')
+    } finally {
+      await act(async () => root.unmount())
+      container.remove()
+      localStorage.removeItem('dswf-forge.workbench.collapsed')
+    }
+  })
+
+  it('挂载时读回已持久化的收起态', async () => {
+    localStorage.setItem('dswf-forge.workbench.collapsed', '1')
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    try {
+      await act(async () => root.render(<WorkbenchFrame {...propsOf({})} />))
+      expect(
+        container
+          .querySelector('.dswf-wb')
+          ?.hasAttribute('data-dswf-collapsed'),
+      ).toBe(true)
+    } finally {
+      await act(async () => root.unmount())
+      container.remove()
+      localStorage.removeItem('dswf-forge.workbench.collapsed')
+    }
   })
 })
 

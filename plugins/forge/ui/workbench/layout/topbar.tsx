@@ -3,10 +3,12 @@ import type { ReactElement, ReactNode } from 'react'
 
 export interface WorkbenchTopbarProps {
   readonly children?: ReactNode
+  readonly trailing?: ReactNode
 }
 
 export function WorkbenchTopbar({
   children,
+  trailing,
 }: WorkbenchTopbarProps): ReactElement {
   return (
     <header
@@ -15,6 +17,7 @@ export function WorkbenchTopbar({
       data-dsh-no-drag=""
     >
       {children}
+      {trailing}
     </header>
   )
 }

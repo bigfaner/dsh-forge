@@ -2,13 +2,19 @@
 // 排布以业务容器实际宽度为准：纯函数判定经容器观察（ResizeObserver）落 data-dswf-arrange（堆叠态不折叠——用户裁决 2026-12-17 A）。
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement, ReactNode, RefObject } from 'react'
+import { Button, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import { arrangeModeOf } from './arrange.js'
 import type { WorkbenchArrangeMode } from './arrange.js'
+import { readCollapsed, writeCollapsed } from './collapse.js'
 import { ensureWorkbenchStyles } from './styles.js'
 import { WorkbenchOverlay } from './overlay.js'
 import type { WorkbenchPhase } from './overlay.js'
 import { WorkbenchTopbar } from './topbar.js'
 import { BlockCardHeader } from '../atomic/index.js'
+import {
+  IconChevronLeftOutlineRegular,
+  IconChevronRightOutlineRegular,
+} from '../atomic/icons.js'
 import type { ForgeWorkbenchProps, WorkbenchSlots } from '../skeleton/slots.js'
 
 export type WorkbenchBlockKind = 'roadmap' | 'specs' | 'attention' | 'bugs'
@@ -58,16 +64,48 @@ export function WorkbenchFrame(props: WorkbenchFrameProps): ReactElement {
   ensureWorkbenchStyles()
   const rootRef = useRef<HTMLDivElement>(null)
   const arrangeMode = useArrangeMode(rootRef)
+  const [collapsed, setCollapsed] = useState(readCollapsed)
   const blocks = props.blocks ?? WORKBENCH_DEFAULT_BLOCKS
+  const toggleCollapsed = (): void => {
+    const next = !collapsed
+    writeCollapsed(next)
+    setCollapsed(next)
+  }
   return (
     <div
       ref={rootRef}
       className="dswf-wb"
       data-dswf-workbench-frame={props.entry.id}
       data-dswf-arrange={arrangeMode}
+      data-dswf-collapsed={collapsed ? '' : undefined}
       data-dswf-active={props.active === false ? undefined : ''}
     >
-      <WorkbenchTopbar>{props.slots.header}</WorkbenchTopbar>
+      <WorkbenchTopbar
+        trailing={
+          <Tooltip
+            label={collapsed ? '展开 Forge 面板' : '收起 Forge 面板'}
+            side="bottom"
+          >
+            <Button
+              className="dswf-wb-collapse-toggle"
+              data-dswf-collapse-toggle={collapsed ? 'expand' : 'collapse'}
+              variant="toolbar"
+              size="sm"
+              aria-label={collapsed ? '展开 Forge 面板' : '收起 Forge 面板'}
+              aria-expanded={!collapsed}
+              onClick={toggleCollapsed}
+            >
+              {collapsed ? (
+                <IconChevronRightOutlineRegular />
+              ) : (
+                <IconChevronLeftOutlineRegular />
+              )}
+            </Button>
+          </Tooltip>
+        }
+      >
+        {props.slots.header}
+      </WorkbenchTopbar>
       <div className="dswf-wb-body">
         <main className="dswf-wb-main" data-dswf-workbench-main="">
           <WorkbenchOverlay
