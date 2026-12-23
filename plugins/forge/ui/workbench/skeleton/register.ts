@@ -17,6 +17,7 @@ import type {
   WorkbenchHandles,
 } from '../ports/workbench-faces.js'
 import { activeSessionIdOf } from '@dsh-forge/lib-ui/active-session'
+import { lazyNewSessionOf } from '../ports/new-session.js'
 import { officialOpenDocument } from '../ports/open-document.js'
 import { officialSessionSummary } from '../ports/session-summary.js'
 import { createWorkbenchReadFaces } from '../ports/remote-faces.js'
@@ -138,6 +139,7 @@ export function registerForgeWorkbench(
     onScreenSessionId: () =>
       activeSessionIdOf(sessionsAnchorSource()?.list) ?? '',
     projectFollow: lazyProjectFollowOf(ctx, emit),
+    newSession: lazyNewSessionOf(ctx, emit),
   }
   const InjectedEntry = (props: ForgeWorkbenchProps): ReactElement =>
     createElement(component, { ...props, handles })

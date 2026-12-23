@@ -1,5 +1,6 @@
 export {
   IconChevronDownOutlineMedium,
+  IconNewChatOutlineRegular,
   IconPanelLeftOutlineRegular,
   IconRefreshOutlineRegular,
   IconSearchOutlineRegular,

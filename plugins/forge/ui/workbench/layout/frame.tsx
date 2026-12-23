@@ -11,7 +11,10 @@ import { WorkbenchOverlay } from './overlay.js'
 import type { WorkbenchPhase } from './overlay.js'
 import { WorkbenchTopbar } from './topbar.js'
 import { BlockCardHeader } from '../atomic/index.js'
-import { IconPanelLeftOutlineRegular } from '../atomic/icons.js'
+import {
+  IconNewChatOutlineRegular,
+  IconPanelLeftOutlineRegular,
+} from '../atomic/icons.js'
 import type { ForgeWorkbenchProps, WorkbenchSlots } from '../skeleton/slots.js'
 
 export type WorkbenchBlockKind = 'roadmap' | 'specs' | 'attention' | 'bugs'
@@ -31,6 +34,7 @@ export interface WorkbenchFrameProps extends ForgeWorkbenchProps {
   readonly stateMessage?: string
   readonly onRetry?: () => void
   readonly blocks?: readonly WorkbenchBlockSpec[]
+  readonly onNewSession?: () => void
 }
 
 const WORKBENCH_DEFAULT_BLOCKS: readonly WorkbenchBlockSpec[] = [{}, {}, {}, {}]
@@ -78,6 +82,21 @@ export function WorkbenchFrame(props: WorkbenchFrameProps): ReactElement {
       data-dswf-active={props.active === false ? undefined : ''}
     >
       <WorkbenchTopbar
+        leading={
+          props.onNewSession === undefined ? null : (
+            <Tooltip label="新会话" side="bottom" delayMs={500}>
+              <button
+                type="button"
+                className="dswf-wb-icon-btn dswf-wb-new-session"
+                data-dswf-new-session=""
+                aria-label="新会话"
+                onClick={props.onNewSession}
+              >
+                <IconNewChatOutlineRegular size={16} />
+              </button>
+            </Tooltip>
+          )
+        }
         trailing={
           <Tooltip
             label={collapsed ? '展开 Forge 面板' : '收起 Forge 面板'}

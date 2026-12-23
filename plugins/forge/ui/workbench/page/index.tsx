@@ -853,6 +853,7 @@ function PageShell(props: PageShellProps): ReactElement {
   return (
     <WorkbenchFrame
       {...props.pageProps}
+      onNewSession={props.pageProps.handles?.newSession?.newSession}
       blocks={props.blocks}
       slots={{
         header: (

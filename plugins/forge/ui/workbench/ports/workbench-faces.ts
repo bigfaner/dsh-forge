@@ -209,6 +209,10 @@ export interface ProjectFollowFace {
   subscribe(listener: () => void): () => void
 }
 
+export interface NewSessionPort {
+  newSession(): Promise<void>
+  newSession(): Promise<void>
+}
 export interface WorkbenchHandles {
   readonly diag: WorkbenchDiagEmit
   readonly projectFollow: ProjectFollowFace
@@ -219,5 +223,6 @@ export interface WorkbenchHandles {
   readonly dirs: DirsReadFace
   readonly sessionSummary: SessionSummaryPort
   readonly openDocument: OpenDocumentPort
+  readonly newSession?: NewSessionPort
   readonly onScreenSessionId?: () => string
 }

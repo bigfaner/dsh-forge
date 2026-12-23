@@ -70,7 +70,7 @@ export const WORKBENCH_LAYOUT_CSS = `
 /* 收起态：正文不参与布局，顶栏脱流成单钮浮在会话区左上角（对齐官方顶栏 28px 钮在 top-clearance 内居中，dsw-raw） */
 .dswf-wb[data-dswf-collapsed] .dswf-wb-body { display: none; }
 .dswf-wb[data-dswf-collapsed] .dswf-wb-toolbar { position: absolute; top: calc((var(--dsh-frame-top-clearance, 48px) - 28px) / 2); left: ${T.sm}; z-index: 30; height: 28px; padding: 0; border: none; background: none; }
-.dswf-wb[data-dswf-collapsed] .dswf-wb-toolbar > *:not(.dswf-wb-collapse-toggle):not(:has(.dswf-wb-collapse-toggle)) { display: none; }
+.dswf-wb[data-dswf-collapsed] .dswf-wb-toolbar > *:not(.dswf-wb-new-session):not(.dswf-wb-collapse-toggle):not(:has(.dswf-wb-collapse-toggle)) { display: none; }
 .dswf-wb[data-dswf-collapsed] .dswf-wb-collapse-toggle { margin-left: 0; }
 /* 宿主业务侧栏整体收没：官方标准分栏 .dshWbBusiness 宽由 --workbench-business-width 定且无收起接口——
    经 :has 命中本框架收起态归零宽、去边框、开溢出，让浮钮可见（类名为官方 dsh-desktop-workbenches client 既有刻度，dsw-raw） */

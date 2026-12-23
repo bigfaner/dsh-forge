@@ -473,3 +473,46 @@ describe('正式装配不读测试开关（AC 6——结构 pin）', () => {
     expect(skeletonRegisterSource).not.toContain("import('")
   })
 })
+describe('registerForgeWorkbench 新会话端口', () => {
+  const ownProps = (): ForgeWorkbenchProps => ({
+    service: { register: () => (): void => undefined },
+    entry: { id: 'forge-workbench' },
+    active: true,
+  })
+
+  function fixtureWithNewSession(): {
+    ctx: Context
+    register: ReturnType<typeof registerSpyOf>
+    newSession: ReturnType<
+      typeof vi.fn<(workspaceId?: string) => Promise<string>>
+    >
+  } {
+    const register = registerSpyOf()
+    const newSession = vi.fn<(workspaceId?: string) => Promise<string>>(() =>
+      Promise.resolve('s-1'),
+    )
+    const { ctx } = makeCtx(register)
+    ctx.set('desktopWorkbenches', { register, newSession })
+    return { ctx, register, newSession }
+  }
+
+  it('handles.newSession 走 desktopWorkbenches.newSession；无锚服务时工作区交宿主缺省', async () => {
+    const { ctx, register, newSession } = fixtureWithNewSession()
+    registerForgeWorkbench(ctx, component)
+    const handles = register.mock.calls[0]![1](ownProps()).props.handles
+    await handles?.newSession?.newSession()
+    expect(newSession).toHaveBeenCalledTimes(1)
+    expect(newSession).toHaveBeenCalledWith(undefined)
+  })
+
+  it('服务缺席 newSession 方法：不抛、落 warn 诊断', async () => {
+    const register = registerSpyOf()
+    const { ctx, diag } = makeCtx(register)
+    registerForgeWorkbench(ctx, component)
+    const handles = register.mock.calls[0]![1](ownProps()).props.handles
+    await handles?.newSession?.newSession()
+    expect(
+      diag.some((row) => row.event === 'forge-workbench.new-session-absent'),
+    ).toBe(true)
+  })
+})

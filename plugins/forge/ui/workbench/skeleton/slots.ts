@@ -29,6 +29,7 @@ export interface ForgeWorkbenchServiceFace {
     registration: ForgeWorkbenchRegistration,
     component: ComponentType<ForgeWorkbenchProps>,
   ): () => void
+  newSession?(workspaceId?: string): Promise<string>
 }
 
 export interface ForgeWorkbenchEntryFace {

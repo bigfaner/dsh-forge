@@ -169,7 +169,9 @@ describe('WorkbenchFrame 收起/展开钮', () => {
     const rule = WORKBENCH_LAYOUT_CSS.split('\n').find((line) =>
       line.includes('.dswf-wb-toolbar > *:not('),
     )
-    expect(rule).toContain(':not(.dswf-wb-collapse-toggle):not(')
+    expect(rule).toContain(
+      ':not(.dswf-wb-new-session):not(.dswf-wb-collapse-toggle):not(',
+    )
   })
 
   it('挂载时读回已持久化的收起态', async () => {
@@ -188,6 +190,37 @@ describe('WorkbenchFrame 收起/展开钮', () => {
       await act(async () => root.unmount())
       container.remove()
       localStorage.removeItem('dswf-forge.workbench.collapsed')
+    }
+  })
+})
+
+describe('WorkbenchFrame 新会话钮（台内唯一新会话入口）', () => {
+  it('未注入 onNewSession 时不渲染（零业务语义内置）', () => {
+    expect(markupOf({})).not.toContain('data-dswf-new-session')
+  })
+
+  it('注入后渲染在顶栏首位，点击调注入回调', async () => {
+    const onNewSession = vi.fn()
+    const html = markupOf({ onNewSession })
+    expect(html.indexOf('data-dswf-new-session')).toBeLessThan(
+      html.indexOf('data-dswf-collapse-toggle'),
+    )
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    try {
+      await act(async () =>
+        root.render(<WorkbenchFrame {...propsOf({ onNewSession })} />),
+      )
+      await act(async () =>
+        container
+          .querySelector<HTMLButtonElement>('[data-dswf-new-session]')
+          ?.click(),
+      )
+      expect(onNewSession).toHaveBeenCalledTimes(1)
+    } finally {
+      await act(async () => root.unmount())
+      container.remove()
     }
   })
 })
