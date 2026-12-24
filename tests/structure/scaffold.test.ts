@@ -87,9 +87,10 @@ describe('AC1 workspace 工件与 references 拓扑', () => {
     // knowledge-stage1 1.8：core 知识域退役——过渡型 plugins/knowledge 引用随迁收口
     // knowledge 迁移批1.3：root 级 plugins/knowledge 三目录制——references 增 client 面
     // （tsconfig.client.json，exports["./client"] 类型链）
+    // 镜像族退役后 host 面消费 lib/ui 单源——references 增 lib/ui
     [
       'plugins/knowledge',
-      ['plugins/knowledge/tsconfig.client.json', 'lib/api'],
+      ['plugins/knowledge/tsconfig.client.json', 'lib/api', 'lib/ui'],
     ],
     // apps/*、packages/* 退役（host-and-packages-retirement 1.3）——core/host/web 工件拓扑断言随迁出表
   ] as const)('%s references 拓扑 = %j（composite 联通）', (dir, expected) => {

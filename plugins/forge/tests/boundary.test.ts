@@ -35,7 +35,9 @@ const readText = (f: string) => readFileSync(join(FORGE_ROOT, f), 'utf8')
 const texts = new Map(sourceFiles.map((f) => [f, readText(f)]))
 
 describe('forge 边界门（静态四查 / 阶段一最小化包面）', () => {
-  it('包内容面：骨架十二件不变，新增工件只许落在 ui/workbench/ 四层目录内（声明面 + 双 tsconfig + tsconfig.test.json + 三脚本 + bundle.config.mjs 收敛锚 + host 薄 apply/派发单源 + ui 入口——零 read/orchestrate/shared 占位目录；skills/experts 资产子树另行守卫）', () => {
+  // 骨架十三件：wire 契约增广声明（typert-remote-contracts.d.ts）为 ui/ 下唯一非 workbench 工件
+  // 新增工件落 ui/workbench/ 七层目录（atomic/blocks/detail/layout/page/ports/skeleton）
+  it('包内容面：骨架十三件不变，新增工件只许落在 ui/workbench/ 七层目录内（声明面 + 双 tsconfig + tsconfig.test.json + 三脚本 + bundle.config.mjs 收敛锚 + host 薄 apply/派发单源 + ui 入口 + ui wire 契约增广声明——零 read/orchestrate/shared 占位目录；skills/experts 资产子树另行守卫）', () => {
     const SKELETON = [
       'README.md',
       'cordis.patch.yml',
@@ -49,6 +51,7 @@ describe('forge 边界门（静态四查 / 阶段一最小化包面）', () => {
       'tsconfig.json',
       'tsconfig.test.json',
       'ui/index.ts',
+      'ui/typert-remote-contracts.d.ts',
     ]
     expect(sourceFiles.filter((f) => !f.startsWith('ui/workbench/'))).toEqual(
       SKELETON,
@@ -57,10 +60,10 @@ describe('forge 边界门（静态四查 / 阶段一最小化包面）', () => {
     expect(workbench.length).toBeGreaterThan(0)
     for (const f of workbench)
       expect(
-        /^ui\/workbench\/(?:atomic|layout|page|skeleton)\/[\w.-]+\.(?:[cm]?[jt]sx?|md)$/.test(
+        /^ui\/workbench\/(?:atomic|blocks|detail|layout|page|ports|skeleton)\/(?:[\w.-]+\/)*[\w.-]+\.(?:[cm]?[jt]sx?|md)$/.test(
           f,
         ),
-        `${f} 不在 workbench 四层目录内`,
+        `${f} 不在 workbench 七层目录内`,
       ).toBe(true)
   })
 
@@ -68,9 +71,15 @@ describe('forge 边界门（静态四查 / 阶段一最小化包面）', () => {
     const ALLOWED = [
       /^@dsh-forge\/(?:project|spec|task-loop|expert-squad|knowledge)(?:\/(?:client|typert))?$/,
       /^@dsh-forge\/lib-diag(?:\/appender)?$/,
-      /^@dsh-forge\/lib-api\/(?:plugin-events|plugin-contracts|expert-squad|diag)$/,
-      /^@dsh-forge\/lib-ui$/,
+      /^@dsh-forge\/lib-api\/(?:plugin-events|plugin-contracts|expert-squad|diag|labels|ac-match-rules|dto\/(?:bugs|forge|project|spec-remote|worktree))$/,
+      /^@dsh-forge\/lib-ui(?:\/(?:active-session|forge-remote-namespaces|rpc-core|task-layout|workbench-service))?$/,
       /^@deepseek-ai\/dsh-client-ui-primitives$/,
+      /^@deepseek-ai\/dsh-api-(?:session|workspace)-controller\/client$/,
+      /^@deepseek-ai\/dsh-client-ui-(?:sidebar-right|workspace)\/client$/,
+      /^@deepseek-ai\/dsh-session\/types$/,
+      /^@deepseek-ai\/dsh-typert-protocol$/,
+      /^@deepseek-ai\/dsh-util-workspace-path$/,
+      /^@deepseek-ai\/dsh-workspace$/,
       /^@deepseek-ai\/cordis$/,
       /^react(?:-dom(?:\/(?:client|server))?)?$/,
       /^\./,
@@ -212,7 +221,7 @@ describe('forge 声明面守卫（package.json 骨架期全量）', () => {
     }
   })
 
-  it('依赖面：peerDeps cordis 4.1.0 + devDeps 限构建期内联与测试面（lib-api/lib-util/lib-ui workspace 子出口、官方 UI primitives、react 族及其类型）+ dependencies 恰五件相对 file: 依赖', () => {
+  it('依赖面：peerDeps cordis 4.1.0 + devDeps 限构建期内联与测试面（lib-api/lib-util/lib-ui/lib-diag workspace 子出口、官方 UI primitives、官方 workbench 组合件与 session/workspace/typert 协议件、react 族及其类型）+ dependencies 恰五件相对 file: 依赖', () => {
     expect(pkg.peerDependencies).toEqual({ '@deepseek-ai/cordis': '4.1.0' })
     expect(Object.keys(pkg.devDependencies ?? {}).sort()).toEqual(
       [
@@ -220,7 +229,15 @@ describe('forge 声明面守卫（package.json 骨架期全量）', () => {
         '@dsh-forge/lib-api',
         '@dsh-forge/lib-ui',
         '@dsh-forge/lib-util',
+        '@deepseek-ai/dsh-api-session-controller',
+        '@deepseek-ai/dsh-api-workspace-controller',
         '@deepseek-ai/dsh-client-ui-primitives',
+        '@deepseek-ai/dsh-client-ui-sidebar-right',
+        '@deepseek-ai/dsh-client-ui-workspace',
+        '@deepseek-ai/dsh-session',
+        '@deepseek-ai/dsh-typert-protocol',
+        '@deepseek-ai/dsh-util-workspace-path',
+        '@deepseek-ai/dsh-workspace',
         '@types/node',
         '@types/react',
         '@types/react-dom',

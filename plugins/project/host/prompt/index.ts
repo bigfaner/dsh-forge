@@ -77,9 +77,9 @@ export type PromptReflectFace =
   | ReflectDeclarePullFace
   | { readonly get: (name: string) => DirKeyDeclaredValue }
 
-/** 提示段装配 ctx 消费子面（官方服务按官方类型消费；成员缺席 = 对应缝降级）。 */
+/** 提示段装配 ctx 消费子面（官方服务按官方类型消费；systemPrompt 必要列直取——inject 声明门内可达；on/reflect 缝缺席 = 对应缝降级）。 */
 export interface PromptCtxFace {
-  readonly systemPrompt?: Pick<SystemPrompt, 'section'>
+  readonly systemPrompt: Pick<SystemPrompt, 'section'>
   readonly on?: (
     event: 'system-prompt/assemble',
     listener: WaterfallListener,
@@ -326,12 +326,8 @@ function registerSections(
   snapshot: PromptFactsSnapshot,
   diag?: PromptDiag,
 ): (() => void) | undefined {
+  const systemPrompt = ctx.systemPrompt
   try {
-    const systemPrompt = ctx.systemPrompt
-    if (systemPrompt === undefined)
-      throw new Error(
-        'systemPrompt 服务缺席（劣形即崩——零注册 fail-soft 承接）',
-      )
     const disposerOf = (dispose: () => void): (() => void) =>
       typeof dispose === 'function' ? dispose : () => {}
     const disposeTenets = disposerOf(

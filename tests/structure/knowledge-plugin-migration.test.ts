@@ -54,8 +54,9 @@ function scanKnowledgeSources(
 }
 
 describe('验收1 结构门——plugins/knowledge 三目录制齐备', () => {
-  it('三目录 + skills 随包在场（host/ui/shared/skills）', () => {
-    for (const d of ['host', 'ui', 'shared', 'skills', 'tests']) {
+  // 镜像族随 lib/ui 单源化退役——shared/ 目录整体退役后，目录制 = host/ui + skills/tests 随包
+  it('目录制在场（host/ui + skills/tests 随包——shared 镜像族已退役出表）', () => {
+    for (const d of ['host', 'ui', 'skills', 'tests']) {
       expect(
         existsSync(rel('plugins', 'knowledge', d)),
         `plugins/knowledge/${d} 在场`,

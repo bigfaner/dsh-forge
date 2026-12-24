@@ -63,7 +63,7 @@ export const WORKBENCH_LAYOUT_CSS = `
 .dswf-wb-toolbar { flex: none; display: flex; align-items: center; gap: ${T.sm}; min-width: 0; height: ${T.head36}; padding: 0 ${T.lg}; border-bottom: ${STROKE} var(--dsw-alias-border-l2); }
 /* 图标钮：逐位对齐官方侧栏收起钮（dsh-client-ui-sidebar HeaderLeadingControls .iconButton——28px 方、radius-sm、
    无边框透明底、label-secondary 色、hover bg-hover；dsw-raw） */
-.dswf-wb .dswf-wb-icon-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; padding: 0; border: none; border-radius: ${T.sm}; background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; }
+.dswf-wb .dswf-wb-icon-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; padding: 0; border: none; border-radius: ${T.sm}; background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; } /* dsw-raw 官方侧栏图标钮 28px 方（注见上） */
 .dswf-wb .dswf-wb-icon-btn:focus-visible { outline: ${FOCUS_RING} solid var(--dsw-alias-state-business-primary); }
 @media (hover: hover) { .dswf-wb .dswf-wb-icon-btn:hover { background: var(--dsw-alias-interactive-bg-hover); } }
 .dswf-wb-toolbar .dswf-wb-collapse-toggle { margin-left: auto; }
@@ -76,7 +76,7 @@ export const WORKBENCH_LAYOUT_CSS = `
    经 :has 命中本框架收起态收窄、去边框去内距（无可见竖条，仅浮钮占位；类名为官方 dsh-desktop-workbenches client 既有刻度，dsw-raw）；
    ≤640px 官方转纵向分栏，窄槽不收宽 */
 .dshWbBusiness:has(.dswf-wb[data-dswf-collapsed]) { width: calc(${T.head36} + ${T.xs} * 2); min-width: 0; padding: 0; border: none; }
-@media (max-width: 640px) { .dshWbBusiness:has(.dswf-wb[data-dswf-collapsed]) { width: 100%; max-height: 28px; } }
+@media (max-width: 640px) { .dshWbBusiness:has(.dswf-wb[data-dswf-collapsed]) { width: 100%; max-height: 28px; } } /* dsw-raw 官方 ≤640px 纵向分栏与窄槽 28px 高（注见上） */
 .dswf-wb-body { flex: 1 1 auto; display: flex; min-height: 0; }
 /* 主区内距：水平 16px = --dsw-radius-lg 同刻度（原型页面容器 #page-overview/#page-detail 水平内距 16px，
    原型 L121/L123）；垂直为页面共享壳体单值 12px（--dsw-radius-md），概览页顶部对齐原型 #page-overview 10px
@@ -192,7 +192,7 @@ ${minHeightRule('row444')}
 .dswf-wb .dswf-search-reset:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
 
 /* 状态 chip（官方 Tag 组合）几何对齐原型 .chip（原型 L126-127）：20px 高、0 10px 内距、12px/18px 字、彩调描边同字色 */
-.dswf-wb .dswf-status-chip { gap: 5px; height: 20px; padding: 0 10px; box-sizing: border-box; font: var(--dsw-font-xxs-12); font-weight: 400; border: ${STROKE} currentColor; }
+.dswf-wb .dswf-status-chip { gap: 5px; height: 20px; padding: 0 10px; box-sizing: border-box; font: var(--dsw-font-xxs-12); font-weight: 400; border: ${STROKE} currentColor; } /* dsw-raw 原型 .chip 刻度（原型 L126-127，注见上） */
 .dswf-wb .dswf-status-chip[data-tone='outline'],
 .dswf-wb .dswf-status-chip[data-tone='neutral'],
 .dswf-wb .dswf-status-chip[data-tone='quiet'] { border-color: var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); }
