@@ -99,7 +99,7 @@ export function createBugsService(deps: BugsServiceDeps) {
   /** 失败路径 warn 留痕（P1-3——git 解析径 fail-soft 吞错面统一诊断出口；fire-and-forget）。
    *  发射面 = lib-diag emitDiagOrFallback 单源（缝缺席 console 按级兜底——诊断不静默；
    *  四域互禁边界约束下不经 projects/errors.ts 桥）。 */
-  const emit = (
+  const report = (
     event: 'bug-git-identity' | 'bug-git-evidence',
     message: string,
   ): void => {
@@ -126,21 +126,21 @@ export function createBugsService(deps: BugsServiceDeps) {
     if (row === undefined) throw new BugNotFoundError({ projectId, bugId })
     return { key, row }
   }
-  // 动词步骤协作缝（步骤函数显式传参——deps/emit/keyOf/locate/suggestions 一次性装配）
+  // 动词步骤协作缝（步骤函数显式传参——deps/report/keyOf/locate/suggestions 一次性装配）
   const ctx: BugServiceCtx = {
     deps,
     execFile,
-    emit,
+    report,
     keyOf,
     locate,
     suggestions,
   }
-  // resolve 三径协作面（既有 resolve-verbs.ts 步骤缝——deps/locate/emit 一次性装配）
+  // resolve 三径协作面（既有 resolve-verbs.ts 步骤缝——deps/locate/report 一次性装配）
   const verbCtx: BugVerbCtx = {
     deps,
     execFile,
     locate,
-    emit,
+    report,
   }
   const workbenchCtx: BugWorkbenchReadCtx = { deps, keyOf }
   return {

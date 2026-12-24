@@ -1,5 +1,5 @@
 // bugs 域 resolve/update 动词步骤拆分（createBugsService 私有步骤——依赖单向：
-// service → 本件；deps/locate/emit 经 BugVerbCtx 显式传参，零回指 service 运行时）。
+// service → 本件；deps/locate/report 经 BugVerbCtx 显式传参，零回指 service 运行时）。
 // 三个终态 outcome 各自独立步骤函数 + updateBug 的 patch 构建步骤。
 import { BUG_CLOSE_KINDS } from '@dsh-forge/lib-api/dto/bugs'
 import type {
@@ -52,8 +52,8 @@ export interface BugVerbCtx {
     projectId: string,
     bugId: string,
   ): Promise<{ key: string; row: BugRow }>
-  /** 失败路径 warn 留痕（service emit 单出口） */
-  emit(event: 'bug-git-identity' | 'bug-git-evidence', message: string): void
+  /** 失败路径 warn 留痕（service report 单出口） */
+  report(event: 'bug-git-identity' | 'bug-git-evidence', message: string): void
 }
 
 /** unresolved 终态（open→unresolved 单向；reason 必填；resolveIfOpen 单语句守卫收口并发窗口） */
@@ -197,7 +197,7 @@ export async function resolveFixedOutcome(
   ctx: BugVerbCtx,
   input: ResolveBugInput,
 ): Promise<BugCard> {
-  const { deps, locate, execFile, emit } = ctx
+  const { deps, locate, execFile, report } = ctx
   const commitHash = (input.commitHash ?? '').trim()
   if (commitHash === '')
     throw new CommitHashRequiredError({ bugId: input.bugId })
@@ -230,7 +230,7 @@ export async function resolveFixedOutcome(
     commitHash,
   })
   if (Object.keys(evidence).length === 0) {
-    emit(
+    report(
       'bug-git-evidence',
       `fixed 证据反查双径全败（worktree porcelain + branch --contains）——fixed 行照落、证据双缺：bugId=${input.bugId} commitHash=${commitHash}`,
     )
@@ -240,7 +240,7 @@ export async function resolveFixedOutcome(
     deps.resolveMainPath(input.projectId),
   )
   if (fixer === GIT_IDENTITY_FALLBACK) {
-    emit(
+    report(
       'bug-git-identity',
       `git 身份双缺席（config user.name/user.email 皆不可用）——fixer 落占位 ${GIT_IDENTITY_FALLBACK}：bugId=${input.bugId}`,
     )

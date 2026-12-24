@@ -118,12 +118,12 @@ function toRevision(r: BugRevisionRow): BugRevision {
   }
 }
 
-/** 动词步骤协作缝（createBugsService 一次性装配——deps/emit/keyOf/locate/suggestions 显式传参） */
+/** 动词步骤协作缝（createBugsService 一次性装配——deps/report/keyOf/locate/suggestions 显式传参） */
 export interface BugServiceCtx {
   readonly deps: BugsServiceDeps
   readonly execFile: GitExecFile
   /** 失败路径 warn 留痕（git 解析径 fail-soft 吞错面统一诊断出口；fire-and-forget） */
-  readonly emit: (
+  readonly report: (
     event: 'bug-git-identity' | 'bug-git-evidence',
     message: string,
   ) => void
@@ -175,7 +175,7 @@ export async function registerBugStep(
   const cwd = deps.resolveMainPath(input.projectId)
   const reporter = await resolveGitIdentity(ctx.execFile, cwd)
   if (reporter === GIT_IDENTITY_FALLBACK) {
-    ctx.emit(
+    ctx.report(
       'bug-git-identity',
       `git 身份双缺席（config user.name/user.email 皆不可用）——reporter 落占位 ${GIT_IDENTITY_FALLBACK}：projectId=${input.projectId}`,
     )
@@ -406,7 +406,7 @@ export async function commitFilesStep(
     ['show', '--name-status', '--format=', q.commitHash],
   )
   if (out === null) {
-    ctx.emit(
+    ctx.report(
       'bug-git-evidence',
       `git show --name-status 失败——变更文件清单归空 fail-soft：projectId=${q.projectId} commitHash=${q.commitHash}`,
     )
@@ -443,7 +443,7 @@ export async function fileDiffStep(
     ['show', '--format=', q.commitHash, '--', q.path],
   )
   if (out === null) {
-    ctx.emit(
+    ctx.report(
       'bug-git-evidence',
       `git show（单文件 diff）失败——diff 归空 fail-soft：projectId=${q.projectId} commitHash=${q.commitHash} path=${q.path}`,
     )

@@ -1,16 +1,48 @@
 // tool-rows —— 专家 preset 模型工具行常量守卫：行集逐项对齐官方 web-app standard 预设
 // 现行写法（name + config + 平台条件）。官方预设改了而常量未跟 → 本面红（漏跟的后果是
 // 专家少工具/配置漂移——软失败但须可见）。
-// 上游正本：deepseek-harness/packages/bundle/web-app/presets/standard.patch.yml。
-// 正本不可达（非本机开发环境）→ skip（不在 CI 强依赖外部仓路径）。
+// 正本取自官方仓 pin 代际的 git 对象（git show <提交>:<路径>），不读上游工作树——工作树
+// 会走到别的代际，与本仓 pin 比对即假红或假绿。
+// 上游仓不可达（非本机开发环境）→ skip（不在 CI 强依赖外部仓路径）。
 
-import { existsSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import { EXPERT_TOOL_ROWS } from '../host/tool-rows.js'
 
-const UPSTREAM =
-  process.env.DSH_UPSTREAM_PRESET ??
-  'Z:/project/github/deepseek-harness/packages/bundle/web-app/presets/standard.patch.yml'
+/** 官方代际锚：0.2.2-rc.5，与 tests/forge/dsh-deps-pin.test.ts 的 DSH_OFFICIAL_PIN 同代。 */
+const OFFICIAL_PIN_COMMIT = 'd593e5270b'
+const OFFICIAL_PIN_VERSION = '0.2.2-rc.5'
+const UPSTREAM_ROOT =
+  process.env.DSH_UPSTREAM_ROOT ?? 'Z:/project/github/deepseek-harness'
+const PRESET_PATH = 'packages/bundle/web-app/presets/standard.patch.yml'
+
+function showAtPinCommit(path: string): string | undefined {
+  try {
+    return execFileSync(
+      'git',
+      ['-C', UPSTREAM_ROOT, 'show', `${OFFICIAL_PIN_COMMIT}:${path}`],
+      {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        windowsHide: true,
+      },
+    )
+  } catch {
+    return undefined
+  }
+}
+
+const upstreamAvailable = showAtPinCommit(PRESET_PATH) !== undefined
+
+function requireUpstreamPreset(): string {
+  const text = showAtPinCommit(PRESET_PATH)
+  if (text === undefined) {
+    throw new Error(
+      `preset ${PRESET_PATH} unreachable at ${OFFICIAL_PIN_COMMIT}`,
+    )
+  }
+  return text
+}
 
 /** 从官方预设 YAML 抽取一个工具行的声明（name 行 → 到下一 id 行前的 config/disabled 文本块）。 */
 function upstreamRowOf(text: string, packageName: string): string | undefined {
@@ -31,10 +63,16 @@ function upstreamRowOf(text: string, packageName: string): string | undefined {
   return block.join('\n')
 }
 
-describe.skipIf(!existsSync(UPSTREAM))(
+describe.skipIf(!upstreamAvailable)(
   'EXPERT_TOOL_ROWS ↔ 官方 standard 预设对齐',
   () => {
-    const upstream = readFileSync(UPSTREAM, 'utf8')
+    const upstream = requireUpstreamPreset()
+    it('代际锚自洽：锚提交的官方包版本等于本仓 pin 的版本', () => {
+      const version = showAtPinCommit(
+        'packages/fs/tool-fs/package.json',
+      )?.match(/"version":\s*"([^"]+)"/)?.[1]
+      expect(version).toBe(OFFICIAL_PIN_VERSION)
+    })
 
     it.each(EXPERT_TOOL_ROWS.map((row) => [row.id!, row]))(
       '%s 行在官方预设在场且 config 逐键一致',
