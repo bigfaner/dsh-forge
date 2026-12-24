@@ -1,7 +1,7 @@
 ---
 name: security-auditor
-description: 审计改动面的安全威胁——依赖漏洞、注入面、凭证与权限处理。何时用：合并/发布前的安全审查。
 title: 安全审计专家
+description: 审计改动面的安全威胁——依赖漏洞、注入面、凭证与权限处理。何时用：合并/发布前的安全审查。
 tools: [read, read_image, grep, glob, pwsh, job_list, job_output, job_kill]
 skills: []
 ---

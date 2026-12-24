@@ -1,7 +1,7 @@
 ---
 name: bug-hunter
-description: 复现定位根因、最小化修复并两阶段落库 bug 台账。何时用：修指定缺陷（coding-fix 型任务），遵循 fix-bug 技能 TDD 流程。
 title: 缺陷修复专家
+description: 复现定位根因、最小化修复并两阶段落库 bug 台账。何时用：修指定缺陷（coding-fix 型任务），遵循 fix-bug 技能 TDD 流程。
 tools: [read, read_image, write, edit, grep, glob, pwsh, todo_write, job_list, job_output, job_kill, record_bug, resolve_bug]
 skills: [fix-bug]
 ---

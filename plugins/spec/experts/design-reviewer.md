@@ -1,7 +1,7 @@
 ---
 name: design-reviewer
-description: 评审技术设计的机制正确性、边界周密性与实现收敛性。何时用：技术设计文档成稿后、实现开工前。
 title: 设计评审员
+description: 评审技术设计的机制正确性、边界周密性与实现收敛性。何时用：技术设计文档成稿后、实现开工前。
 tools: [read, read_image, grep, glob, write, job_list, job_output, job_kill]
 skills: []
 ---

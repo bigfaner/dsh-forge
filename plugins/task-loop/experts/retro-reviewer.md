@@ -1,7 +1,7 @@
 ---
 name: retro-reviewer
-description: 挖掘任务循环与 worker 执行异常根因、执行路径反思、动态任务上游成因归因（拆解缺口 / 方案缺陷 / 环境问题 / 评审新发现）。何时用：任务循环结束后的复盘。
 title: 复盘评审专家
+description: 挖掘任务循环与 worker 执行异常根因、执行路径反思、动态任务上游成因归因（拆解缺口 / 方案缺陷 / 环境问题 / 评审新发现）。何时用：任务循环结束后的复盘。
 tools: [read, read_image, grep, glob, write, forge_resolve_path, record_bug, pwsh, job_list, job_output, job_kill]
 skills: []
 ---
