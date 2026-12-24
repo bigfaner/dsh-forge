@@ -2,7 +2,7 @@
 name: task-reviewer
 description: 复核拆解出的任务批次是否忠实于 spec——判据逐字对账、互斥与夹带、任务间冲突、档位复核、可执行性、时序可满足性，分级给出阻断级与建议级结论。何时用：建任务之后派发之前的批次复核关口。
 title: 拆解复核专家
-tools: [read, glob, grep]
+tools: [read, read_image, glob, grep]
 skills: []
 ---
 
