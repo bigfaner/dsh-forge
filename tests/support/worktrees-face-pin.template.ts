@@ -12,6 +12,7 @@ import {
   type WireValue,
 } from '@dsh-forge/lib-api/plugin-events'
 import type { HostCtxFace } from '../../plugins/task-loop/host/faces.js'
+import { necessarySeamsStub } from '../../plugins/task-loop/tests/support/assembly-ctx.js'
 
 /** worktrees face 窄面（list 可达性即本 pin 的正形判据——entries readonly 档与
  *  ForgeWorktreesFamilyFace 结构兼容） */
@@ -41,6 +42,7 @@ function ctxOf(
 ): { ctx: HostCtxFace; events: string[] } {
   const events: string[] = []
   const ctx: HostCtxFace = {
+    ...necessarySeamsStub(),
     serial(event: string) {
       events.push(event)
       if (opts.throwOnSerial === true) throw new Error('serial 通道拒发')
@@ -79,6 +81,7 @@ export function worktreesFacePinSuite(config: WorktreesFacePinConfig): void {
       let snapshot: Record<string, WireValue> | undefined = undefined
       const events: string[] = []
       const ctx: HostCtxFace = {
+        ...necessarySeamsStub(),
         serial(event: string) {
           events.push(event)
           return Promise.resolve(snapshot)
@@ -92,7 +95,7 @@ export function worktreesFacePinSuite(config: WorktreesFacePinConfig): void {
     })
 
     it('劣形①：serial 缺席（非 cordis 宿主）/ 查询无应答（project 缺席）→ undefined', async () => {
-      expect(await lazyWorktreesFace({})()).toBeUndefined()
+      expect(await lazyWorktreesFace(necessarySeamsStub())()).toBeUndefined()
       expect(await lazyWorktreesFace(ctxOf(undefined).ctx)()).toBeUndefined()
     })
 

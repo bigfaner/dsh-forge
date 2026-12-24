@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { validateJsonSchemaValue } from '@deepseek-ai/dsh-tools'
 import { registerToolFamily, withUnknownKeyDrop } from '../../host/index.js'
+import { necessarySeamsStub } from '../support/assembly-ctx.js'
 import {
   assembleTaskLoopServices,
   type TaskLoopAssembly,
@@ -89,6 +90,7 @@ function captureCtx(): {
 } {
   const registered: TaskToolDefinitionFace[] = []
   const ctx: HostCtxFace = {
+    ...necessarySeamsStub(),
     emit: () => {},
     tools: {
       register: (definition: TaskToolDefinitionFace) => {

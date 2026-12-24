@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { expertQueryEmitOf } from '../../host/assembly/tool-family.js'
 import type { HostCtxFace } from '../../host/faces.js'
+import { necessarySeamsStub } from '../support/assembly-ctx.js'
 
 const SRC = readFileSync(
   join(
@@ -20,6 +21,7 @@ const SRC = readFileSync(
 describe('expertQueryEmitOf 发射缝现查（ctx.serial 防御绑定，fail-soft 归 undefined）', () => {
   it('ctx.serial 函数面在场 → 返回绑定接收者的发射面（同缝同一性）', () => {
     const ctx = {
+      ...necessarySeamsStub(),
       serial() {
         return undefined
       },
@@ -31,8 +33,8 @@ describe('expertQueryEmitOf 发射缝现查（ctx.serial 防御绑定，fail-sof
   })
 
   it('serial 缺席 / 劣形 → undefined', () => {
-    expect(expertQueryEmitOf({})).toBeUndefined()
-    const malformed: HostCtxFace = {}
+    expect(expertQueryEmitOf(necessarySeamsStub())).toBeUndefined()
+    const malformed: HostCtxFace = necessarySeamsStub()
     Object.assign(malformed, { serial: 'not-a-function' })
     expect(expertQueryEmitOf(malformed)).toBeUndefined()
   })

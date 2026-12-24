@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import taskLoopPlugin from '../../host/index.js'
+import { necessarySeamsStub } from '../support/assembly-ctx.js'
 import type {
   ForgeAssembleContext,
   ForgePromptSection,
@@ -109,6 +110,7 @@ function apply(registry: LoopAwaitingRegistry = createLoopRegistry()): Harness {
   let settingsCount = 0
   let chainHintCount = 0
   const ctx: HostCtxFace = {
+    ...necessarySeamsStub(),
     get(name: string) {
       if (name === 'forgeSettings') settingsCount++
       if (name === 'forgeSchedule') chainHintCount++

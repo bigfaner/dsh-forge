@@ -524,9 +524,6 @@ export function registerToolFamily(
   diag: (line: string, level?: DiagLevel) => void,
 ): { dispose: () => void; driver: LoopDriver } {
   const tools = ctx.tools
-  if (tools === undefined) {
-    throw new Error('ctx.tools 缺席（inject 名单保证在场）——工具族零注册')
-  }
   const register = tools.register.bind(tools)
   // 开链会话锚重捕获接线（两读缝共用：dispatch_task 编排门 + record_impl_checkpoint
   // 会话触点；判据 = 该会话自己的投影显示有开链，单链单锚不覆盖）
@@ -906,8 +903,8 @@ function registerTaskLoopSection(
   _diagEmit: ForgeDiagEmitFace | undefined,
   diag: (line: string, level?: DiagLevel) => void,
 ): () => void {
+  const systemPrompt = ctx.systemPrompt
   try {
-    const systemPrompt = ctx.systemPrompt as SystemPromptSectionFace
     const dispose = systemPrompt.section({
       name: FORGE_TASK_LOOP_SECTION_NAME,
       order: FORGE_TASK_LOOP_SECTION_ORDER,
@@ -939,18 +936,14 @@ function registerTaskLoopSection(
 /**
  * forge:test-discipline 提示段注册（prompt-consolidation——产品能力常驻段，段序表 550）：
  * 主/子同一文本（零条件句零占位符），官方 ctx.systemPrompt.section 正门注册静态文本；
- * 缝缺席/注册抛错 = 零注册 fail-soft + warn 留痕不阻载。
+ * 注册抛错 = 零注册 fail-soft + warn 留痕不阻载。
  * @returns 注销器（未注册时 no-op）——并入插件 disposer。
  */
 function registerTestDisciplineSectionOnCtx(
   ctx: HostCtxFace,
   diag: (line: string, level?: DiagLevel) => void,
 ): () => void {
-  // inject 名单保证在场；缺席环境 undefined 流入注册面按既有 fail-soft 降级（段零注册留痕）
-  return registerTestDisciplineSection(
-    ctx.systemPrompt as SystemPromptSectionFace,
-    diag,
-  )
+  return registerTestDisciplineSection(ctx.systemPrompt, diag)
 }
 
 /** 随包 experts/ 目录解析（源 host/index.ts 深包根 1 级、dist bundle dist/host/index.js 深
@@ -1040,8 +1033,7 @@ function registerForgeScheduleProjectionSeam(
   ctx: HostCtxFace,
   diag: (line: string, level?: DiagLevel) => void,
 ): void {
-  // inject 保证在场——类型面保留可选缺席径（undefined 流入注册闭包按注册失败降级）
-  const sessionProjections = ctx.sessionProjections as SessionProjectionsFace
+  const sessionProjections = ctx.sessionProjections
   void (async () => {
     try {
       const handle = await registerForgeScheduleProjection(sessionProjections)

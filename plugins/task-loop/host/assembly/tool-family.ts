@@ -217,7 +217,7 @@ function unionToolNamesProbeOf(
   ctx: HostCtxFace,
 ): ReturnType<typeof createUnionToolNamesProbe> {
   const toolsSchemasReaderOf = (): ToolsSchemasReader => {
-    const schemas = ctx.tools?.schemas
+    const schemas = ctx.tools.schemas
     return (scope?: Parameters<ToolsSchemasReader>[0]) =>
       schemas?.call(ctx.tools, scope)
   }

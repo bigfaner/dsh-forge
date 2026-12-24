@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { createDispatchTaskTool } from '../../host/tools/dispatch-task.js'
 import { createStopTaskLoopTool } from '../../host/tools/stop-task-loop.js'
-import { agentStubOf } from '../support/assembly-ctx.js'
+import { agentStubOf, necessarySeamsStub } from '../support/assembly-ctx.js'
 import { withSessionIdentity } from '../../host/tools/faces.js'
 import { registerToolFamily } from '../../host/index.js'
 import type { LoopDriver } from '../../host/loop/driver-face.js'
@@ -204,6 +204,7 @@ describe('registerToolFamily（注册缝逐枚注入）', () => {
       checkpoints: {},
     } as TaskLoopAssembly
     const ctx = {
+      ...necessarySeamsStub(),
       tools: {
         register: (definition: TaskToolDefinitionFace) => {
           registered.push(definition)

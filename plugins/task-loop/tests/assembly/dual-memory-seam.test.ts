@@ -25,6 +25,7 @@ import {
 import { assembleTaskLoopServices } from '../../host/assembly/default-assembly.js'
 import { agentStubOf } from '../support/assembly-ctx.js'
 import { assembleTaskLoopToolFamily } from '../../host/assembly/tool-family.js'
+import { necessarySeamsStub } from '../support/assembly-ctx.js'
 import { TASK_LOOP_DIR_ENTRIES } from '../../host/forge-dir-entries.js'
 // 跨插件契约锚（仅测试面——host 代码零跨插件 import）：project 条目正本 + task-loop 条目
 // 合并解析 ≡ 落盘派生（task-loop d.ts 镜像声明的 project.runtime_dir 漂移即红）
@@ -186,6 +187,7 @@ describe('双记忆缝同目录性（prepare deriveTaskStoreDir × containerDirO
     const tasksHome = mkdtempSync(join(tmpdir(), 'task-loop-seam-prep-'))
     const services = assembleTaskLoopServices(config(tasksHome))!
     const ctx = {
+      ...necessarySeamsStub(),
       emit: () => {},
     }
     const family = assembleTaskLoopToolFamily({ services, ctx, diag: () => {} })

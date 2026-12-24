@@ -16,6 +16,7 @@ import {
 } from '../../host/dispatch-core/assemble.js'
 import { createAuditEfficiencyTool } from '../../host/tools/audit-efficiency.js'
 import type { HostCtxFace } from '../../host/faces.js'
+import { necessarySeamsStub } from '../support/assembly-ctx.js'
 import type { TaskToolDefinitionFace } from '../../host/tools/faces.js'
 
 /** 注册面桩（unknown-key-drop.test.ts captureCtx 同形——tools.register 捕获进数组） */
@@ -25,6 +26,7 @@ function captureCtx(): {
 } {
   const registered: TaskToolDefinitionFace[] = []
   const ctx: HostCtxFace = {
+    ...necessarySeamsStub(),
     emit: () => {},
     tools: {
       register: (definition: TaskToolDefinitionFace) => {

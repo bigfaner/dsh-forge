@@ -18,6 +18,7 @@ import {
   type GitPorcelainRunner,
 } from '@dsh-forge/lib-path/project-root'
 import taskLoopPlugin from '../../host/index.js'
+import { necessarySeamsStub } from '../support/assembly-ctx.js'
 import type {
   TaskToolDefinitionFace,
   TaskToolExecFace,
@@ -142,6 +143,7 @@ describe('归拢端到端（真 git 仓装配级——spawnGitPorcelain 真探�
     tempRoots.push(home)
     const registered: TaskToolDefinitionFace[] = []
     const ctx: HostCtxFace = {
+      ...necessarySeamsStub(),
       emit: () => {},
       tools: {
         register: (definition: TaskToolDefinitionFace) => {

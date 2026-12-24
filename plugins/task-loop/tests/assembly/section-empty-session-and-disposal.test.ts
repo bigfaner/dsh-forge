@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import taskLoopPlugin from '../../host/index.js'
+import { necessarySeamsStub } from '../support/assembly-ctx.js'
 import type {
   ForgeAssembleContext,
   ForgePromptSection,
@@ -43,6 +44,7 @@ function apply(ctxServices: InjectServices = {}): Harness {
   const unregisterCounts = new Map<string, number>()
   const registry = createLoopRegistry()
   const ctx: HostCtxFace = {
+    ...necessarySeamsStub(),
     plugin() {},
     emit() {},
     get(name: string) {

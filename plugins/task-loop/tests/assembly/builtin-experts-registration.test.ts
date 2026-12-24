@@ -16,6 +16,7 @@ import {
   type HostEventPayload,
   type HostEventResult,
 } from '../../host/faces.js'
+import { necessarySeamsStub } from '../support/assembly-ctx.js'
 
 const expertsDir = fileURLToPath(new URL('../../experts/', import.meta.url))
 
@@ -30,6 +31,7 @@ function makeBus(opts?: { brokenEmit?: boolean }): {
   const requestTriggers: Array<() => void> = []
   const lines: Array<{ level?: string; line: string }> = []
   const ctx: HostCtxFace = {
+    ...necessarySeamsStub(),
     emit: (event: string, payload: HostEventPayload) => {
       if (opts?.brokenEmit === true) throw new Error('boom')
       if (event === FORGE_EXPERT_ROOT_DECLARED)
@@ -68,7 +70,7 @@ describe('declareBuiltinExpertsRoot（expert-root-declared 声明广播）', () 
   it('ctx.emit 缺席：fail-soft warn 零声明', () => {
     const lines: Array<{ level?: string; line: string }> = []
     expect(() =>
-      declareBuiltinExpertsRoot({}, (line, level) =>
+      declareBuiltinExpertsRoot({ ...necessarySeamsStub() }, (line, level) =>
         lines.push({ level, line }),
       ),
     ).not.toThrow()

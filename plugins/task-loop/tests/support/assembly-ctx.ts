@@ -30,6 +30,35 @@ export type AssemblyInjectCallback = Parameters<
 >[1]
 export type AssemblyCommandsScope = Parameters<AssemblyInjectCallback>[0]
 
+/**
+ * 必要依赖三成员（tools / systemPrompt / sessionProjections——cordis inject 声明保证装配后
+ * 在场）的最小替身：夹具不关心其交互时展开注入；夹具自带同名成员时置于其后覆盖。
+ */
+export function necessarySeamsStub(): Pick<
+  HostCtxFace,
+  'tools' | 'systemPrompt' | 'sessionProjections'
+> {
+  return {
+    tools: {
+      register(): () => void {
+        return () => {}
+      },
+    },
+    systemPrompt: {
+      section(): () => void {
+        return () => {}
+      },
+    },
+    sessionProjections: {
+      register(): PromiseLike<ForgeScheduleProjectionHandle> {
+        return Promise.resolve({
+          stateOf: (): ForgeScheduleState => initForgeScheduleState(),
+        })
+      },
+    },
+  }
+}
+
 export interface AssemblyEmitted {
   readonly event: string
   readonly payload: HostEventPayload

@@ -8,6 +8,7 @@ import type { ToolArgValue, ToolArgsRecord } from '../../../host/tools/args.js'
 import { createAuditEfficiencyTool } from '../../../host/tools/audit-efficiency.js'
 import type { TaskToolDefinitionFace } from '../../../host/tools/faces.js'
 import type { HostCtxFace, HostEventResult } from '../../../host/faces.js'
+import { necessarySeamsStub } from '../../support/assembly-ctx.js'
 import { createTasksHarness } from '../../domain-tasks/harness.js'
 import {
   seedLink,
@@ -27,6 +28,7 @@ export function seamAbsentCtx(): HostCtxFace & {
 } {
   const injectCalls: string[][] = []
   const ctx: HostCtxFace = {
+    ...necessarySeamsStub(),
     inject(
       deps: readonly string[],
       _cb: (scope: never) => void,

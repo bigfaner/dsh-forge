@@ -28,6 +28,7 @@ import {
   type TaskGraphDto,
 } from '../../host/assembly/typert-remotes.js'
 import type { HostCtxFace, HostEventResult } from '../../host/faces.js'
+import { necessarySeamsStub } from '../support/assembly-ctx.js'
 import type { Envelope } from '@dsh-forge/lib-util/result'
 import type { SuspendedPayload } from '../../host/loop/registry.js'
 import {
@@ -473,6 +474,7 @@ function captureRoot(): {
 } {
   const mounted: { name: string; scope: Context }[] = []
   const face: HostCtxFace = {
+    ...necessarySeamsStub(),
     plugin(options: { name: string; apply: (scope: Context) => void }) {
       const scope = new Context()
       mounted.push({ name: options.name, scope })
@@ -507,6 +509,7 @@ describe('registerForgeTasksRemote（根 ctx plugin 装配）', () => {
   it('根 ctx 取法走符号键（Symbol.for("cordis.root")）——ctx 属性取根在 cordis 1.1.0 inject 门控下抛错（bug 2801eeeb 同族复发，eefcedd8 先例同型）', () => {
     const mounted: { name: string; scope: Context }[] = []
     const rootFace: HostCtxFace = {
+      ...necessarySeamsStub(),
       plugin(options: { name: string; apply: (scope: Context) => void }) {
         const scope = new Context()
         mounted.push({ name: options.name, scope })
@@ -515,7 +518,7 @@ describe('registerForgeTasksRemote（根 ctx plugin 装配）', () => {
       },
     }
     // 子 ctx 形入参：plugin 只在根 ctx 符号键指向的 rootFace 上（属性取法拿不到 → 红基线）
-    const face: HostCtxFace = {}
+    const face: HostCtxFace = necessarySeamsStub()
     Object.assign(face, { [Symbol.for('cordis.root')]: rootFace })
     const result = registerForgeTasksRemote(face, {
       tasks: () => ({}) as TasksServiceFace,
@@ -526,7 +529,7 @@ describe('registerForgeTasksRemote（根 ctx plugin 装配）', () => {
 
   it('ctx.plugin 缺席（非 cordis 宿主）→ assembly 降级 + 诊断留痕', () => {
     const diag = vi.fn()
-    const result = registerForgeTasksRemote({}, { diag })
+    const result = registerForgeTasksRemote(necessarySeamsStub(), { diag })
     expect(result.registered).toEqual([])
     expect(result.degraded).toEqual(['assembly'])
     expect(diag).toHaveBeenCalledWith(
@@ -557,6 +560,7 @@ describe('registerForgeTasksRemote（根 ctx plugin 装配）', () => {
     const pluginCalls: string[] = []
     const appliedScopes: Context[] = []
     const face: HostCtxFace = {
+      ...necessarySeamsStub(),
       plugin(options: { name: string; apply: (scope: Context) => void }) {
         pluginCalls.push(options.name)
         const scope = new Context()

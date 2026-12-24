@@ -35,6 +35,7 @@ import type {
   HostEventResult,
 } from '../../host/faces.js'
 import taskLoopPlugin from '../../host/index.js'
+import { necessarySeamsStub } from '../support/assembly-ctx.js'
 import { taskLogsDirOf } from '../../host/domain/tasks/task-logs-dir.js'
 import { renderWorkerContext } from '../../host/domain/tasks/worker-context.js'
 // 跨插件契约锚（仅测试面——host 代码零跨插件 import）：spec 声明正本充当宿主声明面替身
@@ -242,6 +243,7 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
     >()
     const emitted: { event: string; payload: HostEventPayload }[] = []
     const ctx: HostCtxFace = {
+      ...necessarySeamsStub(),
       on: (
         event: string,
         handler: (payload: HostEventPayload) => HostEventResult,

@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { loadOwnerPeerCtor, selfProbeOf } from '../../host/index.js'
-import { hostFaceOf } from '../support/assembly-ctx.js'
+import { hostFaceOf, necessarySeamsStub } from '../support/assembly-ctx.js'
 
 interface ProbeRequest {
   namespace: string
@@ -47,7 +47,10 @@ describe('selfProbeOf（owner Peer 直探缝）', () => {
     }
     const rootCtx: Context = new Context()
     rootCtx.provide('typertGateway', new GatewayStub())
-    const probe = selfProbeOf({ [Symbol.for('cordis.root')]: rootCtx })!
+    const probe = selfProbeOf({
+      ...necessarySeamsStub(),
+      [Symbol.for('cordis.root')]: rootCtx,
+    })!
     await expect(
       probe('forgeTasks', 'list', { projectId: '' }),
     ).resolves.toEqual({ ok: true, request: expect.anything() })

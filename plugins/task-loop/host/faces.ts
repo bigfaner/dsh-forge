@@ -420,13 +420,14 @@ export interface HostCtxFace {
       readonly commands?: Pick<CommandRuntime, 'register'>
     }) => void,
   ): HostEventResult
-  readonly tools?: {
+  // 必要依赖三成员（cordis inject 声明保证装配后在场——无缺席径；可降级成员保持可选）
+  readonly tools: {
     register(definition: TaskToolDefinitionFace): () => void
     schemas?: ToolsSchemasReader
   }
   readonly agentPresets?: AgentPresetsFace
-  readonly systemPrompt?: SystemPromptSectionFace
-  readonly sessionProjections?: SessionProjectionsFace
+  readonly systemPrompt: SystemPromptSectionFace
+  readonly sessionProjections: SessionProjectionsFace
   readonly forgeBugs?: BugsFaceCandidate
   plugin?(options: {
     name: string

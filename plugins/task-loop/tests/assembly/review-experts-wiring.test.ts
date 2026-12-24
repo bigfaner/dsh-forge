@@ -14,6 +14,7 @@ import {
 import type { HostCtxFace } from '../../host/faces.js'
 import { LOOP_REVIEW_EXPERT_KEYS } from '../../host/loop/injection.js'
 import { reviewExpertsPresent } from '../../host/assembly/tool-family.js'
+import { necessarySeamsStub } from '../support/assembly-ctx.js'
 
 const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -31,16 +32,20 @@ function listQueryEmit(
 
 describe('reviewExpertsPresent 行为锚（三评审键清单查询探测）', () => {
   it('发射缝缺席 / 清单查询无应答（池未装载）= false', async () => {
-    expect(await reviewExpertsPresent({})).toBe(false)
+    expect(await reviewExpertsPresent(necessarySeamsStub())).toBe(false)
     const { emit } = listQueryEmit(undefined)
-    expect(await reviewExpertsPresent({ serial: emit })).toBe(false)
+    expect(
+      await reviewExpertsPresent({ ...necessarySeamsStub(), serial: emit }),
+    ).toBe(false)
   })
 
   it('三评审键齐备 = true（检测集 = LOOP_REVIEW_EXPERT_KEYS）', async () => {
     const { emit } = listQueryEmit(
       LOOP_REVIEW_EXPERT_KEYS.map((key) => ({ key, title: key })),
     )
-    expect(await reviewExpertsPresent({ serial: emit })).toBe(true)
+    expect(
+      await reviewExpertsPresent({ ...necessarySeamsStub(), serial: emit }),
+    ).toBe(true)
   })
 
   it('任一评审键缺席 = false', async () => {
@@ -48,7 +53,7 @@ describe('reviewExpertsPresent 行为锚（三评审键清单查询探测）', (
       const rest = LOOP_REVIEW_EXPERT_KEYS.filter((k) => k !== missing)
       const { emit } = listQueryEmit(rest.map((key) => ({ key, title: key })))
       expect(
-        await reviewExpertsPresent({ serial: emit }),
+        await reviewExpertsPresent({ ...necessarySeamsStub(), serial: emit }),
         `${missing} 缺席`,
       ).toBe(false)
     }
@@ -58,6 +63,7 @@ describe('reviewExpertsPresent 行为锚（三评审键清单查询探测）', (
     let rows: readonly { key: string; title: string }[] | undefined =
       LOOP_REVIEW_EXPERT_KEYS.map((key) => ({ key, title: key }))
     const ctx: HostCtxFace = {
+      ...necessarySeamsStub(),
       serial: (_event: string) => rows,
     }
     expect(await reviewExpertsPresent(ctx)).toBe(true)

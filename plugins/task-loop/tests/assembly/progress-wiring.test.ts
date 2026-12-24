@@ -13,6 +13,7 @@ import { assembleTaskLoopServices } from '../../host/assembly/default-assembly.j
 import { assembleTaskLoopToolFamily } from '../../host/assembly/tool-family.js'
 import type { ForgeProgressEventData } from '@dsh-forge/lib-api/plugin-events'
 import type { HostCtxFace } from '../../host/faces.js'
+import { necessarySeamsStub } from '../support/assembly-ctx.js'
 import type { HostEventPayload } from '../../host/faces.js'
 import type { LoopDriverDeps } from '../../host/loop/driver.js'
 import type { SessionId } from '@deepseek-ai/dsh-session'
@@ -56,6 +57,7 @@ afterEach(() => {
 /** 有 agents 注册表的 ctx（类型化 ctx.get('agents') 现查正门——adaptSessionProgressAppend 的唯一输入） */
 function ctxWithAgents(agents: ProgressAgentsStub): HostCtxFace {
   return {
+    ...necessarySeamsStub(),
     emit: () => {},
     get: (name: string) => (name === 'agents' ? agents : undefined),
   }
@@ -145,6 +147,7 @@ describe('循环进度 append 面生产装配（bug 92069965——装配漏接�
     const family = assembleTaskLoopToolFamily({
       services,
       ctx: {
+        ...necessarySeamsStub(),
         emit: (_event: string, payload: HostEventPayload) => {
           if (_event === DIAG_EVENT) diags.push(payload as DiagEventPayload)
         },
@@ -192,6 +195,7 @@ describe('循环进度 append 面生产装配（bug 92069965——装配漏接�
     }
     let agentsArrived = false
     const ctx: HostCtxFace = {
+      ...necessarySeamsStub(),
       emit: () => {},
       get: (name: string) =>
         name === 'agents' && agentsArrived ? lateAgents : undefined,

@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { assembleTaskLoopServices } from '../../host/assembly/default-assembly.js'
 import { assembleTaskLoopToolFamily } from '../../host/assembly/tool-family.js'
+import { necessarySeamsStub } from '../support/assembly-ctx.js'
 import {
   settleWorkerRun,
   type CommitLandingVerifier,
@@ -57,6 +58,7 @@ function setup() {
       projectKey === PROJECT_KEY ? checkoutRoot : '',
   })!
   const ctx: HostCtxFace = {
+    ...necessarySeamsStub(),
     emit: () => {},
   }
   const family = assembleTaskLoopToolFamily({ services, ctx, diag: () => {} })

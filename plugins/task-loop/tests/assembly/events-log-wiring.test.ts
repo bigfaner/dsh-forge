@@ -11,6 +11,7 @@ import { deriveDirName } from '@dsh-forge/lib-path'
 import { assembleTaskLoopServices } from '../../host/assembly/default-assembly.js'
 import { agentStubOf } from '../support/assembly-ctx.js'
 import { assembleTaskLoopToolFamily } from '../../host/assembly/tool-family.js'
+import { necessarySeamsStub } from '../support/assembly-ctx.js'
 import {
   forgeLogFileOf,
   readForgeEventLog,
@@ -79,6 +80,7 @@ describe('工具族 execute prepare 缝（会话 cwd → 容器目录记忆）',
     const tasksHome = tempRoot()
     const services = assembleTaskLoopServices(config({ tasksHome }))!
     const ctx = {
+      ...necessarySeamsStub(),
       emit: () => {},
     }
     const family = assembleTaskLoopToolFamily({ services, ctx, diag: () => {} })
@@ -97,6 +99,7 @@ describe('工具族 execute prepare 缝（会话 cwd → 容器目录记忆）',
   it('forgeEvents 缺席：工具族零 prepare 包装（行为零变化）', async () => {
     const services = assembleTaskLoopServices(config())!
     const ctx = {
+      ...necessarySeamsStub(),
       emit: () => {},
     }
     const family = assembleTaskLoopToolFamily({ services, ctx, diag: () => {} })

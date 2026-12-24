@@ -17,6 +17,7 @@ import {
   type TaskLoopAssembly,
 } from '../../host/assembly/default-assembly.js'
 import { assembleTaskLoopToolFamily } from '../../host/assembly/tool-family.js'
+import { necessarySeamsStub } from '../support/assembly-ctx.js'
 import type { RunDagTasksDeps } from '../../host/commands/run-dag-tasks.js'
 import type { LoopDriver } from '../../host/loop/driver-face.js'
 
@@ -60,6 +61,7 @@ function stubCtx(
   ctxGet: (name: string) => HostEventResult = () => undefined,
 ): HostCtxFace {
   return {
+    ...necessarySeamsStub(),
     emit: captureEmit(payloads),
     get: ctxGet,
     inject(_deps, cb) {
@@ -165,7 +167,10 @@ describe('tool-family 单装 agents 现查缺席诊断留痕（依赖声明清�
 
   it('agents 注册表缺席：恰一条 warn，event=task-loop-agents 非空（叙述/进度同一读点单发）', () => {
     const payloads: DiagEventPayload[] = []
-    const family = assemble({ emit: captureEmit(payloads) })
+    const family = assemble({
+      ...necessarySeamsStub(),
+      emit: captureEmit(payloads),
+    })
     try {
       const only = singleWarnOf(payloads, 'task-loop-agents')
       expect(only.event.length).toBeGreaterThan(0)
@@ -178,6 +183,7 @@ describe('tool-family 单装 agents 现查缺席诊断留痕（依赖声明清�
   it('agents 注册表在场：零 task-loop-agents warn（留痕只归缺席径）', () => {
     const payloads: DiagEventPayload[] = []
     const family = assemble({
+      ...necessarySeamsStub(),
       emit: captureEmit(payloads),
       get: (name: string) =>
         name === 'agents' ? { get: () => undefined } : undefined,

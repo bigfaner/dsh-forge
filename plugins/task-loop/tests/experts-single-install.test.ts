@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { FORGE_EXPERT_ROOT_DECLARED } from '@dsh-forge/lib-api/plugin-events'
 import { declareBuiltinExpertsRoot } from '../host/index.js'
 import { FORGE_PACKAGE_NAME, resolveWorkerProfile } from '../host/faces.js'
+import { necessarySeamsStub } from './support/assembly-ctx.js'
 import type {
   ForgeDiagEmitFace,
   HostEventPayload,
@@ -50,6 +51,7 @@ describe('单装降级门：plugin 层 root 直读（registerRoot 缺席时直�
     const declarations: { dir: string; pluginName: string }[] = []
     declareBuiltinExpertsRoot(
       {
+        ...necessarySeamsStub(),
         emit: (event: string, payload: HostEventPayload): HostEventResult => {
           if (event === FORGE_EXPERT_ROOT_DECLARED)
             declarations.push(payload as { dir: string; pluginName: string })
@@ -68,7 +70,7 @@ describe('单装降级门：plugin 层 root 直读（registerRoot 缺席时直�
   it('emit 缝缺席：fail-soft warn 留痕不抛、零声明', () => {
     const lines: string[] = []
     expect(() =>
-      declareBuiltinExpertsRoot({}, (line, level) => {
+      declareBuiltinExpertsRoot(necessarySeamsStub(), (line, level) => {
         lines.push(`${level}:${line}`)
       }),
     ).not.toThrow()

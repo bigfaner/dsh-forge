@@ -6,11 +6,13 @@ import { describe, expect, it } from 'vitest'
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { settingsReadFaceOf } from '../../host/index.js'
 import type { HostCtxFace } from '../../host/faces.js'
+import { necessarySeamsStub } from '../support/assembly-ctx.js'
 
 describe('forgeSettings 缺席诊断留痕（依赖声明清账——可降级依赖缺席补 warn）', () => {
   it('替身 ctx 下连调 settings.get() 三次：诊断面恰一条 warn 且 event 非空（实例闭包去重）', async () => {
     const payloads: DiagEventPayload[] = []
     const ctx: HostCtxFace = {
+      ...necessarySeamsStub(),
       emit(_event: string, payload: DiagEventPayload) {
         payloads.push(payload)
       },
@@ -35,6 +37,7 @@ describe('forgeSettings 缺席诊断留痕（依赖声明清账——可降级�
   it('不同实例各计各的去重——新实例再次缺席仍发一条新 warn', async () => {
     const warns: DiagEventPayload[] = []
     const ctx: HostCtxFace = {
+      ...necessarySeamsStub(),
       emit(_event: string, payload: DiagEventPayload) {
         if (payload.level === 'warn') warns.push(payload)
       },
