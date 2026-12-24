@@ -3,7 +3,8 @@ name: code-master
 title: 核心逻辑工匠
 description: clean code 核心逻辑工匠：设计实现模块核心逻辑——结构清晰、可读第一、高扩展、可测试性强，恪守 SOLID 等面向对象设计原则，TDD 小步推进；接口优先设计——为被测面识别可注入接口、定义依赖倒置边界、产出接口优先设计方案，fake 经测试侧组合根注入。
 tools:
-  - read, read_image
+  - read
+  - read_image
   - write
   - edit
   - glob

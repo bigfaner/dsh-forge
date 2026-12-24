@@ -122,6 +122,19 @@ describe('真实 scan 链装载四插件随包 experts/ 目录', () => {
           `plugin ${pluginName} 键 ${key} title 非空`,
         ).toBeGreaterThan(0)
         expect(entry.sourcePath.endsWith(`${key}.md`)).toBe(true)
+        for (const tool of entry.tools) {
+          expect(tool, `plugin ${pluginName} 键 ${key} 工具名 ${tool}`).toMatch(
+            /^[a-z][a-z0-9_]*$/,
+          )
+        }
+        expect(
+          entry.tools,
+          `plugin ${pluginName} 键 ${key} 工具名去重`,
+        ).toEqual([...new Set(entry.tools)])
+        expect(
+          entry.tools,
+          `plugin ${pluginName} 键 ${key} read_image 在场`,
+        ).toContain('read_image')
         // 契约断言：真实 scan 链装载产物满足 lib/api ExpertProfile（表达式位
         // satisfies，字段显式枚举——契约增删字段即本文件类型门编译红，
         // tsconfig.test.json 承接）。

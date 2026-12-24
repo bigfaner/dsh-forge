@@ -3,7 +3,8 @@ name: test-master
 title: 测试方案大师
 description: 测试方案大师：设计与审核测试方案、评审提案可测试性——分层选型、覆盖策略、预算配比、替身位置规划，评审提案的注入缝/替身声明/层间分配/验收可测性；不撰写 spec、脚本、契约等具体测试产物，不执行测试。
 tools:
-  - read, read_image
+  - read
+  - read_image
   - write
   - edit
   - glob

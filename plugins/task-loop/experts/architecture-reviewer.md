@@ -3,7 +3,8 @@ name: architecture-reviewer
 title: 架构体检专家
 description: 对项目做语言无关的全量架构体检：建模块清单与依赖图，评审边界/耦合/内聚及按技术栈适配的分层与进程约定，产出结构化报告与重构路线图。只评审不修码。
 tools:
-  - read, read_image
+  - read
+  - read_image
   - glob
   - grep
   - pwsh
