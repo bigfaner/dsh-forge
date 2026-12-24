@@ -143,7 +143,7 @@ function fakeDb(): BugProjectIdDbFace {
 
 /** 捕获式注册 ctx（register + get 双子面——get 供 forge-paths 同名守卫现查） */
 function captureCtx(): {
-  ctx: { readonly tools?: ToolsSeamFace | undefined }
+  ctx: { readonly tools: ToolsSeamFace }
   registered: ToolDefinition[]
 } {
   const registered: ToolDefinition[] = []

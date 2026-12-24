@@ -416,20 +416,8 @@ export function createForgeResolvePathTool(
 // ── 官方 tools 缝注册（装配期同名守卫——先在者胜；未知键丢弃包装逐员套用） ──
 
 interface ToolsSeamFace {
-  register?(definition: ToolDefinition): () => void
+  register(definition: ToolDefinition): () => void
   get?(name: string): ToolDefinition | undefined
-}
-
-/** 官方 tools 缝防御读取（register + get 两子面——get 承担同名守卫现查；inject 门由 index.ts "tools" 声明承担） */
-function toolsFaceOf(ctx: {
-  readonly tools?: ToolsSeamFace | undefined
-}): ToolsSeamFace | undefined {
-  try {
-    const face = ctx.tools
-    return face !== null && typeof face === 'object' ? face : undefined
-  } catch {
-    return undefined
-  }
 }
 
 /** 双工具注册句柄（dispose = 卸载全撤回；refresh = 目录键声明变化后重注册，见下） */
@@ -447,30 +435,20 @@ function destinationsSignatureOf(face: ForgePathsToolFace): string {
   return describeDestinations(face.declarations())
 }
 
-/** 双工具注册（官方 tools 缝——apply 期注册、unmount 撤回；零注册降级 = no-op 句柄）。
+/** 双工具注册（官方 tools 缝——apply 期注册、unmount 撤回）。
  *  逐员套未知键丢弃包装（register.ts withUnknownKeyDrop 单源——含未知键调用不拒绝）。
  *  同名守卫：逐工具现查 tools 面已存同名定义（tools.get）——先在者胜，本插件跳过并
  *  diag warn（不缓存——每次装配注册期现求值，跨插件服务在场性消费点现查口径）。 */
 export function registerForgePathsTools(
-  ctx: { readonly tools?: ToolsSeamFace | undefined },
+  ctx: { readonly tools: ToolsSeamFace },
   deps: {
     readonly face: ForgePathsToolFace
     readonly resolveProjectId: BugProjectIdResolver
   },
   diag: (line: string, level?: 'info' | 'warn' | 'error') => void,
 ): ForgePathsToolsHandle {
-  const toolsFace = toolsFaceOf(ctx)
-  const register =
-    typeof toolsFace?.register === 'function'
-      ? toolsFace.register.bind(toolsFace)
-      : undefined
-  if (register === undefined) {
-    diag(
-      '[project] ctx.tools.register 缺席（官方 tools 缝缺失）——forge_dirs/forge_resolve_path 零注册（目录查询面对本宿主不可达，降级不阻载）',
-      'warn',
-    )
-    return { dispose: () => {}, refresh: () => false }
-  }
+  const toolsFace = ctx.tools
+  const register = toolsFace.register.bind(toolsFace)
   /** 本插件持有的注销器（按工具名——refresh 先撤旧再注册新，同名守卫对自有定义放行） */
   let owned = new Map<string, () => void>()
   const withdraw = (): void => {
@@ -495,7 +473,7 @@ export function registerForgePathsTools(
         // 同名守卫现查（先在者胜——官方宿主可能已有同名注册，跳过不覆盖）
         let existing: ToolDefinition | undefined
         try {
-          existing = toolsFace?.get?.(definition.name)
+          existing = toolsFace.get?.(definition.name)
         } catch {
           existing = undefined
         }

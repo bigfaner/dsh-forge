@@ -1,9 +1,9 @@
 // forge_dirs/forge_resolve_path 双工具单测（forge-dirs-unification §2.3——输出完全由注册表条目派生）：
 //   ① 受控面 typed 拒绝四支（未知 dirKey / 未知 dest / 缺参 / 参数不合法）；
 //   ② 无参条目查询（缺省全量 + 单 key 解析——逐条取条目 resolve 与 description）；  ③ 声明合并第三方键经 forge_dirs 全量可见（与内置键不双列）；
-//   ④ 装配期同名守卫（现查 tools 面已存同名定义即跳过 + diag warn 先在者胜）；  ⑤ 缝缺席降级（register 缺席 = 零注册 warn no-op disposer）；
-//   ⑥ createForgePathsToolFace 装配闭包：reflectOf 惰性现查不缓存 + onDeclareDiag 桥接；
-//   ⑦ defineTool 前置校验（已声明键形状违规——ToolArgsError 拒、执行体未触达）。
+//   ④ 装配期同名守卫（现查 tools 面已存同名定义即跳过 + diag warn 先在者胜）；
+//   ⑤ createForgePathsToolFace 装配闭包：reflectOf 惰性现查不缓存 + onDeclareDiag 桥接；
+//   ⑥ defineTool 前置校验（已声明键形状违规——ToolArgsError 拒、执行体未触达）。
 import { describe, expect, it, vi } from 'vitest'
 import { textOf, toolRunCtx } from '../../tests/support/agent-session.js'
 import { ToolArgsError, type ToolDefinition } from '@deepseek-ai/dsh-tools'
@@ -559,22 +559,6 @@ describe('注册缝（官方 tools 缝——同名守卫先在者胜）', () => 
       'warn',
     )
     handle.dispose()
-  })
-
-  it('register 缝缺席 = 零注册 + warn 留痕（no-op 句柄调用方零分支）', () => {
-    const diag = vi.fn()
-    const handle = registerForgePathsTools(
-      {},
-      { face: faceOf(), resolveProjectId: RESOLVER },
-      diag,
-    )
-    expect(handle.dispose).toBeTypeOf('function')
-    expect(() => handle.dispose()).not.toThrow()
-    expect(handle.refresh()).toBe(false)
-    expect(diag).toHaveBeenCalledWith(
-      expect.stringContaining('ctx.tools.register 缺席'),
-      'warn',
-    )
   })
 
   it('注册缝未知键丢弃：含未知键的调用不被拒绝，声明键照常生效（含未知键的入参经注册链剥键后达执行体）', async () => {

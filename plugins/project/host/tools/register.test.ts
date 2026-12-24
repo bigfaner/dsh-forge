@@ -1,8 +1,8 @@
 // register.ts 单测（bug 工具族注册缝——评审 B P1-b 覆盖真空补齐 + 审计  归拢键修口，
 // 与 forge-paths.test 同族对称）：① createBugProjectIdResolver 两腿解析（projectKeyOf
 // 派生——worktree cwd 归拢主根键 / main 行 normalizeFsPath 归一匹配——零 core 退路
-// ；全链 miss = undefined）；② registerBugTools 的 ctx.tools.register 缺席 → warn +
-// no-op 降级（在场地假 → 五员注册 + unmount 全撤回 + 单员异常隔离）。
+// ；全链 miss = undefined）；② registerBugTools（tools 缝硬声明必要依赖——在场地假
+// → 五员注册 + unmount 全撤回 + 单员异常隔离）。
 // 替身纪律：替身落 DomainDb repos 端口缝（测试侧组合根构造——零生产口）。
 import { describe, expect, it, vi } from 'vitest'
 import { toolRunCtx } from '../../tests/support/agent-session.js'
@@ -292,20 +292,6 @@ describe('withUnknownKeyDrop（注册缝未知键丢弃——bug 五员与 forge
 })
 
 describe('registerBugTools（官方 tools 缝注册）', () => {
-  it('register 缝缺席 = 零注册 + warn 留痕（no-op disposer——调用方零分支）', () => {
-    const diag = vi.fn()
-    const handle = registerBugTools(
-      {},
-      { db: undefined, bugs: () => undefined },
-      diag,
-    )
-    expect(() => handle.dispose()).not.toThrow()
-    expect(diag).toHaveBeenCalledWith(
-      expect.stringContaining('ctx.tools.register 缺席'),
-      'warn',
-    )
-  })
-
   it('tools 面在场 → bug 五员经 ctx.tools.register 注册 + unmount 全撤回', () => {
     const registered: string[] = []
     const ctx = {

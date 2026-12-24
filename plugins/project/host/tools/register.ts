@@ -1,7 +1,7 @@
 // bug 工具族注册缝（工具面挂载——官方 ctx.tools.register 正门，
 // task-loop registerToolFamily 同配方）：cwd → projectId 解析器装配 + 四员逐枚注册 +
-// unmount 全撤回。缝缺席/劣形 = 工具面零注册 + warn 留痕（降级诚实不阻载——bug 写径
-// 对本宿主不可达的根因即缝缺席，非静默失联）。
+// unmount 全撤回。tools 为硬声明必要依赖（inject 声明，装配后在场所）；注册期单员抛错
+// error 留痕不外抛。
 import { normalizeFsPath, resolveProjectKey } from '@dsh-forge/lib-path'
 import {
   spawnGitWorktreePorcelain,
@@ -28,21 +28,8 @@ export interface BugProjectIdDbFace {
 }
 
 export interface ToolsSeamFace {
-  register?(definition: ToolDefinition): () => void
+  register(definition: ToolDefinition): () => void
   get?(name: string): ToolDefinition | undefined
-}
-
-/** 官方 tools 缝防御读取（cordis inject 门：属性访问未被 inject 声明即抛——try/catch
- *  fail-soft 归 undefined；inject 名单由 index.ts 显式声明 "tools" 承担门内可达） */
-function toolsFaceOf(ctx: {
-  readonly tools?: ToolsSeamFace | undefined
-}): ToolsSeamFace | undefined {
-  try {
-    const face = ctx.tools
-    return face !== null && typeof face === 'object' ? face : undefined
-  } catch {
-    return undefined
-  }
 }
 
 /**
@@ -125,28 +112,17 @@ export function withUnknownKeyDrop<D extends ToolDefinition>(definition: D): D {
 
 /**
  * bug 工具族注册（官方 tools 缝——apply 期注册、unmount 撤回）。
- * 返回 disposer（零注册降级 = no-op disposer——调用方零分支）。
+ * 返回 disposer。
  */
 export function registerBugTools(
-  ctx: { readonly tools?: ToolsSeamFace | undefined },
+  ctx: { readonly tools: ToolsSeamFace },
   deps: {
     readonly db: BugProjectIdDbFace | undefined
     readonly bugs: () => BugToolsServiceFace | undefined
   },
   diag: (line: string, level?: 'info' | 'warn' | 'error') => void,
 ): { dispose: () => void } {
-  const toolsFace = toolsFaceOf(ctx)
-  const register =
-    typeof toolsFace?.register === 'function'
-      ? toolsFace.register.bind(toolsFace)
-      : undefined
-  if (register === undefined) {
-    diag(
-      '[project] ctx.tools.register 缺席（官方 tools 缝缺失）——bug 工具面零注册（fix-bug 写径对本宿主不可达，降级不阻载）',
-      'warn',
-    )
-    return { dispose: () => {} }
-  }
+  const register = ctx.tools.register.bind(ctx.tools)
   const toolDeps: BugToolsDeps = {
     bugs: deps.bugs,
     resolveProjectId: createBugProjectIdResolver({ db: deps.db, diag }),
