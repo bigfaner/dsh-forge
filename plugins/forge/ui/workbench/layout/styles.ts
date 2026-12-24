@@ -73,7 +73,7 @@ export const WORKBENCH_LAYOUT_CSS = `
 .dswf-wb[data-dswf-collapsed] .dswf-wb-toolbar > *:not(.dswf-wb-new-session):not(.dswf-wb-collapse-toggle):not(:has(.dswf-wb-collapse-toggle)) { display: none; }
 .dswf-wb[data-dswf-collapsed] .dswf-wb-collapse-toggle { margin-left: 0; align-self: center; justify-self: center; }
 /* 收起态「新会话」胶囊：对齐官方侧栏新会话钮观感（描边胶囊 + 图标 + 文字；dsw-raw 官方 Tag 胶囊刻度同值） */
-.dswf-wb[data-dswf-collapsed] .dswf-wb-new-session { width: auto; height: ${T.row34}; padding: 0 10px; gap: 5px; border: ${STROKE} var(--dsw-alias-border-l2); border-radius: ${T.md}; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: var(--dsw-font-xs-13); white-space: nowrap; }
+.dswf-wb[data-dswf-collapsed] .dswf-wb-new-session { width: auto; height: ${T.row34}; padding: 0 10px; gap: 5px; border: ${STROKE} var(--dsw-alias-border-l2); border-radius: ${T.md}; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: var(--dsw-font-xs-13); white-space: nowrap; } /* dsw-raw 官方侧栏新会话钮内距 10px 与图文间距 5px（注见上） */
 /* 宿主业务侧栏收成窄槽：官方标准分栏 .dshWbBusiness 宽由 --workbench-business-width 定且无收起接口——
    经 :has 命中本框架收起态收窄、去边框去内距（无可见竖条，仅浮钮占位；类名为官方 dsh-desktop-workbenches client 既有刻度，dsw-raw）；
    ≤640px 官方转纵向分栏，窄槽不收宽 */
