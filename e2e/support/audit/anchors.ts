@@ -41,8 +41,49 @@ const SKILL_REF_SCAN_DIRS = [
   'plugins/forge/experts',
 ] as const
 
-/** frontmatter skills 标签行提取（档案 .md 头部 `---` 块内 `skills: [a, b]` 形） */
-const SKILL_TAG_LINE_RE = /^skills:\s*\[([^\]]*)\]\s*$/
+const splitTagEntries = (inner: string): string[] =>
+  inner
+    .split(',')
+    .map((raw) => raw.trim().replace(/^['"]|['"]$/g, ''))
+    .filter((e) => e !== '')
+
+/**
+ * frontmatter skills 标签条目提取——三种写法同一解析：行内数组 `skills: [a, b]`、
+ * 下一行数组、`- a` 列表。漏认一种写法 = 该档案的悬空引用整体逃过审计。
+ */
+export function skillTagEntries(
+  src: string,
+): { line: number; entries: string[] }[] {
+  const lines = src.split('\n')
+  const out: { line: number; entries: string[] }[] = []
+  for (const [idx, line] of lines.entries()) {
+    const key = line.match(/^skills:\s*(.*)$/)
+    if (key === null) continue
+    const rest = key[1]!.trim()
+    const inline = rest.match(/^\[(.*)\]$/)
+    if (inline !== null) {
+      out.push({ line: idx + 1, entries: splitTagEntries(inline[1]!) })
+      continue
+    }
+    if (rest !== '') {
+      out.push({ line: idx + 1, entries: splitTagEntries(rest) })
+      continue
+    }
+    const next = (lines[idx + 1] ?? '').match(/^\s*\[(.*)\]\s*$/)
+    if (next !== null) {
+      out.push({ line: idx + 1, entries: splitTagEntries(next[1]!) })
+      continue
+    }
+    const items: string[] = []
+    for (let j = idx + 1; j < lines.length; j++) {
+      const item = lines[j]!.match(/^\s+-\s*(.+?)\s*$/)
+      if (item === null) break
+      items.push(item[1]!.replace(/^['"]|['"]$/g, ''))
+    }
+    out.push({ line: idx + 1, entries: items })
+  }
+  return out
+}
 
 /** 档案域技能条目两形态：kebab-case 技能名 → 挂载集解析；含 `/` 或 `.md` 结尾 → 仓内文档在场 */
 const isSkillName = (s: string): boolean => /^[a-z0-9][a-z0-9-]*$/.test(s)
@@ -96,27 +137,24 @@ export function auditSkillReferencesResolved(
       if (src === null) continue
       const rel = `${dir}/${relative(join(root, dir), abs).split('\\').join('/')}`
       const lines = src.split('\n')
-      for (const [idx, line] of lines.entries()) {
-        // ① frontmatter skills 标签（`---` 块内 skills: [...] 行）
-        const tag = line.match(SKILL_TAG_LINE_RE)
-        if (tag !== null) {
-          for (const raw of tag[1]!.split(',')) {
-            const entry = raw.trim().replace(/^['"]|['"]$/g, '')
-            if (entry === '') continue
-            if (isSkillName(entry)) {
-              checkSkillName(rel, idx + 1, 'skills 标签', entry)
-            } else if (!pathExists(join(root, entry))) {
-              refCount++
-              findings.push({
-                anchor,
-                detail: `${rel}:${idx + 1} skills 标签引用 ${entry} 不在仓内（文档路径悬空）——技能悬空引用残留`,
-              })
-            } else {
-              refCount++
-            }
+      // ① frontmatter skills 标签（三种写法同一解析，行号 = skills 键所在行）
+      for (const tag of skillTagEntries(src)) {
+        for (const entry of tag.entries) {
+          if (isSkillName(entry)) {
+            checkSkillName(rel, tag.line, 'skills 标签', entry)
+          } else if (!pathExists(join(root, entry))) {
+            refCount++
+            findings.push({
+              anchor,
+              detail: `${rel}:${tag.line} skills 标签引用 ${entry} 不在仓内（文档路径悬空）——技能悬空引用残留`,
+            })
+          } else {
+            refCount++
           }
         }
-        // ② 正文裸名「X 技能」指引
+      }
+      // ② 正文裸名「X 技能」指引
+      for (const [idx, line] of lines.entries()) {
         for (const m of line.matchAll(/([a-z0-9][a-z0-9-]*) 技能/g)) {
           checkSkillName(rel, idx + 1, '正文', m[1]!)
         }

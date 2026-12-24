@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   auditSkillReferencesResolved,
   runAllSourceAuditAnchors,
+  skillTagEntries,
 } from './anchors.js'
 import { stripSourceComments } from './source-scan.js'
 
@@ -109,8 +110,50 @@ describe('5.3 审计锚②：规则自证（负样例种植 → 拦截断言—�
         '正文。',
       ].join('\n'),
     )
+    write(
+      'plugins/task-loop/experts/ghost-list.md',
+      [
+        '---',
+        'name: ghost-list',
+        'title: 列表式标签悬空',
+        'description: x',
+        'tools: [read]',
+        'skills:',
+        '  - fix-bug',
+        "  - 'ghost-listed'",
+        '---',
+        '',
+        '正文。',
+      ].join('\n'),
+    )
+    write(
+      'plugins/task-loop/experts/ok-next-line.md',
+      [
+        '---',
+        'name: ok-next-line',
+        'title: 下一行数组',
+        'description: x',
+        'tools: [read]',
+        'skills:',
+        '  [fix-bug]',
+        '---',
+        '',
+        '正文。',
+      ].join('\n'),
+    )
     const findings = auditSkillReferencesResolved(root)
-    expect(findings).toHaveLength(3)
+    expect(findings).toHaveLength(4)
+    expect(
+      findings.some(
+        (f) =>
+          f.detail.includes('ghost-list.md:6') &&
+          f.detail.includes('ghost-listed') &&
+          f.detail.includes('悬空'),
+      ),
+    ).toBe(true)
+    expect(findings.some((f) => f.detail.includes('ok-next-line.md'))).toBe(
+      false,
+    )
     expect(
       findings.some(
         (f) =>
@@ -135,6 +178,21 @@ describe('5.3 审计锚②：规则自证（负样例种植 → 拦截断言—�
           f.detail.includes('悬空'),
       ),
     ).toBe(true)
+  })
+
+  it('skills 标签三种写法解析出同一组条目（行内数组 / 下一行数组 / 列表）', () => {
+    const head = ['---', 'name: x', 'tools: [read]'].join('\n')
+    const forms = [
+      `${head}\nskills: [a, b]\n---\n`,
+      `${head}\nskills:\n  [a, b]\n---\n`,
+      `${head}\nskills:\n  - a\n  - b\n---\n`,
+    ]
+    for (const form of forms) {
+      expect(skillTagEntries(form)).toEqual([{ line: 4, entries: ['a', 'b'] }])
+    }
+    expect(skillTagEntries(`${head}\nskills: []\n---\n`)).toEqual([
+      { line: 4, entries: [] },
+    ])
   })
 
   it('注释剥离保行号（引擎基元——块注释空格替身）', () => {
