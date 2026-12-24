@@ -93,6 +93,7 @@ export function WorkbenchFrame(props: WorkbenchFrameProps): ReactElement {
                 onClick={props.onNewSession}
               >
                 <IconNewChatOutlineRegular size={16} />
+                {collapsed ? '新会话' : null}
               </button>
             </Tooltip>
           )

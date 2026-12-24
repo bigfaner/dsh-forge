@@ -199,6 +199,29 @@ describe('WorkbenchFrame 新会话钮（台内唯一新会话入口）', () => {
     expect(markupOf({})).not.toContain('data-dswf-new-session')
   })
 
+  it('展开态钮只有图标；收起态钮带「新会话」文字', () => {
+    const expanded = markupOf({ onNewSession: vi.fn() })
+    const button = expanded.slice(
+      expanded.indexOf('data-dswf-new-session'),
+      expanded.indexOf('</button>', expanded.indexOf('data-dswf-new-session')),
+    )
+    expect(button.replace(/aria-label="[^"]*"/, '')).not.toContain('新会话')
+    localStorage.setItem('dswf-forge.workbench.collapsed', '1')
+    try {
+      const collapsedHtml = markupOf({ onNewSession: vi.fn() })
+      const collapsedButton = collapsedHtml.slice(
+        collapsedHtml.indexOf('data-dswf-new-session'),
+        collapsedHtml.indexOf(
+          '</button>',
+          collapsedHtml.indexOf('data-dswf-new-session'),
+        ),
+      )
+      expect(collapsedButton).toContain('新会话')
+    } finally {
+      localStorage.removeItem('dswf-forge.workbench.collapsed')
+    }
+  })
+
   it('注入后渲染在顶栏首位，点击调注入回调', async () => {
     const onNewSession = vi.fn()
     const html = markupOf({ onNewSession })
