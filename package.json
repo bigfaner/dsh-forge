@@ -16,6 +16,7 @@
     "lint:optional-service-access": "node lints/lint-optional-service-access.mjs",
     "lint:shell-spawn": "node lints/lint-shell-spawn.mjs",
     "lint:tool-schema": "node lints/lint-tool-schema.mjs",
+    "lint:expert-archives": "node lints/lint-expert-archives.mjs",
     "lint:selftest": "node lints/lint-selftest.mjs",
     "lint:platform": "node lints/lint-platform.mjs",
     "lint:baseline": "node lints/lint-baseline.mjs",

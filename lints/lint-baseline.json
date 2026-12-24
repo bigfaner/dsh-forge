@@ -11,11 +11,11 @@
       }
     },
     "lints/lint-all.mjs": {
-      "sha256": "b2bfd718009331c97345e02e445dd7357c6c0ee277de0b39c9d85cbf361decb6",
+      "sha256": "d0b46ccf90c23b8acd903c6f2e3039811ba0fab0a0b408188ece0305cc339545",
       "approved": {
-        "question": "新 lint lint-comment-task-id 接入根 lint 链：为何修改 lint-all.mjs？",
-        "answer": "同上条用户 2026-12-20 批准：lint:comment-task-id 一步插在 lint:comment-density 之后；链描述头注释同步。",
-        "date": "2026-12-19"
+        "question": "是否批准改动 lint 落点：新建 lint-expert-archives.mjs、改 lint-selftest.mjs / lint-all.mjs / 根 package.json、重算 lint-baseline.json？",
+        "answer": "批准（推荐）——用户于 2026-12-24 经 ask_user_question 选择「批准（推荐）」；随包专家档案形制 lint 入根 lint 链，负样例自测与步骤编排同步",
+        "date": "2026-12-24"
       }
     },
     "lints/lint-baseline.mjs": {
@@ -51,11 +51,11 @@
       }
     },
     "lints/lint-selftest.mjs": {
-      "sha256": "e939b682fefdd5cdefd4cdc18caa2600c3551553054a5b736dcb19d3e8f1908a",
+      "sha256": "0ce63a3b4271bb5de7fcdb65c593232bd620781b56d8c1ad7aba8f4982e1742c",
       "approved": {
-        "question": "task-id-lint 扫描面补根级文件：为何修改受保护的 lint-selftest.mjs？",
-        "answer": "同上条用户 2026-12-20 批准：新增根级负样例夹具 _lintneg_taskid_root_level.ts（编号经插值拼出）断言「根级文件里的编号注释会被报」，sweep 扩根级文件清扫。",
-        "date": "2026-12-20"
+        "question": "是否批准改动 lint 落点：新建 lint-expert-archives.mjs、改 lint-selftest.mjs / lint-all.mjs / 根 package.json、重算 lint-baseline.json？",
+        "answer": "批准（推荐）——用户于 2026-12-24 经 ask_user_question 选择「批准（推荐）」；本轮为 lint-selftest.mjs 自测夹具修订（辅助函数改名避让 child_process 别名）后的哈希同步",
+        "date": "2026-12-24"
       }
     },
     "lints/lint-shell-spawn.mjs": {
@@ -160,6 +160,14 @@
         "question": "R10 评审阻塞项：扫描面漏掉仓库根级受管文件（vitest.config.ts 两处编号漏检），为何修改受保护的 lint-comment-task-id.mjs？",
         "answer": "用户 2026-12-20 批准范围（新增该 lint 的同一批准）内的扫描面修正：新增 walkRootFiles 扫仓库根级按 EXTS 过滤的受管文件，目录面不变；修前对 vitest.config.ts 报出 :182 fix-8 / :315 fix-12 两处，随后清零（留痕 before-red-root-level.log）。",
         "date": "2026-12-20"
+      }
+    },
+    "lints/lint-expert-archives.mjs": {
+      "sha256": "fb9c2e76f721bef1e9ddfe2e66a68c487efad0a4a02bc32d113ae92af6c5e136",
+      "approved": {
+        "question": "是否批准改动 lint 落点：新建 lint-expert-archives.mjs、改 lint-selftest.mjs / lint-all.mjs / 根 package.json、重算 lint-baseline.json？",
+        "answer": "批准（推荐）——用户于 2026-12-24 经 ask_user_question 选择「批准（推荐）」；随包专家档案形制 lint 入根 lint 链，负样例自测与步骤编排同步",
+        "date": "2026-12-24"
       }
     }
   }

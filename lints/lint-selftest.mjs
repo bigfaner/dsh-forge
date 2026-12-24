@@ -33,6 +33,7 @@ import { gitHeadFindings } from './lint-git-head.mjs'
 // 样例种在真实工作树：单独运行时先取 lint 链互斥锁，与并发的 lint-all 互斥（bugs ae6f9b0a / d215d295 / 207c69b2）
 import { acquireChainLock } from './lint-chain-lock.mjs'
 import { scanImports } from './lint-imports.mjs'
+import { expertArchiveViolations } from './lint-expert-archives.mjs'
 import { scanOptionalServiceAccess } from './lint-optional-service-access.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -1078,6 +1079,139 @@ try {
         verified++
         console.log(`[selftest] ok ${rel2} → weak-assertions-lint 放行`)
       }
+    }
+  }
+  // —— 随包专家档案面（lint-expert-archives）：字符串夹具经纯函数断言拦截 + 规范形放行 ——
+  {
+    const REL = 'plugins/x/experts/sample-reviewer.md'
+    const DUTY = '## 职责\n\n逐条核验。\n\n'
+    const BOUND = '## 边界\n\n不改码。\n\n'
+    const CREED = '## 信条\n\n证据先行。\n'
+    const HEAD = [
+      '---',
+      'name: sample-reviewer',
+      'title: 样例评审',
+      'description: 只评审不改码。何时用：样例。',
+      'tools: [read, read_image, grep]',
+      'skills: [fix-bug]',
+      '---',
+      '',
+      '你是样例评审。',
+      '',
+    ].join('\n')
+    const good = HEAD + DUTY + BOUND + CREED
+    const archiveViolationsOf = (text) =>
+      expertArchiveViolations(REL, text, 'sample-reviewer')
+    const plain = good.replace(
+      'skills: [fix-bug]\n',
+      'skills: [fix-bug]\nmodel: m\nprovider: p\nreasoning: high\n',
+    )
+    assertHit(
+      archiveViolationsOf(good).length === 0 &&
+        archiveViolationsOf(plain).length === 0,
+      'expert-archives-lint 放行规范形档案',
+      `${archiveViolationsOf(good).join(' | ')}；${archiveViolationsOf(plain).join(' | ')}`,
+    )
+    const NEGATIVES = [
+      [
+        '列表式 tools',
+        good.replace(
+          'tools: [read, read_image, grep]',
+          'tools:\n  - read\n  - read, read_image',
+        ),
+        '须逐键单行',
+      ],
+      [
+        '带空格的工具名',
+        good.replace('tools: [read, read_image, grep]', 'tools: [read image]'),
+        '工具名「read image」不是单个名称',
+      ],
+      [
+        '重复工具名',
+        good.replace('tools: [read, read_image, grep]', 'tools: [read, read]'),
+        '工具名「read」重复',
+      ],
+      [
+        '空 tools',
+        good.replace('tools: [read, read_image, grep]', 'tools: []'),
+        'tools 不得为空',
+      ],
+      [
+        '连字符工具名',
+        good.replace('tools: [read, read_image, grep]', 'tools: [job-list]'),
+        '工具名「job-list」不是单个名称',
+      ],
+      [
+        '键序颠倒',
+        good.replace(
+          'title: 样例评审\ndescription: 只评审不改码。何时用：样例。',
+          'description: 只评审不改码。何时用：样例。\ntitle: 样例评审',
+        ),
+        '键「title」序不符',
+      ],
+      [
+        '缺 skills',
+        good.replace('skills: [fix-bug]\n', ''),
+        '缺必需键「skills」',
+      ],
+      [
+        '未知键',
+        good.replace('skills: [fix-bug]\n', 'skills: [fix-bug]\nfoo: bar\n'),
+        '未知键「foo」',
+      ],
+      [
+        'name 与文件名不一致',
+        good.replace('name: sample-reviewer', 'name: other-name'),
+        '与文件名「sample-reviewer」不一致',
+      ],
+      [
+        'description 超长',
+        good.replace(
+          'description: 只评审不改码。何时用：样例。',
+          `description: ${'长'.repeat(121)}`,
+        ),
+        '超过 120 字上限',
+      ],
+      [
+        '块标量 description',
+        good.replace(
+          'description: 只评审不改码。何时用：样例。',
+          'description: >-\n  折叠标量',
+        ),
+        '不得用块/引号标量',
+      ],
+      [
+        '含结构符的 description',
+        good.replace(
+          'description: 只评审不改码。何时用：样例。',
+          'description: a: b',
+        ),
+        '不得用块/引号标量',
+      ],
+      ['缺信条小节', good.replace(CREED, ''), '缺「## 信条」小节'],
+      ['小节失序', HEAD + DUTY + CREED + BOUND, '小节「信条」序不符'],
+      [
+        'CR 行尾',
+        good.replace('你是样例评审。\n', '你是样例评审。\r\n'),
+        '含 CR',
+      ],
+      ['行尾空白', good.replace('逐条核验。\n', '逐条核验。 \n'), '行尾空白'],
+      ['缺文件尾换行', good.slice(0, -1), '文件尾须恰一个换行'],
+      ['多余文件尾空行', `${good}\n`, '文件尾须恰一个换行'],
+      ['BOM', `\uFEFF${good}`, 'UTF-8 BOM'],
+      [
+        'frontmatter 未闭合',
+        good.replace('\n---\n\n你是', '\n你是'),
+        '以「---」行闭合',
+      ],
+    ]
+    for (const [label, text, message] of NEGATIVES) {
+      const hits = archiveViolationsOf(text)
+      assertHit(
+        hits.some((h) => h.includes(message)),
+        `expert-archives-lint 拦截「${label}」`,
+        hits.join(' | ') || '（零违规）',
+      )
     }
   }
   // —— 注释任务号面（lint-comment-task-id）：负样例断言拦截 + 数据字面量正样例放行 ——

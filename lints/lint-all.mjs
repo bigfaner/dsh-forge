@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 全量 lint 链的单进程编排：各步由 node 直接拉起 node 入口（不经 cmd 壳与 .cmd 垫片，子进程带
 // windowsHide）——`pnpm lint` 只剩脚本壳自身一层。单项脚本（lint:ox、lint:types …）保留供定向调用。
-// 步骤顺序与逐项口径不变：git-head → ox → fmt → imports → shell-spawn → weak-assertions → tool-schema →
+// 步骤顺序与逐项口径不变：git-head → ox → fmt → imports → shell-spawn → weak-assertions → tool-schema → expert-archives →
 // package-json → comment-density → comment-task-id → type-escape → long-function → selftest → platform →
 // baseline → types → test-types。git-head 排首位：HEAD 游离时其后的门全部不可信
 // （游离 worktree 上的提交不属于任何分支）。
@@ -125,6 +125,10 @@ const STEPS_ALL = [
   {
     name: 'lint:tool-schema',
     args: [join(ROOT, 'lints/lint-tool-schema.mjs')],
+  },
+  {
+    name: 'lint:expert-archives',
+    args: [join(ROOT, 'lints/lint-expert-archives.mjs')],
   },
   {
     name: 'lint:package-json',
