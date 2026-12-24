@@ -10,7 +10,11 @@ import { describe, expect, it } from 'vitest'
 import { ROOT } from './pins.js'
 
 const FORGE_PATHS_FILE = join(ROOT, 'plugins/project/host/tools/forge-paths.ts')
-const PROJECT_INDEX_FILE = join(ROOT, 'plugins/project/host/index.ts')
+// 装配根拆分后双工具注册行落在 surface-tools 装配段（index.ts 只留分阶段调用）
+const SURFACE_TOOLS_FILE = join(
+  ROOT,
+  'plugins/project/host/assembly/surface-tools.ts',
+)
 
 describe('pin：project 包 tool 面（forge_dirs / forge_resolve_path 双只读查询工具）', () => {
   const forgePaths = readFileSync(FORGE_PATHS_FILE, 'utf8')
@@ -37,8 +41,9 @@ describe('pin：project 包 tool 面（forge_dirs / forge_resolve_path 双只读
     }
   })
 
-  it('装配面：host/index.ts 经 registerForgePathsTools 注册（forge-dirs-unification §2.3 双工具挂载缝）', () => {
-    const index = readFileSync(PROJECT_INDEX_FILE, 'utf8')
-    expect(index).toContain('registerForgePathsTools(')
+  it('装配面：host 装配段 surface-tools.ts 经 registerForgePathsTools 注册（forge-dirs-unification §2.3 双工具挂载缝）', () => {
+    const surfaceTools = readFileSync(SURFACE_TOOLS_FILE, 'utf8')
+    expect(surfaceTools).toContain('registerForgePathsTools(')
+    expect(surfaceTools).toContain("from '../tools/forge-paths.js'")
   })
 })

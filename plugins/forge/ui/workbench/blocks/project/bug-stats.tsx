@@ -1,4 +1,4 @@
-﻿import type { ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { BugStatus, BugWorkbenchStats } from '@dsh-forge/lib-api/dto/bugs'
 
 const STROKE = '0.5px solid'

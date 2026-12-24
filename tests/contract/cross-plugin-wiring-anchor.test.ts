@@ -2482,6 +2482,7 @@ describe('forgeWorkbench 服务键（M3 任务 9——三调用点逐一 pin + �
       'plugins/project/ui/overview-dock-face.ts',
     ])
     expect(sitesOf(['createWorkbenchBridgeStore'])).toEqual([
+      'plugins/forge/ui/workbench/ports/project-follow.ts',
       'plugins/task-loop/ui/dock-tabs-face.tsx',
     ])
     expect(sitesOf(['writeWorkbenchBridge'])).toEqual([

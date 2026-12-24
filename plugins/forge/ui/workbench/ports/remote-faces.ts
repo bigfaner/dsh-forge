@@ -36,7 +36,7 @@ import {
 } from '@dsh-forge/lib-ui/forge-remote-namespaces'
 import type { TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-typert-protocol'
 import { createForgeRpcCore } from '@dsh-forge/lib-ui/rpc-core'
-import type {} from '../../typert-remote-contracts.js' // forge 鍏棌 wire 濂戠害澧炲箍锛氭硾鍨?invokeRemote/streamRemote 鐨?args/杩斿洖鍊兼帹瀵兼簮锛涜皟鐢ㄧ偣浠嶄互 satisfies 瀹夸富濂戠害绫诲瀷鍙岄噸閽変綇
+import type {} from '../../typert-remote-contracts.js' // forge 六族 wire 契约增广：泛型的 invokeRemote/streamRemote 的 args/返回值推导源；调用点仍以 satisfies 宿主契约类型双重钉住
 import type {
   BugsReadFace,
   DirsReadFace,
